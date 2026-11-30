@@ -762,7 +762,7 @@ export default function AuthPage() {
                       color: '#f8fafc',
                     }}
                   >
-                    Kafh <span style={{ color: themeStyles.accentColor }}>// Life OS</span>
+                    Orbit <span style={{ color: themeStyles.accentColor }}>// Command OS</span>
                   </span>
                 </div>
               </div>
@@ -1469,7 +1469,7 @@ export default function AuthPage() {
                   color: '#ffffff',
                 }}
               >
-                Life OS
+                Orbit
               </span>
             </div>
 

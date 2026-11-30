@@ -448,7 +448,7 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
       {!hideHeader && (
         <div style={{ marginBottom: '1.25rem' }}>
           <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '0.25rem' }}>
-            ⚙️ <span className="gradient-text">Life OS Control Center</span>
+            ⚙️ <span className="gradient-text">Orbit Control Center</span>
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
             Customize life areas, appearance, secure AI execution, and data management.
@@ -1711,7 +1711,7 @@ function AccountAndProfileSection({
             </>
           ) : (
             <button className="btn btn-primary btn-sm" onClick={onSignOut}>
-              Sign In to Life OS
+              Sign In to Orbit
             </button>
           )}
         </div>

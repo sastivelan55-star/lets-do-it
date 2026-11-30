@@ -8,7 +8,6 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   LogOut,
   CloudOff,
   RefreshCw,
@@ -89,45 +88,58 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
         <div
           className="sidebar-brand"
           style={{
-            width: '38px',
-            height: '38px',
+            width: '40px',
+            height: '40px',
             borderRadius: '12px',
-            background: 'linear-gradient(135deg, #a855f7, #6366f1)',
+            background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #06b6d4 100%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
-            boxShadow: '0 0 16px rgba(168, 85, 247, 0.55)',
-            border: '1px solid rgba(255, 255, 255, 0.3)',
+            boxShadow: '0 4px 18px rgba(99, 102, 241, 0.45)',
+            border: '1px solid rgba(255, 255, 255, 0.32)',
           }}
         >
-          <Sparkles size={20} color="white" />
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="9.5"
+              ry="4.2"
+              transform="rotate(-28 12 12)"
+              stroke="#ffffff"
+              strokeWidth="1.8"
+              strokeOpacity="0.92"
+            />
+            <circle cx="12" cy="12" r="3.4" fill="#ffffff" />
+            <circle cx="18.6" cy="7.4" r="1.7" fill="#67e8f9" />
+          </svg>
         </div>
         {!collapsed && (
           <div className="sidebar-brand-copy" style={{ overflow: 'hidden' }}>
             <div
               style={{
-                color: '#f8fafc',
+                color: isLight ? '#0f172a' : '#f8fafc',
                 fontFamily: 'var(--font-display)',
                 fontWeight: 800,
-                fontSize: '1.15rem',
+                fontSize: '1.18rem',
                 lineHeight: 1.1,
                 letterSpacing: '0.02em',
-                textShadow: '0 0 12px rgba(192, 132, 252, 0.5)',
+                textShadow: isLight ? 'none' : '0 0 12px rgba(99, 102, 241, 0.5)',
               }}
             >
-              Life OS
+              Orbit
             </div>
             <div
               style={{
-                color: '#c084fc',
+                color: isLight ? '#6366f1' : '#38bdf8',
                 fontSize: '0.68rem',
                 fontWeight: 600,
                 marginTop: '3px',
                 letterSpacing: '0.04em',
               }}
             >
-              Dream • Plan • Achieve
+              Focus • Execute • Grow
             </div>
           </div>
         )}

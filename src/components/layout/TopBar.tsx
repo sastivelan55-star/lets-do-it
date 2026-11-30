@@ -109,7 +109,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={onOpenSearch}
-          aria-label="Search anything across Life OS (Ctrl + K)"
+          aria-label="Search anything across Orbit (Ctrl + K)"
           className="topbar-search-btn topbar-search"
           style={{
             display: 'flex',

@@ -1,7 +1,7 @@
 {
-  "name": "Life OS — Personal Progress & AI Execution System",
-  "short_name": "Life OS",
-  "description": "Plan, track, and execute your personal goals.",
+  "name": "Orbit — Focus • Execute • Grow",
+  "short_name": "Orbit",
+  "description": "Focus, plan, and execute your personal goals with AI.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
