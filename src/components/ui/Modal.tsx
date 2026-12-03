@@ -15,10 +15,27 @@ export default function Modal({ isOpen = true, onClose, title, children, maxWidt
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
-      dialogRef.current?.focus();
-    } else {
-      document.body.style.overflow = '';
+      const rafId = requestAnimationFrame(() => {
+        const box = dialogRef.current;
+        if (!box) return;
+        const autoFocusTarget = box.querySelector<HTMLElement>('[autofocus], [data-autofocus]');
+        if (autoFocusTarget) {
+          autoFocusTarget.focus();
+        } else if (!box.contains(document.activeElement)) {
+          const firstTextField = box.querySelector<HTMLElement>('input:not([type="hidden"]), textarea');
+          if (firstTextField) {
+            firstTextField.focus();
+          } else {
+            box.focus();
+          }
+        }
+      });
+      return () => {
+        cancelAnimationFrame(rafId);
+        document.body.style.overflow = '';
+      };
     }
+    document.body.style.overflow = '';
     return () => { document.body.style.overflow = ''; };
   }, [isOpen]);
 

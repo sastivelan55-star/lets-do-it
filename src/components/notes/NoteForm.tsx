@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Pin } from 'lucide-react';
 import type { Note } from '../../types';
 
@@ -26,6 +26,17 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
   const [customCategory, setCustomCategory] = useState('');
   const [isPinned, setIsPinned] = useState(initial.isPinned ?? false);
   const [error, setError] = useState('');
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const focusTitle = () => titleInputRef.current?.focus();
+    const rafId = requestAnimationFrame(focusTitle);
+    const timerId = window.setTimeout(focusTitle, 40);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,12 +76,14 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
       <div>
         <label htmlFor="note-title">Note Title *</label>
         <input
+          ref={titleInputRef}
           id="note-title"
           className="input"
           placeholder="e.g. Dynamic Programming Memoization Patterns"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           autoFocus
+          data-autofocus
         />
       </div>
 

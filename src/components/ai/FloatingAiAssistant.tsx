@@ -273,10 +273,15 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
   }, [messages, isOpen, isMinimized, loading]);
 
   useEffect(() => {
-    if (isOpen && !isMinimized && !editingMessageId) {
-      setTimeout(() => inputRef.current?.focus(), 150);
-    }
-  }, [isOpen, isMinimized, editingMessageId]);
+    if (!isOpen || isMinimized || editingMessageId) return;
+    const focusInput = () => inputRef.current?.focus();
+    const rafId = requestAnimationFrame(focusInput);
+    const timerId = window.setTimeout(focusInput, 50);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [isOpen, isMinimized, editingMessageId, activeConvId]);
 
   // ─── Navigation Helper ─────────────────────────────────────────────────────
 
@@ -1351,6 +1356,7 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
               <div style={{ flex: 1 }}>
                 <textarea
                   ref={inputRef}
+                  autoFocus
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}

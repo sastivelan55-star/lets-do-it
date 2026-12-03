@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   CheckCircle2,
   ListTree,
@@ -55,6 +55,32 @@ export default function QuickCaptureModal({
 
   const [ideaTitle, setIdeaTitle] = useState('');
   const [ideaNotes, setIdeaNotes] = useState('');
+
+  const taskInputRef = useRef<HTMLInputElement>(null);
+  const noteInputRef = useRef<HTMLInputElement>(null);
+  const projectInputRef = useRef<HTMLInputElement>(null);
+  const ideaInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const focusTarget = () => {
+      const target =
+        activeType === 'task'
+          ? taskInputRef.current
+          : activeType === 'note'
+          ? noteInputRef.current
+          : activeType === 'project'
+          ? projectInputRef.current
+          : ideaInputRef.current;
+      target?.focus();
+    };
+    const rafId = requestAnimationFrame(focusTarget);
+    const timerId = window.setTimeout(focusTarget, 40);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [isOpen, activeType]);
 
   if (!isOpen) return null;
 
@@ -288,12 +314,14 @@ export default function QuickCaptureModal({
                 Task Title *
               </label>
               <input
+                ref={taskInputRef}
                 type="text"
                 className="input"
                 placeholder="What action needs to be executed?"
                 value={taskTitle}
                 onChange={(e) => setTaskTitle(e.target.value)}
                 autoFocus
+                data-autofocus
                 required
               />
             </div>
@@ -380,12 +408,14 @@ export default function QuickCaptureModal({
                 Note Title *
               </label>
               <input
+                ref={noteInputRef}
                 type="text"
                 className="input"
                 placeholder="Title or summary of insight…"
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
                 autoFocus
+                data-autofocus
                 required
               />
             </div>
@@ -441,12 +471,14 @@ export default function QuickCaptureModal({
                 Project Name *
               </label>
               <input
+                ref={projectInputRef}
                 type="text"
                 className="input"
                 placeholder="e.g. Life OS Web Platform, AI Compiler…"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 autoFocus
+                data-autofocus
                 required
               />
             </div>
@@ -500,12 +532,14 @@ export default function QuickCaptureModal({
                 Idea Concept *
               </label>
               <input
+                ref={ideaInputRef}
                 type="text"
                 className="input"
                 placeholder="What sparks your curiosity?"
                 value={ideaTitle}
                 onChange={(e) => setIdeaTitle(e.target.value)}
                 autoFocus
+                data-autofocus
                 required
               />
             </div>

@@ -61,11 +61,15 @@ export default function UniversalSearchModal({
 
   // Focus input when opened
   useEffect(() => {
-    if (isOpen) {
-      setQuery('');
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    if (!isOpen) return;
+    setQuery('');
+    setSelectedIndex(0);
+    const rafId = requestAnimationFrame(() => inputRef.current?.focus());
+    const timerId = window.setTimeout(() => inputRef.current?.focus(), 40);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
   }, [isOpen]);
 
   // Top static navigation destinations
@@ -347,6 +351,7 @@ export default function UniversalSearchModal({
           <input
             ref={inputRef}
             type="text"
+            autoFocus
             placeholder="Search tasks, notes, projects, roadmap & destinations… (Ctrl+K)"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
