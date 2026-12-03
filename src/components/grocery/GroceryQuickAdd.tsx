@@ -74,6 +74,7 @@ export default function GroceryQuickAdd() {
       >
         {/* Name input */}
         <input
+          id="grocery-quick-add-input"
           type="text"
           placeholder="Add grocery item (e.g. Tomatoes, Keerai, Almond Milk)..."
           value={name}

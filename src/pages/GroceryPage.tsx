@@ -17,6 +17,7 @@ import GroceryItemCard from '../components/grocery/GroceryItemCard';
 import GroceryEditModal from '../components/grocery/GroceryEditModal';
 import GroceryListModal from '../components/grocery/GroceryListModal';
 import Modal from '../components/ui/Modal';
+import EmptyStateCard from '../components/common/EmptyStateCard';
 import type { GroceryItem, GroceryList, GroceryCategory, GroceryUnit } from '../types/grocery';
 
 const VALID_GROCERY_CATEGORIES: GroceryCategory[] = [
@@ -141,6 +142,14 @@ function GroceryContent() {
 
   const hasAnyItemsInActiveList = activeListItems.length > 0;
 
+  const focusQuickAddItem = () => {
+    const inputEl = document.getElementById('grocery-quick-add-input') as HTMLInputElement | null;
+    if (inputEl) {
+      inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      inputEl.focus();
+    }
+  };
+
   return (
     <div
       className="composite-page"
@@ -258,42 +267,13 @@ function GroceryContent() {
 
       {/* Shopping Checklist Area */}
       {!hasAnyItemsInActiveList ? (
-        <div
-          style={{
-            padding: '3.5rem 1.5rem',
-            textAlign: 'center',
-            background: 'var(--bg-surface)',
-            border: '1px dashed rgba(16, 185, 129, 0.4)',
-            borderRadius: '20px',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '12px',
-          }}
-        >
-          <div
-            style={{
-              width: '54px',
-              height: '54px',
-              borderRadius: '16px',
-              background: 'rgba(16, 185, 129, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#34d399',
-            }}
-          >
-            <ShoppingCart size={28} />
-          </div>
-          <div>
-            <h3 style={{ margin: '0 0 0.35rem', fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-              Your shopping list is empty
-            </h3>
-            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', maxWidth: '340px' }}>
-              Add groceries above or type an item like &quot;Tomatoes 1 kg&quot; to begin shopping.
-            </p>
-          </div>
-        </div>
+        <EmptyStateCard
+          icon={<ShoppingCart size={22} />}
+          message="Your shopping list is empty."
+          actionLabel="Add Item"
+          accentColor="#10b981"
+          onAction={focusQuickAddItem}
+        />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           {/* Pending / To Buy Section */}
@@ -305,19 +285,14 @@ function GroceryContent() {
             </div>
 
             {filteredPendingItems.length === 0 ? (
-              <div
-                style={{
-                  padding: '1.5rem 1rem',
-                  textAlign: 'center',
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(255, 255, 255, 0.05)',
-                  color: '#94a3b8',
-                  fontSize: '0.82rem',
-                }}
-              >
-                No unpurchased items matching the current filter.
-              </div>
+              <EmptyStateCard
+                compact
+                icon={<ShoppingCart size={20} />}
+                message="No pending grocery items in this filter."
+                actionLabel="Add Item"
+                accentColor="#10b981"
+                onAction={focusQuickAddItem}
+              />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 {filteredPendingItems.map((item) => (

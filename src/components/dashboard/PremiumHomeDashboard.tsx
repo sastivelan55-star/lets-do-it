@@ -42,6 +42,7 @@ import { ALL_CHARACTERS } from '../../data/animeCharacters';
 import { runAiPrompt } from '../../services/aiService';
 import type { Task, DailyTaskOccurrence, DailyTaskCompletion, TaskPriority } from '../../types';
 import FloatingTimePicker, { type TimePickerResult } from '../common/FloatingTimePicker';
+import EmptyStateCard from '../common/EmptyStateCard';
 
 // ─── Theme & Styling Constants ───────────────────────────────────────────────
 
@@ -1225,9 +1226,20 @@ export default function PremiumHomeDashboard({
                   );
                 })
               ) : (
-                <div style={{ textAlign: 'center', padding: '2rem 1rem', color: '#94a3b8', fontSize: '0.85rem' }}>
-                  No missions scheduled for this date. Add one below!
-                </div>
+                <EmptyStateCard
+                  compact
+                  icon={<CheckCircle2 size={20} />}
+                  message="No missions scheduled for this day."
+                  actionLabel="Add Task"
+                  accentColor="#a855f7"
+                  onAction={() => {
+                    if (onOpenQuickCapture) {
+                      onOpenQuickCapture();
+                    } else {
+                      window.dispatchEvent(new CustomEvent('lifeos:open-quick-capture'));
+                    }
+                  }}
+                />
               )}
             </div>
           </div>

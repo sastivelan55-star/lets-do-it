@@ -13,6 +13,7 @@ import { useApp } from '../context/AppContext';
 import Modal from '../components/ui/Modal';
 import NoteForm from '../components/notes/NoteForm';
 import NoteCard from '../components/notes/NoteCard';
+import EmptyStateCard from '../components/common/EmptyStateCard';
 import type { Note } from '../types';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
 import { runAiPrompt, parseAiJsonArray } from '../services/aiService';
@@ -311,37 +312,30 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
       </div>
 
       {/* Notes Grid */}
-      {notes.length === 0 ? (
-        /* Zero Notes Total State */
-        <div className="empty-state" style={{ padding: '3.5rem 1.5rem', textAlign: 'center' }}>
-          <FileText size={44} color="#818cf8" style={{ margin: '0 auto 0.75rem auto' }} />
-          <p style={{ fontWeight: 700, fontSize: '1.1rem', margin: '0 0 0.25rem 0' }}>
-            No notes recorded yet
-          </p>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
-            Use the <strong>+ Add Note</strong> button in the header above to record DSA patterns, interview concepts, and personal study insights.
-          </p>
-        </div>
+      {scopedNotes.length === 0 ? (
+        <EmptyStateCard
+          icon={<FileText size={22} />}
+          message="No notes captured here yet."
+          actionLabel="Add Note"
+          accentColor="#818cf8"
+          onAction={() => setShowAddModal(true)}
+        />
       ) : filteredNotes.length === 0 ? (
-        /* Zero Filtered Results State */
-        <div className="empty-state" style={{ padding: '3rem 1.5rem', textAlign: 'center' }}>
-          <Search size={36} color="var(--text-muted)" style={{ margin: '0 auto 0.75rem auto' }} />
-          <p style={{ fontWeight: 600, fontSize: '1rem', margin: '0 0 0.25rem 0' }}>
-            No notes found
-          </p>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '0 0 1rem 0' }}>
-            No notes match "{searchQuery}" {selectedCategory !== 'All' ? `in ${selectedCategory}` : ''}.
-          </p>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
+        <EmptyStateCard
+          compact
+          icon={<Search size={20} />}
+          message="No notes match your current search or filter."
+          actionLabel="Add Note"
+          accentColor="#818cf8"
+          onAction={() => setShowAddModal(true)}
+          secondaryAction={{
+            label: 'Clear Filters',
+            onClick: () => {
               setSearchQuery('');
               setSelectedCategory('All');
-            }}
-          >
-            Clear Filters
-          </button>
-        </div>
+            },
+          }}
+        />
       ) : (
         <div
           style={{
