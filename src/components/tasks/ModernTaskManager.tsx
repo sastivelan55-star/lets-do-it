@@ -64,7 +64,7 @@ export default function ModernTaskManager({
   onOpenTaskBuilderView,
   onNavigateSection: _onNavigateSection,
 }: ModernTaskManagerProps) {
-  const { tasks, addTask, updateTask, completeTask, removeTask, settings } = useApp();
+  const { tasks, addTask, updateTask, completeTask, removeTask, showRecycleUndoToast, settings } = useApp();
   const { user } = useAuth();
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
   const panelBg = isLight ? 'var(--bg-surface)' : 'rgba(18, 12, 38, 0.75)';
@@ -1140,6 +1140,12 @@ export default function ModernTaskManager({
                           } else if (!isCompleted) {
                             await completeTask(task.id, true);
                             await removeTask(task.id);
+                            showRecycleUndoToast({
+                              taskId: task.id,
+                              title: task.title,
+                              revertCompletion: true,
+                              occurrenceDate: today(),
+                            });
                           } else {
                             await completeTask(task.id, false);
                           }
@@ -1436,7 +1442,34 @@ export default function ModernTaskManager({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   type="button"
-                  onClick={() => completeTask(selectedTask.id)}
+                  onClick={async () => {
+                    const isRoutineOrRecurring = Boolean(
+                      selectedTask.isRoutine || (selectedTask.recurring && selectedTask.recurring !== 'none')
+                    );
+                    if (isRoutineOrRecurring) {
+                      const todayStr = today();
+                      const doneToday = selectedTask.lastCompletedDate === todayStr;
+                      await updateTask({
+                        ...selectedTask,
+                        lastCompletedDate: doneToday ? undefined : todayStr,
+                        completedAt: doneToday ? undefined : new Date().toISOString(),
+                        updatedAt: new Date().toISOString(),
+                      });
+                    } else if (selectedTask.status !== 'completed') {
+                      const target = selectedTask;
+                      setSelectedTask(null);
+                      await completeTask(target.id, true);
+                      await removeTask(target.id);
+                      showRecycleUndoToast({
+                        taskId: target.id,
+                        title: target.title,
+                        revertCompletion: true,
+                        occurrenceDate: today(),
+                      });
+                    } else {
+                      await completeTask(selectedTask.id, false);
+                    }
+                  }}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: selectedTask.status === 'completed' ? '#34d399' : '#c084fc', display: 'flex' }}
                 >
                   {selectedTask.status === 'completed' ? <CheckCircle2 size={24} /> : <Circle size={24} />}

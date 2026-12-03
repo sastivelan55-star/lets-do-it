@@ -79,6 +79,7 @@ import {
 } from '../services/settingsService';
 import { subscribeToUserSchedules } from '../services/scheduleService';
 import { subscribeToUserNotes } from '../services/noteService';
+import { upsertTaskCompletion } from '../services/dailyCompletionService';
 import { migrateLocalDataToCloud } from '../services/localMigrationService';
 import { extractErrorInfo, formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 import { nanoid } from '../utils/nanoid';
@@ -143,8 +144,17 @@ interface AppContextValue {
   completeTask: (id: string, forcedCompleted?: boolean) => Promise<void>;
   rescheduleTask: (id: string, newDate: string) => Promise<void>;
   removeTask: (id: string) => Promise<void>;
-  restoreTask: (id: string) => Promise<void>;
+  restoreTask: (id: string, options?: { revertCompletion?: boolean }) => Promise<void>;
   permanentDeleteTask: (id: string) => Promise<void>;
+  recycleUndoToast: RecycleUndoToastState | null;
+  showRecycleUndoToast: (payload: {
+    taskId: string;
+    title: string;
+    revertCompletion?: boolean;
+    occurrenceDate?: string;
+  }) => void;
+  dismissRecycleUndoToast: () => void;
+  undoRecycleUndoToast: () => Promise<void>;
   emptyRecycleBin: () => Promise<void>;
   reorderTasks: (updates: { id: string; orderIndex: number }[]) => Promise<void>;
   loadStarterPack: () => Promise<void>;
@@ -215,6 +225,14 @@ interface AppContextValue {
   batchUpdateTasks: (tasks: Task[]) => Promise<void>;
 }
 
+export interface RecycleUndoToastState {
+  taskId: string;
+  title: string;
+  revertCompletion: boolean;
+  occurrenceDate?: string;
+  key: number;
+}
+
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -222,6 +240,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [settings, setSettings] = useState<AppSettings>(getDefaultSettings());
   const [allTasks, setAllTasks] = useState<Task[]>([]);
+  const allTasksRef = useRef<Task[]>(allTasks);
+  useEffect(() => {
+    allTasksRef.current = allTasks;
+  }, [allTasks]);
+  const [recycleUndoToast, setRecycleUndoToast] = useState<RecycleUndoToastState | null>(null);
   const tasks = useMemo(() => allTasks.filter((t) => !t.isDeleted), [allTasks]);
   const deletedTasks = useMemo(
     () =>
@@ -818,12 +841,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       // Optimistic state update
+      allTasksRef.current = allTasksRef.current.map((t) => (t.id === task.id ? updated : t));
       setAllTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
       setSyncStatus('syncing');
 
       if (user && isConfigured) {
         try {
           const saved = await updateCloudTask(updated, user.id);
+          allTasksRef.current = allTasksRef.current.map((t) => (t.id === task.id ? saved : t));
           setAllTasks((prev) => prev.map((t) => (t.id === task.id ? saved : t)));
           saveTask(saved).catch(() => {});
           setSyncStatus('synced');
@@ -875,7 +900,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const completeTask = useCallback(
     async (id: string, forcedCompleted?: boolean) => {
-      const current = allTasks.find((t) => t.id === id);
+      const current = allTasksRef.current.find((t) => t.id === id);
       if (!current) return;
 
       const isCompleted = current.status === 'completed';
@@ -894,12 +919,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Rollback and error display are already handled inside updateTask
       }
     },
-    [allTasks, updateTask]
+    [updateTask]
   );
 
   const rescheduleTask = useCallback(
     async (id: string, newDate: string) => {
-      const current = allTasks.find((t) => t.id === id);
+      const current = allTasksRef.current.find((t) => t.id === id);
       if (!current) return;
 
       const updated: Task = {
@@ -917,13 +942,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Rollback and error handled in updateTask
       }
     },
-    [allTasks, updateTask]
+    [updateTask]
   );
 
   // Soft Delete: Move task and all its subtasks to Recycle Bin
   const removeTask = useCallback(
     async (id: string) => {
-      const descendantIds = getAllDescendantIds(id, allTasks);
+      const snapshotTasks = allTasksRef.current;
+      const descendantIds = getAllDescendantIds(id, snapshotTasks);
       const allIdsToDelete = new Set([id, ...descendantIds]);
       const deletionTime = nowISO();
 
@@ -931,11 +957,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let prevSnapshot: Task[] = [];
       setAllTasks((prev) => {
         prevSnapshot = prev;
-        return prev.map((t) =>
+        const next = prev.map((t) =>
           allIdsToDelete.has(t.id)
             ? { ...t, isDeleted: true, deletedAt: deletionTime, updatedAt: deletionTime }
             : t
         );
+        allTasksRef.current = next;
+        return next;
       });
       setSyncStatus('syncing');
 
@@ -944,6 +972,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await softDeleteCloudTasks(Array.from(allIdsToDelete), user.id, deletionTime);
           setSyncStatus('synced');
         } catch (err: unknown) {
+          allTasksRef.current = prevSnapshot;
           setAllTasks(prevSnapshot);
           setSyncStatus('error');
           logSafeError('Delete Task', err);
@@ -953,7 +982,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         for (const taskId of allIdsToDelete) {
-          const item = allTasks.find((t) => t.id === taskId);
+          const item = snapshotTasks.find((t) => t.id === taskId);
           if (item) {
             await saveTask({
               ...item,
@@ -966,21 +995,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSyncStatus('offline');
       }
     },
-    [user, isConfigured, allTasks]
+    [user, isConfigured]
   );
 
-  // Restore: Move task and all its subtasks back to active tasks
+  // Restore: Move task and all its subtasks back to active tasks (optionally reverting completion status)
   const restoreTask = useCallback(
-    async (id: string) => {
-      const target = allTasks.find((t) => t.id === id);
+    async (id: string, options?: { revertCompletion?: boolean }) => {
+      const snapshotTasks = allTasksRef.current;
+      const target = snapshotTasks.find((t) => t.id === id);
       if (!target) return;
 
-      const descendantIds = getAllDescendantIds(id, allTasks);
+      const descendantIds = getAllDescendantIds(id, snapshotTasks);
       const allIdsToRestore = new Set([id, ...descendantIds]);
+      const revertCompletion = Boolean(options?.revertCompletion);
 
       // Check if parent is active or still in recycle bin; if parent is deleted, re-parent to top level
       const activeParent = target.parentId
-        ? allTasks.find((t) => t.id === target.parentId && !t.isDeleted)
+        ? snapshotTasks.find((t) => t.id === target.parentId && !t.isDeleted)
         : null;
       const shouldReparentRoot = Boolean(target.parentId && !activeParent);
 
@@ -997,26 +1028,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let prevSnapshot: Task[] = [];
       setAllTasks((prev) => {
         prevSnapshot = prev;
-        return prev.map((t) => {
+        const next = prev.map((t) => {
           if (allIdsToRestore.has(t.id)) {
+            const shouldReopen = revertCompletion && t.id === id;
             return {
               ...t,
               isDeleted: false,
               deletedAt: undefined,
+              status: shouldReopen ? ('not-started' as const) : t.status,
+              completedAt: shouldReopen ? undefined : t.completedAt,
               parentId: t.id === id && shouldReparentRoot ? null : t.parentId,
               updatedAt: restoreTime,
             };
           }
           return t;
         });
+        allTasksRef.current = next;
+        return next;
       });
       setSyncStatus('syncing');
 
       if (user && isConfigured) {
         try {
           await restoreCloudTasks(restorePayloads, user.id);
+          if (revertCompletion) {
+            await updateCloudTask(
+              {
+                ...target,
+                isDeleted: false,
+                deletedAt: undefined,
+                status: 'not-started',
+                completedAt: undefined,
+                parentId: shouldReparentRoot ? null : target.parentId,
+                updatedAt: restoreTime,
+              },
+              user.id
+            );
+          }
           setSyncStatus('synced');
         } catch (err: unknown) {
+          allTasksRef.current = prevSnapshot;
           setAllTasks(prevSnapshot);
           setSyncStatus('error');
           logSafeError('Restore Task', err);
@@ -1026,12 +1077,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         for (const item of restorePayloads) {
-          const found = allTasks.find((t) => t.id === item.id);
+          const found = snapshotTasks.find((t) => t.id === item.id);
           if (found) {
+            const shouldReopen = revertCompletion && found.id === id;
             await saveTask({
               ...found,
               isDeleted: false,
               deletedAt: undefined,
+              status: shouldReopen ? 'not-started' : found.status,
+              completedAt: shouldReopen ? undefined : found.completedAt,
               parentId: item.parentId !== undefined ? item.parentId : found.parentId,
               updatedAt: restoreTime,
             });
@@ -1040,8 +1094,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSyncStatus('offline');
       }
     },
-    [user, isConfigured, allTasks]
+    [user, isConfigured]
   );
+
+  // Auto-dismiss Recycle Bin Undo Toast after 4 seconds
+  useEffect(() => {
+    if (!recycleUndoToast) return;
+    const timerId = window.setTimeout(() => {
+      setRecycleUndoToast(null);
+    }, 4000);
+    return () => window.clearTimeout(timerId);
+  }, [recycleUndoToast]);
+
+  const showRecycleUndoToast = useCallback(
+    (payload: {
+      taskId: string;
+      title: string;
+      revertCompletion?: boolean;
+      occurrenceDate?: string;
+    }) => {
+      setRecycleUndoToast({
+        taskId: payload.taskId,
+        title: payload.title,
+        revertCompletion: Boolean(payload.revertCompletion),
+        occurrenceDate: payload.occurrenceDate,
+        key: Date.now() + Math.random(),
+      });
+    },
+    []
+  );
+
+  const dismissRecycleUndoToast = useCallback(() => {
+    setRecycleUndoToast(null);
+  }, []);
+
+  const undoRecycleUndoToast = useCallback(async () => {
+    const currentToast = recycleUndoToast;
+    if (!currentToast) return;
+    setRecycleUndoToast(null);
+
+    try {
+      if (currentToast.occurrenceDate && currentToast.revertCompletion) {
+        const effectiveUid = user?.id || 'guest';
+        await upsertTaskCompletion(effectiveUid, currentToast.taskId, currentToast.occurrenceDate, false);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('orbit:task-restored', {
+              detail: { taskId: currentToast.taskId, occurrenceDate: currentToast.occurrenceDate },
+            })
+          );
+        }
+      }
+      await restoreTask(currentToast.taskId, {
+        revertCompletion: currentToast.revertCompletion,
+      });
+    } catch (err: unknown) {
+      logSafeError('Undo Task Recycle Bin', err);
+    }
+  }, [recycleUndoToast, restoreTask, user]);
 
   // Permanent Delete: Hard delete task and all its subtasks
   const permanentDeleteTask = useCallback(
@@ -1957,6 +2067,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         removeTask,
         restoreTask,
         permanentDeleteTask,
+        recycleUndoToast,
+        showRecycleUndoToast,
+        dismissRecycleUndoToast,
+        undoRecycleUndoToast,
         emptyRecycleBin,
         reorderTasks,
         loadStarterPack,

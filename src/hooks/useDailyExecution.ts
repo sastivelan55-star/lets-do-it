@@ -78,6 +78,22 @@ export function useDailyExecution(selectedDate: string): {
     };
   }, [user?.id]);
 
+  // Listen for instant Recycle Bin undo restore events
+  useEffect(() => {
+    const handleTaskRestored = (event: Event) => {
+      const detail = (event as CustomEvent<{ taskId?: string; occurrenceDate?: string }>).detail;
+      if (!detail?.taskId) return;
+      if (!detail.occurrenceDate || detail.occurrenceDate === selectedDate) {
+        setCompletions((prev) =>
+          prev.filter((c) => !(c.taskId === detail.taskId && c.occurrenceDate === selectedDate))
+        );
+        void loadCompletions();
+      }
+    };
+    window.addEventListener('orbit:task-restored', handleTaskRestored);
+    return () => window.removeEventListener('orbit:task-restored', handleTaskRestored);
+  }, [selectedDate, loadCompletions]);
+
   // ── Derived state ─────────────────────────────────────────────────────────
   const occurrences = getTasksForDate(tasks, completions, selectedDate);
   const summary = computeDailySummary(occurrences);

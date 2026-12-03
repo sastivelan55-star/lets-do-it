@@ -19,6 +19,7 @@ import TopBar from './components/layout/TopBar';
 import UniversalSearchModal from './components/search/UniversalSearchModal';
 import QuickCaptureModal from './components/quickCapture/QuickCaptureModal';
 import FloatingAiAssistant from './components/ai/FloatingAiAssistant';
+import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
 
 export type NavSection =
   | 'home'
@@ -252,6 +253,9 @@ function AppContent() {
 
       {/* Global Floating AI Assistant */}
       <FloatingAiAssistant onNavigate={setSection} />
+
+      {/* Global 4s Recycle Bin Undo Toast */}
+      <RecycleBinUndoToast isMobile={isMobile} />
     </div>
   );
 }

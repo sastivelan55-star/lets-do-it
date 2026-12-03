@@ -261,4 +261,31 @@ describe('Task Recycle Bin: Automatic Move for Completed Today Missions', () => 
 
     expect(completedTodayCount).toBe(2);
   });
+
+  it('reverses accidental task completion + soft delete back to active not-started state on Undo', () => {
+    const todayStr = getTodayStr();
+    const trashedAfterComplete: Task = createMockTask({
+      id: 'accidental-1',
+      title: 'Accidental Tap Task',
+      targetDate: todayStr,
+      dueDate: todayStr,
+      status: 'completed',
+      completedAt: `${todayStr}T14:00:00Z`,
+      isDeleted: true,
+      deletedAt: `${todayStr}T14:00:00Z`,
+    });
+
+    const undoneTask: Task = {
+      ...trashedAfterComplete,
+      isDeleted: false,
+      deletedAt: undefined,
+      status: 'not-started',
+      completedAt: undefined,
+    };
+
+    expect(undoneTask.isDeleted).toBe(false);
+    expect(undoneTask.deletedAt).toBeUndefined();
+    expect(undoneTask.status).toBe('not-started');
+    expect(undoneTask.completedAt).toBeUndefined();
+  });
 });

@@ -77,7 +77,7 @@ export default function PremiumHomeDashboard({
   onOpenTaskBuilder: _onOpenTaskBuilder,
 }: PremiumHomeDashboardProps) {
   const { user } = useAuth();
-  const { tasks, deletedTasks, settings, updateTask, addTask, batchUpdateTasks, removeTask } = useApp();
+  const { tasks, deletedTasks, settings, updateTask, addTask, batchUpdateTasks, removeTask, showRecycleUndoToast } = useApp();
 
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
 
@@ -152,6 +152,12 @@ export default function PremiumHomeDashboard({
       setTimeout(async () => {
         await toggleCompletion(taskId, false);
         await removeTask(taskId);
+        showRecycleUndoToast({
+          taskId,
+          title: task?.title || 'Task',
+          revertCompletion: true,
+          occurrenceDate: selectedDate,
+        });
         setCompletingIds((prev) => {
           const next = new Set(prev);
           next.delete(taskId);
@@ -159,7 +165,7 @@ export default function PremiumHomeDashboard({
         });
       }, 300);
     },
-    [tasks, toggleCompletion, removeTask]
+    [tasks, toggleCompletion, removeTask, showRecycleUndoToast, selectedDate]
   );
 
   const handleSaveRoutineEditor = async (e: React.FormEvent) => {

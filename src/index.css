@@ -2339,5 +2339,25 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   .task-manager-quick-add > button { flex: 0 0 auto; min-height: 36px; }
 }
 
+@keyframes undoToastSlideUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes undoToastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 
 
