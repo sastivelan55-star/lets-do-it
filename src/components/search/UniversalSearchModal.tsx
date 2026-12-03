@@ -16,6 +16,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { NavSection } from '../../App';
 
 export interface SearchResultItem {
@@ -48,16 +49,7 @@ export default function UniversalSearchModal({
   const listRef = useRef<HTMLDivElement>(null);
 
   // Close on Escape when open (Ctrl+K / Cmd+K is handled globally in App.tsx)
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  useEscapeKey(isOpen, onClose);
 
   // Focus input when opened
   useEffect(() => {

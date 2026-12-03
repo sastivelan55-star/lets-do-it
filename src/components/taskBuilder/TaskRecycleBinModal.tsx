@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Modal from '../ui/Modal';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import {
   RotateCcw,
   Trash2,
@@ -35,6 +36,9 @@ export default function TaskRecycleBinModal({
   const [isEmptyConfirmOpen, setIsEmptyConfirmOpen] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+
+  useEscapeKey(isOpen && Boolean(permanentDeletingTask), () => setPermanentDeletingTask(null));
+  useEscapeKey(isOpen && isEmptyConfirmOpen, () => setIsEmptyConfirmOpen(false));
 
   if (!isOpen) return null;
 

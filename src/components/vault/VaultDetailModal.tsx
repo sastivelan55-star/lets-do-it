@@ -13,6 +13,7 @@ import {
   Save,
 } from 'lucide-react';
 import { useVault } from '../../context/VaultContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import {
   extractYouTubeVideoId,
   getYouTubeEmbedUrl,
@@ -37,6 +38,9 @@ export default function VaultDetailModal() {
   const [newTagInput, setNewTagInput] = useState('');
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [editedNotes, setEditedNotes] = useState('');
+
+  useEscapeKey(Boolean(detailResource), () => setDetailResource(null));
+  useEscapeKey(Boolean(detailResource) && isEditingNotes, () => setIsEditingNotes(false));
 
   if (!detailResource) return null;
 

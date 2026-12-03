@@ -35,6 +35,7 @@ import {
 } from '../services/newsService';
 import { runAiPrompt } from '../services/aiService';
 import { useApp } from '../context/AppContext';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import LiveTvSection from '../components/news/LiveTvPlayerModal';
 import JarvisAiBriefingCard from '../components/news/JarvisAiBriefingCard';
 
@@ -690,6 +691,12 @@ export default function PulseFlowPage() {
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
+
+  useEscapeKey(Boolean(selectedArticle), () => setSelectedArticle(null));
+  useEscapeKey(showWeatherModal, () => setShowWeatherModal(false));
+  useEscapeKey(showHelpModal, () => setShowHelpModal(false));
+  useEscapeKey(showSettingsModal, () => setShowSettingsModal(false));
+  useEscapeKey(showProfileModal, () => setShowProfileModal(false));
 
   // Backend Telemetry
   const [backendStatus, setBackendStatus] = useState<{

@@ -15,6 +15,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useVault } from '../../context/VaultContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 const COLOR_PALETTE = [
   '#a855f7', // Purple Neon
@@ -78,6 +79,8 @@ export default function VaultCollectionModal() {
     setEditingCollection(null);
     setIsCollectionModalOpen(false);
   };
+
+  useEscapeKey(isCollectionModalOpen && !isSubmitting, handleClose);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

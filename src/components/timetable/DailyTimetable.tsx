@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { Task, LifeArea, TaskPriority } from '../../types';
 import { today, formatDate } from '../../utils/dates';
 import TimetableScheduledBadge from '../common/TimetableScheduledBadge';
@@ -173,6 +174,10 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
   // Draft auto-save and recovery state
   const [draftStatus, setDraftStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [hasActiveDraft, setHasActiveDraft] = useState(false);
+
+  useEscapeKey(isAddModalOpen, () => setIsAddModalOpen(false));
+  useEscapeKey(Boolean(activeMenuTaskId), () => setActiveMenuTaskId(null));
+  useEscapeKey(Boolean(timeChangeTaskId), () => setTimeChangeTaskId(null));
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInitialMountRef = useRef(true);
 

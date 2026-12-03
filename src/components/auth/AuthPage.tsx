@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import {
   Lock,
   Mail,
@@ -451,6 +452,7 @@ export default function AuthPage() {
 
   // Forgot password modal
   const [showResetModal, setShowResetModal] = useState(false);
+  useEscapeKey(showResetModal, () => setShowResetModal(false));
   const [resetEmail, setResetEmail] = useState('');
   const [resetStatus, setResetStatus] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);

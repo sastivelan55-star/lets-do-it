@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Clock, Calendar, Check, X, Trash2 } from 'lucide-react';
 import { format, addDays } from 'date-fns';
 import { today } from '../../utils/dates';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 export interface TimePickerResult {
   startTime?: string; // HH:mm
@@ -68,15 +69,11 @@ export default function FloatingTimePicker({
     }
   }, [isOpen, initialStartTime, initialEndTime, initialDate]);
 
-  // Handle Escape key and outside clicks
+  // Handle Escape key via LIFO stack and outside pointer clicks
+  useEscapeKey(isOpen, closeHandler);
+
   useEffect(() => {
     if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeHandler();
-      }
-    };
 
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
@@ -84,12 +81,10 @@ export default function FloatingTimePicker({
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('touchstart', handlePointerDown);
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('touchstart', handlePointerDown);
     };

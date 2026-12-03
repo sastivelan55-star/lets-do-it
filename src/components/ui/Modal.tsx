@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface ModalProps {
   isOpen?: boolean;
@@ -39,14 +40,8 @@ export default function Modal({ isOpen = true, onClose, title, children, maxWidt
     return () => { document.body.style.overflow = ''; };
   }, [isOpen]);
 
-  // Close on Escape
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, onClose]);
+  // Close on Escape (LIFO stack so child modals/popovers close first)
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 

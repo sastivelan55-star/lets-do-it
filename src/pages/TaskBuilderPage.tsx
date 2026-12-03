@@ -29,6 +29,7 @@ import {
   ListTodo,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import TaskRecycleBinModal from '../components/taskBuilder/TaskRecycleBinModal';
 import { today } from '../utils/dates';
 import type { Task, LifeArea } from '../types';
@@ -540,6 +541,8 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
 
   // Edit Quest Modal state
   const [editingQuest, setEditingQuest] = useState<QuestItem | null>(null);
+  useEscapeKey(isDetailedModalOpen, () => setIsDetailedModalOpen(false));
+  useEscapeKey(Boolean(editingQuest), () => setEditingQuest(null));
   const [editTitle, setEditTitle] = useState('');
   const [editRank, setEditRank] = useState<'S' | 'A' | 'B' | 'C'>('B');
   const [editElem, setEditElem] = useState<'Void' | 'Tech' | 'Fire' | 'Shadow'>('Tech');

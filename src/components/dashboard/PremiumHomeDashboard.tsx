@@ -34,6 +34,7 @@ import {
   subDays,
 } from 'date-fns';
 import { useDailyExecution } from '../../hooks/useDailyExecution';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { today, getGreeting, formatTime } from '../../utils/dates';
@@ -120,6 +121,8 @@ export default function PremiumHomeDashboard({
     notes: string;
     isRoutineActive: boolean;
   } | null>(null);
+
+  useEscapeKey(Boolean(routineEditor), () => setRoutineEditor(null));
 
   // Daily Execution engine hook for the selected date
   const { occurrences, toggleCompletion, completions } = useDailyExecution(selectedDate);

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { Task, LifeArea, TaskPriority, CustomTaskList } from '../../types';
 import { today, formatDate, formatTime } from '../../utils/dates';
 import FloatingTimePicker, { type TimePickerResult } from '../common/FloatingTimePicker';
@@ -157,6 +158,9 @@ export default function ModernTaskManager({
   const [compactWorkspace, setCompactWorkspace] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 1099px)').matches : true,
   );
+
+  useEscapeKey(Boolean(selectedTask), () => setSelectedTask(null));
+  useEscapeKey(isNewListOpen, () => setIsNewListOpen(false));
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1099px)');

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useVault } from '../../context/VaultContext';
 import { useAuth } from '../../context/AuthContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { VaultResourceType } from '../../types/vault';
 import {
   analyzeUrl,
@@ -74,6 +75,8 @@ export default function VaultAddModal({ isOpen, onClose, initialUrl }: VaultAddM
   // Status
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEscapeKey(isOpen && !isSubmitting, onClose);
 
   // Reset or Populate on open / editingResource change
   useEffect(() => {

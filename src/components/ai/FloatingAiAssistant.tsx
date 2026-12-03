@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { loadGroceryData, saveGroceryData } from '../../services/groceryService';
 import { nanoid } from '../../utils/nanoid';
 import type { GroceryCategory, GroceryUnit } from '../../types/grocery';
@@ -263,6 +264,15 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
     window.addEventListener('storage', loadNews);
     return () => window.removeEventListener('storage', loadNews);
   }, []);
+
+  // Escape closes inner popovers/editors first, then closes the Nova AI drawer
+  useEscapeKey(isOpen, () => setIsOpen(false));
+  useEscapeKey(isOpen && isArticleSelectorOpen, () => setIsArticleSelectorOpen(false));
+  useEscapeKey(isOpen && Boolean(renamingConvId), () => setRenamingConvId(null));
+  useEscapeKey(isOpen && Boolean(editingMessageId), () => {
+    setEditingMessageId(null);
+    setEditContent('');
+  });
 
   // ─── Auto-scroll ───────────────────────────────────────────────────────────
 
@@ -927,7 +937,10 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
                                   onBlur={() => handleSaveRename(conv.id)}
                                   onKeyDown={(e) => {
                                     if (e.key === 'Enter') handleSaveRename(conv.id);
-                                    if (e.key === 'Escape') setRenamingConvId(null);
+                                    if (e.key === 'Escape') {
+                                      e.stopPropagation();
+                                      setRenamingConvId(null);
+                                    }
                                   }}
                                   style={{
                                     width: '100%',
@@ -1124,6 +1137,7 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
                                     handleSaveAndBranchEdit(msg.id);
                                   }
                                   if (e.key === 'Escape') {
+                                    e.stopPropagation();
                                     handleCancelEdit();
                                   }
                                 }}

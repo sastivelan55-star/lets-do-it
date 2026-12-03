@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { WALLPAPER_COLLECTIONS } from '../../data/wallpapers';
 import {
   ALL_CHARACTERS,
@@ -129,6 +130,7 @@ export default function PersonalizationCenter({ onSuccess }: PersonalizationCent
   // Save / Notification states
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  useEscapeKey(showResetConfirm, () => setShowResetConfirm(false));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const charFileInputRef = useRef<HTMLInputElement | null>(null);
 

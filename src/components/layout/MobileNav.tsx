@@ -15,6 +15,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { NavSection } from '../../App';
 
 interface MobileNavProps {
@@ -56,6 +57,8 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { user, isGuest, signOut } = useAuth();
   const moreIsActive = MORE_SECTION_IDS.includes(active);
+
+  useEscapeKey(drawerOpen, () => setDrawerOpen(false));
 
   const handleNavigate = (id: NavSection) => {
     onNavigate(id);
