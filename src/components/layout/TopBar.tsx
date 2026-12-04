@@ -3,6 +3,8 @@ import {
   Zap,
   Moon,
   Sun,
+  WifiOff,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
@@ -38,7 +40,7 @@ export default function TopBar({
   activeSection,
 }: TopBarProps) {
   const { user } = useAuth();
-  const { settings, updateSettings } = useApp();
+  const { settings, updateSettings, isOnline, syncStatus } = useApp();
 
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
 
@@ -168,6 +170,54 @@ export default function TopBar({
 
       {/* Right Controls */}
       <div className="topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+        {/* Subtle Offline / Auto-Resync Status Pill */}
+        {!isOnline ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="offline-status-pill"
+            title="You are offline. Changes are saved locally and will automatically resync when connection returns."
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              background: isLight ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.16)',
+              border: '1px solid rgba(245, 158, 11, 0.38)',
+              color: isLight ? '#b45309' : '#fbbf24',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <WifiOff size={12} style={{ flexShrink: 0 }} />
+            <span>Offline — saved locally</span>
+          </div>
+        ) : syncStatus === 'syncing' ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="syncing-status-pill"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              background: 'rgba(56, 189, 248, 0.14)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              color: isLight ? '#0284c7' : '#38bdf8',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <RefreshCw size={12} className="animate-spin" style={{ flexShrink: 0 }} />
+            <span className="hidden sm:inline">Syncing…</span>
+          </div>
+        ) : null}
+
         {/* Quick Capture Button */}
         <button
           type="button"

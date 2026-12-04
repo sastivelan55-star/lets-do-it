@@ -130,6 +130,8 @@ interface AppContextValue {
   isLoading: boolean;
   error: string | null;
   syncStatus: SyncStatus;
+  isOnline: boolean;
+  resyncFromCloud: () => Promise<void>;
 
   // Settings & Customization
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
@@ -263,7 +265,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Start loading=true until auth resolves, so we never flash stale/offline data
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const isOnlineRef = useRef<boolean>(isOnline);
+  const isResyncingRef = useRef<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced'
+  );
 
   // Track previous user id so we can detect account switches
   const prevUserIdRef = useRef<string | null | undefined>(undefined);
@@ -406,13 +415,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ── Load & Synchronize User Data based on Auth State ─────────────────────
   // IMPORTANT: Do NOT run while auth is still resolving — user could be transiently null
   // during session restoration, which would incorrectly fall through to offline mode.
-  const loadUserData = useCallback(async () => {
+  const loadUserData = useCallback(async (options?: { silent?: boolean; forceMigration?: boolean }) => {
     if (authIsLoading) return;
 
-    setIsLoading(true);
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
-      if (user && isConfigured) {
+      const currentlyOnline =
+        typeof navigator !== 'undefined' ? navigator.onLine : isOnlineRef.current;
+
+      if (user && isConfigured && currentlyOnline) {
         setSyncStatus('syncing');
 
         const [
@@ -445,7 +459,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setAllTasks(tasksRes.value);
           // Mirror to local IndexedDB for fast offline cache
           for (const t of tasksRes.value) {
-            saveTask(t).catch(() => {});
+            saveTask(t).catch(() => { });
           }
         } else {
           hasCriticalTaskError = true;
@@ -464,7 +478,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (schedulesRes.status === 'fulfilled') {
           setSchedules(schedulesRes.value);
           for (const s of schedulesRes.value) {
-            saveSchedule(s).catch(() => {});
+            saveSchedule(s).catch(() => { });
           }
         } else {
           logSafeError('Load User Schedules', schedulesRes.reason);
@@ -475,7 +489,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (notesRes.status === 'fulfilled') {
           setNotes(notesRes.value);
           for (const n of notesRes.value) {
-            saveNote(n).catch(() => {});
+            saveNote(n).catch(() => { });
           }
         } else {
           logSafeError('Load User Notes', notesRes.reason);
@@ -521,14 +535,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         // 10. Safe Non-Destructive Local-to-Cloud Migration
         // Safely push any local records that only exist on this device up to Supabase
-        migrateLocalDataToCloud(user.id, {
-          tasks: tasksRes.status === 'fulfilled' ? tasksRes.value : [],
-          projects: projectsRes.status === 'fulfilled' ? projectsRes.value.projects : [],
-          milestones: milestonesRes.status === 'fulfilled' ? milestonesRes.value.milestones : [],
-          schedules: schedulesRes.status === 'fulfilled' ? schedulesRes.value : [],
-          notes: notesRes.status === 'fulfilled' ? notesRes.value : [],
-          dailyRecords: recordsRes.status === 'fulfilled' ? recordsRes.value.records : [],
-        }).catch((err) => logSafeError('Data migration error', err));
+        migrateLocalDataToCloud(
+          user.id,
+          {
+            tasks: tasksRes.status === 'fulfilled' ? tasksRes.value : [],
+            projects: projectsRes.status === 'fulfilled' ? projectsRes.value.projects : [],
+            milestones: milestonesRes.status === 'fulfilled' ? milestonesRes.value.milestones : [],
+            schedules: schedulesRes.status === 'fulfilled' ? schedulesRes.value : [],
+            notes: notesRes.status === 'fulfilled' ? notesRes.value : [],
+            dailyRecords: recordsRes.status === 'fulfilled' ? recordsRes.value.records : [],
+          },
+          { force: options?.forceMigration }
+        )
+          .then(async (summary) => {
+            const totalMigrated =
+              summary.tasksMigrated +
+              summary.projectsMigrated +
+              summary.milestonesMigrated +
+              summary.schedulesMigrated +
+              summary.notesMigrated +
+              summary.dailyRecordsMigrated;
+            if (options?.forceMigration && totalMigrated > 0) {
+              const freshTasks = await fetchUserTasks(user.id).catch(() => null);
+              if (freshTasks) setAllTasks(freshTasks);
+              const freshNotes = await fetchUserNotes(user.id).catch(() => null);
+              if (freshNotes) setNotes(freshNotes);
+            }
+          })
+          .catch((err) => logSafeError('Data migration error', err));
 
         if (hasCriticalTaskError) {
           setError(taskErrorMessage);
@@ -570,9 +604,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setError(msg);
       setSyncStatus('error');
     } finally {
-      setIsLoading(false);
+      if (!options?.silent) {
+        setIsLoading(false);
+      }
     }
   }, [user, isConfigured, authIsLoading]);
+
+  const resyncFromCloud = useCallback(async () => {
+    if (authIsLoading || isResyncingRef.current) return;
+    isResyncingRef.current = true;
+    try {
+      await loadUserData({ silent: true, forceMigration: true });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('orbit:online-resync'));
+      }
+    } finally {
+      isResyncingRef.current = false;
+    }
+  }, [authIsLoading, loadUserData]);
+
+  // Listen to browser online / offline events and auto-resync when connectivity returns
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleOffline = () => {
+      isOnlineRef.current = false;
+      setIsOnline(false);
+      setSyncStatus('offline');
+    };
+
+    const handleOnline = () => {
+      isOnlineRef.current = true;
+      setIsOnline(true);
+      if (!authIsLoading) {
+        void resyncFromCloud();
+      }
+    };
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [authIsLoading, resyncFromCloud]);
 
   // Guard: clear state immediately when user identity changes to prevent cross-account flash
   useEffect(() => {
@@ -799,7 +874,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             dueDate: savedTask.dueDate || assigned,
           };
           setAllTasks((prev) => [fullSaved, ...prev]);
-          saveTask(fullSaved).catch(() => {});
+          saveTask(fullSaved).catch(() => { });
           setSyncStatus('synced');
           return fullSaved;
         } catch (err: unknown) {
@@ -850,12 +925,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const saved = await updateCloudTask(updated, user.id);
           allTasksRef.current = allTasksRef.current.map((t) => (t.id === task.id ? saved : t));
           setAllTasks((prev) => prev.map((t) => (t.id === task.id ? saved : t)));
-          saveTask(saved).catch(() => {});
+          saveTask(saved).catch(() => { });
           setSyncStatus('synced');
         } catch (err: unknown) {
           logSafeError('Update Task (falling back to offline persistence)', err);
           // Persist the updated task locally so user work is NEVER lost!
-          await saveTask(updated).catch(() => {});
+          await saveTask(updated).catch(() => { });
           setSyncStatus('offline');
         }
       } else {
@@ -1498,8 +1573,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const todayCompletionRate = todaysTasks.length
     ? Math.round(
-        (todaysTasks.filter((t) => t.status === 'completed').length / todaysTasks.length) * 100
-      )
+      (todaysTasks.filter((t) => t.status === 'completed').length / todaysTasks.length) * 100
+    )
     : 0;
 
   // Weighted Today completion based on LifeArea planning weights (50, 15, 15, 10, 10)
@@ -1615,7 +1690,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               (a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
             )
           );
-          saveSchedule(savedSchedule).catch(() => {});
+          saveSchedule(savedSchedule).catch(() => { });
           setSyncStatus('synced');
           return savedSchedule;
         } catch (err: unknown) {
@@ -1665,7 +1740,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               .map((s) => (s.id === schedule.id ? saved : s))
               .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
           );
-          saveSchedule(saved).catch(() => {});
+          saveSchedule(saved).catch(() => { });
           setSyncStatus('synced');
         } catch (err: unknown) {
           if (originalSchedule) {
@@ -1701,7 +1776,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           await deleteCloudSchedule(id, user.id);
-          deleteSchedule(id).catch(() => {});
+          deleteSchedule(id).catch(() => { });
           setSyncStatus('synced');
         } catch (err: unknown) {
           if (originalSchedule) {
@@ -1735,7 +1810,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           const savedNote = await createCloudNote(noteData, user.id);
           setNotes((prev) => [savedNote, ...prev]);
-          saveNote(savedNote).catch(() => {});
+          saveNote(savedNote).catch(() => { });
           setSyncStatus('synced');
           return savedNote;
         } catch (err: unknown) {
@@ -1775,7 +1850,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           const saved = await updateCloudNote(updated, user.id);
           setNotes((prev) => prev.map((n) => (n.id === note.id ? saved : n)));
-          saveNote(saved).catch(() => {});
+          saveNote(saved).catch(() => { });
           setSyncStatus('synced');
         } catch (err: unknown) {
           if (originalNote) {
@@ -1807,7 +1882,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           await deleteCloudNote(id, user.id);
-          deleteNote(id).catch(() => {});
+          deleteNote(id).catch(() => { });
           setSyncStatus('synced');
         } catch (err: unknown) {
           if (originalNote) {
@@ -2055,6 +2130,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         error,
         syncStatus,
+        isOnline,
+        resyncFromCloud,
         updateSettings,
         customLifeAreas,
         updateLifeAreas,

@@ -78,7 +78,7 @@ export function useDailyExecution(selectedDate: string): {
     };
   }, [user?.id]);
 
-  // Listen for instant Recycle Bin undo restore events
+  // Listen for instant Recycle Bin undo restore and online reconnect resync events
   useEffect(() => {
     const handleTaskRestored = (event: Event) => {
       const detail = (event as CustomEvent<{ taskId?: string; occurrenceDate?: string }>).detail;
@@ -90,8 +90,15 @@ export function useDailyExecution(selectedDate: string): {
         void loadCompletions();
       }
     };
+    const handleOnlineResync = () => {
+      void loadCompletions();
+    };
     window.addEventListener('orbit:task-restored', handleTaskRestored);
-    return () => window.removeEventListener('orbit:task-restored', handleTaskRestored);
+    window.addEventListener('orbit:online-resync', handleOnlineResync);
+    return () => {
+      window.removeEventListener('orbit:task-restored', handleTaskRestored);
+      window.removeEventListener('orbit:online-resync', handleOnlineResync);
+    };
   }, [selectedDate, loadCompletions]);
 
   // ── Derived state ─────────────────────────────────────────────────────────

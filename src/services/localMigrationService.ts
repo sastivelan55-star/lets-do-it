@@ -64,7 +64,8 @@ export async function migrateLocalDataToCloud(
     schedules: ScheduleEntry[];
     notes: Note[];
     dailyRecords: DailyRecord[];
-  }
+  },
+  options?: { force?: boolean }
 ): Promise<MigrationSummary> {
   const summary: MigrationSummary = {
     tasksMigrated: 0,
@@ -76,7 +77,7 @@ export async function migrateLocalDataToCloud(
   };
 
   if (!userId || userId === 'guest') return summary;
-  if (hasMigratedForSession(userId)) return summary;
+  if (!options?.force && hasMigratedForSession(userId)) return summary;
 
   try {
     const [localTasks, localProjects, localMilestones, localSchedules, localNotes, localRecords] =
