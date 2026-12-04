@@ -1,6 +1,7 @@
 // Life OS & NewsPro AI Service (Client-Side Interface to Secure Serverless API + Direct Fallback)
 import type { Task, LifeArea, TaskPriority } from '../types';
 import { ENV } from '../config/env';
+import { getSupabase } from './supabaseClient';
 
 export interface AiTaskAction {
   intent: 'create_task' | 'edit_task' | 'assign_task' | 'add_subtasks' | 'reschedule_tasks' | 'summarize_progress' | 'clarify';
@@ -57,9 +58,38 @@ export interface LifeOsContext {
   overdueCount?: number;
 }
 
+/**
+ * Builds request headers for `/api/ai`, attaching the current Supabase session access token when signed in.
+ */
+export async function getAiAuthHeaders(includeJsonContentType = true): Promise<Record<string, string>> {
+  const headers: Record<string, string> = includeJsonContentType
+    ? { 'Content-Type': 'application/json' }
+    : {};
+
+  if (typeof window === 'undefined') {
+    return headers;
+  }
+
+  try {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data?.session?.access_token;
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+    }
+  } catch {
+    // Gracefully proceed without auth token in guest/offline contexts
+  }
+
+  return headers;
+}
+
 export async function checkAiConfig(): Promise<AiStatusResult> {
   try {
-    const res = await fetch('/api/ai');
+    const headers = await getAiAuthHeaders(false);
+    const res = await fetch('/api/ai', { headers });
     if (!res.ok) {
       return {
         success: Boolean(ENV.openAiApiKey || ENV.geminiApiKey),
@@ -105,9 +135,10 @@ export async function parseNaturalLanguageTask(
   model?: string
 ): Promise<{ success: boolean; action?: AiTaskAction; error?: string }> {
   try {
+    const headers = await getAiAuthHeaders(true);
     const res = await fetch('/api/ai', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         action: 'parse_instruction',
         prompt: instruction,
@@ -316,9 +347,10 @@ export async function runAiPrompt(
   }
 
   try {
+    const headers = await getAiAuthHeaders(true);
     const res = await fetch('/api/ai', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         action: 'chat',
         provider: options?.provider,
@@ -345,7 +377,13 @@ export async function runAiPrompt(
 
     return {
       success: false,
-      error: data?.error || `AI request failed (HTTP ${res.status}). Check your API key in Settings -> AI Execution.`,
+      error:
+        data?.error ||
+        (res.status === 429
+          ? 'Rate limit exceeded (20 requests/minute). Please wait a moment and try again.'
+          : res.status === 401
+          ? 'Unauthorized: sign in with a valid account session to use AI execution.'
+          : `AI request failed (HTTP ${res.status}). Check your API key in Settings -> AI Execution.`),
     };
   } catch (err: unknown) {
     clearTimeout(timeoutId);
@@ -419,9 +457,10 @@ export async function sendLiveAiChat(
   });
 
   try {
+    const headers = await getAiAuthHeaders(true);
     const res = await fetch('/api/ai', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         action: 'chat',
         provider,
@@ -444,12 +483,20 @@ export async function sendLiveAiChat(
       };
     }
 
+    const errMsg =
+      data?.error ||
+      (res.status === 429
+        ? 'Too Many Requests: rate limit of 20 requests/minute exceeded. Please wait briefly before retrying.'
+        : res.status === 401
+        ? 'Unauthorized: sign in with a valid Supabase session to use AI.'
+        : `Server returned HTTP ${res.status}.`);
+
     return {
       success: false,
-      reply: `⚠️ **AI Execution Error:** ${data?.error || `Server returned HTTP ${res.status}.`}\n\nVerify \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` in **Settings → AI Execution** or your Vercel environment variables.`,
+      reply: `⚠️ **AI Execution Error:** ${errMsg}\n\nVerify \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` in **Settings → AI Execution** or your Vercel environment variables.`,
       provider: provider === 'openai' ? 'OpenAI' : 'Google Gemini',
       model: model || 'unconfigured',
-      error: data?.error,
+      error: errMsg,
     };
   } catch (err: unknown) {
     clearTimeout(timeoutId);
@@ -703,9 +750,10 @@ export async function sendAiChatMessage(
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2_500);
+      const headers = await getAiAuthHeaders(true);
       const res = await fetch('/api/ai', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           action: 'chat',
           provider,

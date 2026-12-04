@@ -181,9 +181,176 @@ async function callGeminiApi(
   return { success: false, error: lastError };
 }
 
+// ─── Rate Limiting (In-Memory Sliding/Fixed 1-Minute Window per IP / User) ───
+export const RATE_LIMIT_MAX_REQUESTS = 20;
+export const RATE_LIMIT_WINDOW_MS = 60_000;
+
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
+
+const rateLimitStore = new Map<string, RateLimitBucket>();
+
+export function resetAiRateLimits(): void {
+  rateLimitStore.clear();
+}
+
+export function checkAiRateLimit(
+  identityKey: string,
+  nowMs = Date.now()
+): { allowed: boolean; limit: number; remaining: number; resetAt: number; retryAfterSeconds: number } {
+  // Periodic pruning so long-lived containers never leak memory
+  if (rateLimitStore.size > 1000) {
+    for (const [k, bucket] of rateLimitStore.entries()) {
+      if (bucket.resetAt <= nowMs) {
+        rateLimitStore.delete(k);
+      }
+    }
+  }
+
+  let bucket = rateLimitStore.get(identityKey);
+  if (!bucket || bucket.resetAt <= nowMs) {
+    bucket = { count: 0, resetAt: nowMs + RATE_LIMIT_WINDOW_MS };
+    rateLimitStore.set(identityKey, bucket);
+  }
+
+  if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - nowMs) / 1000));
+    return {
+      allowed: false,
+      limit: RATE_LIMIT_MAX_REQUESTS,
+      remaining: 0,
+      resetAt: bucket.resetAt,
+      retryAfterSeconds,
+    };
+  }
+
+  bucket.count += 1;
+  return {
+    allowed: true,
+    limit: RATE_LIMIT_MAX_REQUESTS,
+    remaining: Math.max(0, RATE_LIMIT_MAX_REQUESTS - bucket.count),
+    resetAt: bucket.resetAt,
+    retryAfterSeconds: 0,
+  };
+}
+
+function getHeaderValue(
+  headers: Record<string, string | string[] | undefined> | undefined,
+  name: string
+): string {
+  if (!headers) return '';
+  const targetLower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === targetLower) {
+      if (Array.isArray(v)) return String(v[0] || '').trim();
+      return String(v || '').trim();
+    }
+  }
+  return '';
+}
+
+export function extractBearerToken(
+  headers: Record<string, string | string[] | undefined> | undefined
+): string | null {
+  const authHeader = getHeaderValue(headers, 'authorization');
+  if (!authHeader) return null;
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match?.[1]?.trim() || null;
+}
+
+export function extractClientIp(
+  headers: Record<string, string | string[] | undefined> | undefined,
+  remoteAddress?: string
+): string {
+  const forwardedFor = getHeaderValue(headers, 'x-forwarded-for');
+  if (forwardedFor) {
+    const first = forwardedFor.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = getHeaderValue(headers, 'x-real-ip');
+  if (realIp) return realIp;
+  return remoteAddress?.trim() || 'unknown';
+}
+
+function getServerEnv(key: string): string {
+  const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  return (nodeEnv?.[key] || '').trim();
+}
+
+function getSupabaseServerConfig(): { url: string; apiKey: string } | null {
+  const url = getServerEnv('SUPABASE_URL') || getServerEnv('VITE_SUPABASE_URL');
+  const apiKey =
+    getServerEnv('SUPABASE_ANON_KEY') ||
+    getServerEnv('SUPABASE_SERVICE_ROLE_KEY') ||
+    getServerEnv('VITE_SUPABASE_ANON_KEY');
+
+  if (
+    !url ||
+    !apiKey ||
+    url === 'https://your-project-id.supabase.co' ||
+    apiKey.includes('example-anon-key') ||
+    apiKey.includes('your-anon-key-placeholder')
+  ) {
+    return null;
+  }
+
+  return { url: url.replace(/\/$/, ''), apiKey };
+}
+
+export async function verifySupabaseSessionToken(
+  token: string | null
+): Promise<{ configured: boolean; valid: boolean; userId?: string; error?: string }> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) {
+    return { configured: false, valid: true };
+  }
+
+  if (!token) {
+    return { configured: true, valid: false, error: 'Unauthorized: missing Bearer session token.' };
+  }
+
+  try {
+    const res = await fetch(`${cfg.url}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: cfg.apiKey,
+      },
+    });
+
+    if (!res.ok) {
+      return {
+        configured: true,
+        valid: false,
+        error: 'Unauthorized: invalid or expired Supabase session token.',
+      };
+    }
+
+    const userData = (await res.json()) as { id?: string } | null;
+    if (!userData?.id) {
+      return {
+        configured: true,
+        valid: false,
+        error: 'Unauthorized: Supabase session user could not be verified.',
+      };
+    }
+
+    return { configured: true, valid: true, userId: userData.id };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      configured: true,
+      valid: false,
+      error: `Unauthorized: failed to verify session (${msg}).`,
+    };
+  }
+}
+
 export async function handleAiRequest(body: AiApiRequest): Promise<AiApiResponse> {
-  const openaiKey = (process.env.OPENAI_API_KEY || process.env.VITE_OPENAI_API_KEY || '').trim();
-  const geminiKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim();
+  const openaiKey = getServerEnv('OPENAI_API_KEY') || getServerEnv('VITE_OPENAI_API_KEY');
+  const geminiKey = getServerEnv('GEMINI_API_KEY') || getServerEnv('VITE_GEMINI_API_KEY');
 
   if (body.action === 'status') {
     return {
@@ -387,18 +554,103 @@ Key Capabilities and Knowledge:
   }
 }
 
+export async function handleHttpAiRequest(
+  method: string | undefined,
+  headers: Record<string, string | string[] | undefined> | undefined,
+  remoteAddress: string | undefined,
+  rawBody: unknown
+): Promise<{ status: number; headers: Record<string, string>; body: AiApiResponse }> {
+  if (method !== 'GET' && method !== 'POST') {
+    return {
+      status: 405,
+      headers: { 'Content-Type': 'application/json' },
+      body: { success: false, error: 'Method not allowed' },
+    };
+  }
+
+  let parsedBody: AiApiRequest = { action: 'status' };
+  if (method === 'POST') {
+    try {
+      parsedBody =
+        typeof rawBody === 'string'
+          ? (JSON.parse(rawBody || '{}') as AiApiRequest)
+          : ((rawBody || { action: 'status' }) as AiApiRequest);
+    } catch {
+      return {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+        body: { success: false, error: 'Invalid JSON request body.' },
+      };
+    }
+  }
+
+  const isStatusAction = method === 'GET' || parsedBody?.action === 'status';
+  const token = extractBearerToken(headers);
+
+  let verifiedUserId: string | undefined;
+  if (!isStatusAction) {
+    const authCheck = await verifySupabaseSessionToken(token);
+    if (authCheck.configured && !authCheck.valid) {
+      return {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+        body: { success: false, error: authCheck.error || 'Unauthorized' },
+      };
+    }
+    verifiedUserId = authCheck.userId;
+  } else if (token) {
+    // Opportunistically resolve user id for rate-limit attribution when token is supplied
+    const authCheck = await verifySupabaseSessionToken(token);
+    if (authCheck.valid && authCheck.userId) {
+      verifiedUserId = authCheck.userId;
+    }
+  }
+
+  const clientIp = extractClientIp(headers, remoteAddress);
+  const rateIdentity = verifiedUserId ? `user:${verifiedUserId}` : `ip:${clientIp}`;
+  const rateResult = checkAiRateLimit(rateIdentity);
+
+  const rateHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-RateLimit-Limit': String(rateResult.limit),
+    'X-RateLimit-Remaining': String(rateResult.remaining),
+    'X-RateLimit-Reset': String(Math.ceil(rateResult.resetAt / 1000)),
+  };
+
+  if (!rateResult.allowed) {
+    return {
+      status: 429,
+      headers: {
+        ...rateHeaders,
+        'Retry-After': String(rateResult.retryAfterSeconds),
+      },
+      body: {
+        success: false,
+        error: `Too Many Requests: exceeded ${rateResult.limit} requests/minute. Retry in ${rateResult.retryAfterSeconds}s.`,
+      },
+    };
+  }
+
+  const result = await handleAiRequest(parsedBody);
+  return {
+    status: result.success ? 200 : 400,
+    headers: rateHeaders,
+    body: result,
+  };
+}
+
 // Vercel Serverless Function Handler
 export default async function handler(req: any, res: any) {
-  if (req.method === 'GET') {
-    const result = await handleAiRequest({ action: 'status' });
-    return res.status(200).json(result);
+  const response = await handleHttpAiRequest(
+    req.method,
+    req.headers,
+    req.socket?.remoteAddress,
+    req.body
+  );
+  for (const [key, value] of Object.entries(response.headers)) {
+    if (typeof res.setHeader === 'function') {
+      res.setHeader(key, value);
+    }
   }
-
-  if (req.method === 'POST') {
-    const body: AiApiRequest = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    const result = await handleAiRequest(body);
-    return res.status(result.success ? 200 : 400).json(result);
-  }
-
-  return res.status(405).json({ error: 'Method not allowed' });
+  return res.status(response.status).json(response.body);
 }

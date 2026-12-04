@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { handleAiRequest } from './api/ai.ts'
+import { handleHttpAiRequest } from './api/ai.ts'
 
 function aiApiPlugin(): Plugin {
   return {
@@ -9,9 +9,10 @@ function aiApiPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use('/api/ai', async (req, res) => {
         if (req.method === 'GET') {
-          const result = await handleAiRequest({ action: 'status' });
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(result));
+          const response = await handleHttpAiRequest('GET', req.headers, req.socket?.remoteAddress, undefined);
+          for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
+          res.statusCode = response.status;
+          res.end(JSON.stringify(response.body));
           return;
         }
         if (req.method === 'POST') {
@@ -19,11 +20,10 @@ function aiApiPlugin(): Plugin {
           req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
           req.on('end', async () => {
             try {
-              const parsed = body ? JSON.parse(body) : {};
-              const result = await handleAiRequest(parsed);
-              res.setHeader('Content-Type', 'application/json');
-              res.statusCode = result.success ? 200 : 400;
-              res.end(JSON.stringify(result));
+              const response = await handleHttpAiRequest('POST', req.headers, req.socket?.remoteAddress, body);
+              for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
+              res.statusCode = response.status;
+              res.end(JSON.stringify(response.body));
             } catch (err: unknown) {
               res.statusCode = 500;
               res.setHeader('Content-Type', 'application/json');
