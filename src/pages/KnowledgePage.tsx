@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import {
   FileText,
   BookOpen,
 } from 'lucide-react';
-import NotesPage from './NotesPage';
+
+const NotesPage = React.lazy(() => import('./NotesPage'));
 
 export type KnowledgeTab = 'notes' | 'knowledge';
 
@@ -58,8 +59,16 @@ export default function KnowledgePage({ initialTab = 'notes' }: KnowledgePagePro
 
       {/* Content Area */}
       <div className="composite-content">
-        {activeTab === 'notes' && <NotesPage key="notes" mode="all" />}
-        {activeTab === 'knowledge' && <NotesPage key="knowledge" mode="knowledge" />}
+        <Suspense
+          fallback={
+            <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              Loading notes…
+            </div>
+          }
+        >
+          {activeTab === 'notes' && <NotesPage key="notes" mode="all" />}
+          {activeTab === 'knowledge' && <NotesPage key="knowledge" mode="knowledge" />}
+        </Suspense>
       </div>
     </div>
   );

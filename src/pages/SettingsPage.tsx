@@ -1894,14 +1894,26 @@ function DataManagementSection({
   onReset,
   onSuccess,
 }: {
-  onExport: () => void;
+  onExport: () => Promise<void> | void;
   onImport: (f: File) => Promise<any>;
   onReset: () => Promise<void>;
   onSuccess: (msg: string) => void;
 }) {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExportClick = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      await onExport();
+      onSuccess('Full backup (.json) downloaded with tasks, routines, notes, projects, roadmap, and groceries.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1930,12 +1942,17 @@ function DataManagementSection({
           <Database size={18} color="#818cf8" /> Data Export, Import & Reset
         </h2>
         <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 0 1.25rem 0' }}>
-          Export a complete, self-contained JSON backup of your tasks, projects, notes, and milestones.
+          Export a complete, self-contained JSON backup of your tasks, routines, notes, projects, roadmap milestones, and groceries.
         </p>
 
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
-          <button className="btn btn-secondary" onClick={onExport} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <Download size={15} /> Export All Data (JSON)
+          <button
+            className="btn btn-primary"
+            onClick={handleExportClick}
+            disabled={isExporting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <Download size={15} /> {isExporting ? 'Exporting Backup…' : 'Export Full Backup (.json)'}
           </button>
           <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <Upload size={15} /> Import Backup (JSON)

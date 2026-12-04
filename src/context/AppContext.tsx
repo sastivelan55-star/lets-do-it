@@ -80,6 +80,12 @@ import {
 import { subscribeToUserSchedules } from '../services/scheduleService';
 import { subscribeToUserNotes } from '../services/noteService';
 import { upsertTaskCompletion } from '../services/dailyCompletionService';
+import {
+  loadGroceryData,
+  saveGroceryData,
+  fetchCloudGroceryData,
+  type GroceryStorageState,
+} from '../services/groceryService';
 import { migrateLocalDataToCloud } from '../services/localMigrationService';
 import { extractErrorInfo, formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 import { nanoid } from '../utils/nanoid';
@@ -225,6 +231,47 @@ interface AppContextValue {
   generateRecurringTasksForDate: (targetDate?: string) => Promise<void>;
   carryForwardOverdueTasks: (taskIds?: string[]) => Promise<number>;
   batchUpdateTasks: (tasks: Task[]) => Promise<void>;
+}
+
+export function buildFullBackupSnapshot(
+  base: Awaited<ReturnType<typeof exportAllData>>,
+  live: {
+    settings: AppSettings;
+    tasks: Task[];
+    schedules: ScheduleEntry[];
+    notes: Note[];
+    uploads: UserUpload[];
+    projects: Project[];
+    milestones: RoadmapMilestone[];
+    dailyRecords: DailyRecord[];
+    communicationSessions: CommunicationSession[];
+    groceries: GroceryStorageState;
+  }
+) {
+  const routines = live.tasks.filter(
+    (t) => Boolean(t.isRoutine || (t.recurring && t.recurring !== 'none'))
+  );
+
+  return {
+    ...base,
+    exportedAt: new Date().toISOString(),
+    version: 2,
+    settings: live.settings,
+    tasks: live.tasks,
+    routines,
+    schedules: live.schedules,
+    notes: live.notes,
+    uploads: live.uploads,
+    projects: live.projects,
+    roadmapMilestones: live.milestones,
+    dailyRecords: live.dailyRecords,
+    communicationSessions: live.communicationSessions,
+    groceries: {
+      lists: live.groceries.lists,
+      items: live.groceries.items,
+      activeListId: live.groceries.activeListId,
+    },
+  };
 }
 
 export interface RecycleUndoToastState {
@@ -2050,19 +2097,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ── Backup / Export / Import / Reset ─────────────────────────────────────
   const exportData = useCallback(async () => {
-    const data = await exportAllData();
-    data.tasks = tasks; // Export live tasks
-    data.schedules = schedules; // Export live schedules
-    data.notes = notes; // Export live notes
-    data.uploads = uploads; // Export live uploads
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const baseData = await exportAllData();
+    const uid = user?.id || 'guest';
+    let groceries: GroceryStorageState = loadGroceryData(uid);
+    if (user && isConfigured && isOnlineRef.current) {
+      const cloudGrocery = await fetchCloudGroceryData(user.id).catch(() => null);
+      if (cloudGrocery?.state) {
+        groceries = cloudGrocery.state;
+      }
+    }
+
+    const fullBackup = buildFullBackupSnapshot(baseData, {
+      settings,
+      tasks,
+      schedules,
+      notes,
+      uploads,
+      projects,
+      milestones,
+      dailyRecords,
+      communicationSessions,
+      groceries,
+    });
+
+    const blob = new Blob([JSON.stringify(fullBackup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `life-os-backup-${today()}.json`;
+    a.download = `orbit-full-backup-${today()}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
-  }, [tasks, schedules, notes, uploads]);
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [
+    settings,
+    tasks,
+    schedules,
+    notes,
+    uploads,
+    projects,
+    milestones,
+    dailyRecords,
+    communicationSessions,
+    user,
+    isConfigured,
+  ]);
 
   const importData = useCallback(async (file: File) => {
     const text = await file.text();
@@ -2072,7 +2151,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       throw new Error('Invalid JSON file format');
     }
-    await importAllData(data as Parameters<typeof importAllData>[0]);
+    const typedData = data as Parameters<typeof importAllData>[0];
+    await importAllData(typedData);
+    if (typedData?.groceries && Array.isArray(typedData.groceries.lists) && Array.isArray(typedData.groceries.items)) {
+      saveGroceryData(user?.id || 'guest', {
+        lists: typedData.groceries.lists,
+        items: typedData.groceries.items,
+        activeListId:
+          typedData.groceries.activeListId ||
+          typedData.groceries.lists[0]?.id ||
+          'list-weekly',
+      });
+    }
     // Reload state
     const [t, sc, nt, ms, ps, dr, s, comm] = await Promise.all([
       getAllTasks(),
@@ -2095,7 +2185,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSettings(s);
       applyTheme(s.theme, s.appearance);
     }
-  }, []);
+  }, [user]);
 
   const resetData = useCallback(async () => {
     await clearAllData();

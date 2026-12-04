@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
 import AuthPage from './components/auth/AuthPage';
@@ -6,21 +6,51 @@ import Sidebar from './components/layout/Sidebar';
 import MobileNav from './components/layout/MobileNav';
 import HomePage from './pages/HomePage';
 import TaskBuilderPage from './pages/TaskBuilderPage';
-import ProjectsPage from './pages/ProjectsPage';
-import RoadmapPage from './pages/RoadmapPage';
-import MyJourneyPage from './pages/MyJourneyPage';
-import PersonalLifePage from './pages/PersonalLifePage';
-import KnowledgePage from './pages/KnowledgePage';
-import ReviewSettingsPage from './pages/ReviewSettingsPage';
-import PulseFlowPage from './pages/PulseFlowPage';
-import VaultPage from './pages/VaultPage';
-import GroceryPage from './pages/GroceryPage';
 import TopBar from './components/layout/TopBar';
 import UniversalSearchModal from './components/search/UniversalSearchModal';
 import QuickCaptureModal from './components/quickCapture/QuickCaptureModal';
 import FloatingAiAssistant from './components/ai/FloatingAiAssistant';
 import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
+
+// Lazy-loaded secondary tabs to keep initial JS bundle fast & lean
+const PulseFlowPage = React.lazy(() => import('./pages/PulseFlowPage'));
+const VaultPage = React.lazy(() => import('./pages/VaultPage'));
+const GroceryPage = React.lazy(() => import('./pages/GroceryPage'));
+const ProjectsPage = React.lazy(() => import('./pages/ProjectsPage'));
+const RoadmapPage = React.lazy(() => import('./pages/RoadmapPage'));
+const KnowledgePage = React.lazy(() => import('./pages/KnowledgePage'));
+const ReviewSettingsPage = React.lazy(() => import('./pages/ReviewSettingsPage'));
+const MyJourneyPage = React.lazy(() => import('./pages/MyJourneyPage'));
+const PersonalLifePage = React.lazy(() => import('./pages/PersonalLifePage'));
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: '50vh',
+        gap: '0.75rem',
+        color: 'var(--text-muted, #94a3b8)',
+      }}
+    >
+      <div
+        className="animate-spin"
+        style={{
+          width: '28px',
+          height: '28px',
+          borderRadius: '50%',
+          border: '2.5px solid rgba(139, 92, 246, 0.25)',
+          borderTopColor: '#8b5cf6',
+        }}
+      />
+      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>Loading workspace…</span>
+    </div>
+  );
+}
 
 export type NavSection =
   | 'home'
@@ -223,7 +253,9 @@ function AppContent() {
         />
         <div className="route-transition" key={section}>
           <ErrorBoundary resetKey={section}>
-            {PAGE_MAP[section]}
+            <Suspense fallback={<RouteLoadingFallback />}>
+              {PAGE_MAP[section]}
+            </Suspense>
           </ErrorBoundary>
         </div>
       </main>

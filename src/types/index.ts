@@ -504,8 +504,11 @@ export interface AppSettings {
 }
 
 export interface AppData {
+  exportedAt?: string;
+  version?: number;
   settings: AppSettings;
   tasks: Task[];
+  routines?: Task[];
   schedules?: ScheduleEntry[];
   notes?: Note[];
   uploads?: UserUpload[];
@@ -519,9 +522,15 @@ export interface AppData {
   contentItems: ContentItem[];
   healthEntries: HealthEntry[];
   weeklyReviews: WeeklyReview[];
+  groceries?: {
+    lists: GroceryList[];
+    items: GroceryItem[];
+    activeListId?: string;
+  };
 }
 
 export * from './vault';
+import type { GroceryList, GroceryItem } from './grocery';
 
 
 
