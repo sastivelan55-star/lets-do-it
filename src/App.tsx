@@ -20,6 +20,7 @@ import UniversalSearchModal from './components/search/UniversalSearchModal';
 import QuickCaptureModal from './components/quickCapture/QuickCaptureModal';
 import FloatingAiAssistant from './components/ai/FloatingAiAssistant';
 import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
+import ErrorBoundary from './components/common/ErrorBoundary';
 
 export type NavSection =
   | 'home'
@@ -221,7 +222,9 @@ function AppContent() {
           activeSection={section}
         />
         <div className="route-transition" key={section}>
-          {PAGE_MAP[section]}
+          <ErrorBoundary resetKey={section}>
+            {PAGE_MAP[section]}
+          </ErrorBoundary>
         </div>
       </main>
 
@@ -260,37 +263,6 @@ function AppContent() {
   );
 }
 
-// Error Boundary
-class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { error: null };
-  }
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-  render() {
-    if (this.state.error) {
-      return (
-        <div style={{ padding: 'clamp(1rem, 4vw, 2rem)', maxWidth: '38rem', width: '100%', margin: '4rem auto', textAlign: 'center' }}>
-          <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>😕</div>
-          <h1 style={{ marginBottom: '0.5rem', color: '#ef4444' }}>Something went wrong</h1>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
-            {this.state.error.message}
-          </p>
-          <button
-            className="btn btn-primary"
-            onClick={() => { this.setState({ error: null }); window.location.reload(); }}
-          >
-            Reload App
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 function MainRouter() {
   const { user, isGuest, isLoading } = useAuth();
 
@@ -308,12 +280,12 @@ function MainRouter() {
 
 export default function App() {
   return (
-    <AppErrorBoundary>
+    <ErrorBoundary fullScreen>
       <AuthProvider>
         <AppProvider>
           <MainRouter />
         </AppProvider>
       </AuthProvider>
-    </AppErrorBoundary>
+    </ErrorBoundary>
   );
 }
