@@ -1,6 +1,6 @@
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { AppProvider } from './context/AppContext';
+import { AppProvider, useApp } from './context/AppContext';
 import AuthPage from './components/auth/AuthPage';
 import Sidebar from './components/layout/Sidebar';
 import MobileNav from './components/layout/MobileNav';
@@ -12,6 +12,7 @@ import QuickCaptureModal from './components/quickCapture/QuickCaptureModal';
 import FloatingAiAssistant from './components/ai/FloatingAiAssistant';
 import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import { getDocumentTitle } from './utils/documentTitle';
 
 // Lazy-loaded secondary tabs to keep initial JS bundle fast & lean
 const PulseFlowPage = React.lazy(() => import('./pages/PulseFlowPage'));
@@ -147,6 +148,7 @@ function LoadingScreen() {
 }
 
 function AppContent() {
+  const { tasks } = useApp();
   const [section, setSection] = useState<NavSection>(() => {
     if (typeof window !== 'undefined') {
       if (window.location.hash.includes('groceries')) {
@@ -163,6 +165,17 @@ function AppContent() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
+
+  const pendingTasksCount = useMemo(
+    () => tasks.filter((t) => !t.isDeleted && t.status !== 'completed').length,
+    [tasks]
+  );
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = getDocumentTitle(section, pendingTasksCount);
+    }
+  }, [section, pendingTasksCount]);
 
   useEffect(() => {
     const handler = () => setIsMobile(window.innerWidth < 768);
@@ -297,6 +310,15 @@ function AppContent() {
 
 function MainRouter() {
   const { user, isGuest, isLoading } = useAuth();
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isLoading) {
+      document.title = 'Life OS';
+    } else if (!user && !isGuest) {
+      document.title = 'Sign In — Life OS';
+    }
+  }, [user, isGuest, isLoading]);
 
   if (isLoading) {
     return <LoadingScreen />;
