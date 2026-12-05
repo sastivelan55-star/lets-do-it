@@ -67,9 +67,31 @@ export function formatUploadErrorMessage(err: unknown): string {
 // ── Validation and Categorization Utilities ──────────────────────────────────
 
 const DISALLOWED_EXTENSIONS = new Set([
-  'exe', 'bat', 'cmd', 'sh', 'vbs', 'msi', 'com', 'scr', 'pif', 'ps1', 'jar',
-  'php', 'asp', 'aspx', 'jsp', 'cgi', 'pl', 'pyc'
+  'exe', 'bat', 'cmd', 'sh', 'bash', 'zsh', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh',
+  'msi', 'msp', 'com', 'scr', 'pif', 'ps1', 'psm1', 'jar', 'php', 'asp', 'aspx',
+  'jsp', 'cgi', 'pl', 'pyc', 'dll', 'so', 'dylib', 'apk', 'dmg', 'deb', 'rpm',
+  'htm', 'html',
 ]);
+
+const DISALLOWED_MIME_TYPES = new Set([
+  'application/x-msdownload',
+  'application/x-msdos-program',
+  'application/x-dosexec',
+  'application/x-executable',
+  'application/x-sh',
+  'application/x-csh',
+  'application/x-bat',
+  'application/x-msi',
+  'application/java-archive',
+  'application/javascript',
+  'text/javascript',
+  'application/x-httpd-php',
+  'text/html',
+  'application/xhtml+xml',
+]);
+
+export const SAFE_UPLOAD_ACCEPT =
+  'image/*,video/*,audio/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.tar,.gz,.rtf,.odt,.ods,.odp';
 
 export function formatFileSize(bytes: number): string {
   if (bytes <= 0 || isNaN(bytes)) return '0 B';
@@ -139,16 +161,10 @@ export function sanitizeFileName(name: string): string {
 
 export function validateUploadFile(file: File): { valid: boolean; error?: string; category: UploadCategory } {
   const category = detectCategory(file.type, file.name);
+  const lowerMime = (file.type || '').split(';')[0].trim().toLowerCase();
+  const ext = file.name.includes('.') ? (file.name.split('.').pop() || '').toLowerCase() : '';
 
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return {
-      valid: false,
-      error: `File size (${formatFileSize(file.size)}) exceeds the 50 MB Supabase plan limit.`,
-      category,
-    };
-  }
-
-  if (file.size === 0) {
+  if (typeof file.size !== 'number' || !Number.isFinite(file.size) || file.size <= 0) {
     return {
       valid: false,
       error: 'File is empty (0 bytes).',
@@ -156,11 +172,26 @@ export function validateUploadFile(file: File): { valid: boolean; error?: string
     };
   }
 
-  const ext = (file.name.split('.').pop() || '').toLowerCase();
-  if (DISALLOWED_EXTENSIONS.has(ext)) {
+  if (file.size > MAX_FILE_SIZE_BYTES) {
     return {
       valid: false,
-      error: `File type (.${ext}) is restricted for security.`,
+      error: `File size (${formatFileSize(file.size)}) exceeds the 50 MB max limit.`,
+      category,
+    };
+  }
+
+  if (DISALLOWED_EXTENSIONS.has(ext) || (lowerMime && DISALLOWED_MIME_TYPES.has(lowerMime))) {
+    return {
+      valid: false,
+      error: `File type (${ext ? `.${ext}` : lowerMime}) is restricted for security.`,
+      category,
+    };
+  }
+
+  if (category === 'other') {
+    return {
+      valid: false,
+      error: `Unsupported file type (${ext ? `.${ext}` : lowerMime || 'unknown'}). Allowed: images, videos, audio, PDFs, documents, and archives.`,
       category,
     };
   }
@@ -259,13 +290,13 @@ export async function uploadUserFile(
   description?: string,
   onProgress?: (percent: number) => void
 ): Promise<UserUpload> {
-  const supabase = getSupabase();
-  if (!supabase) throw new Error('Supabase is not configured');
-
   const validation = validateUploadFile(file);
   if (!validation.valid) {
-    throw new Error(validation.error || 'Invalid file');
+    throw new Error(validation.error || 'Unsupported or oversized file.');
   }
+
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase is not configured');
 
   // Generate safe sanitized file path scoped to the user's folder
   const fileId = crypto.randomUUID();

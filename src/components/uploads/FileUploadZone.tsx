@@ -1,4 +1,4 @@
-import { useState, useRef, type DragEvent, type ChangeEvent } from 'react';
+import { useState, useRef, useEffect, type DragEvent, type ChangeEvent } from 'react';
 import {
   UploadCloud,
   File as FileIcon,
@@ -10,13 +10,14 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
-import { validateUploadFile, formatFileSize } from '../../services/uploadService';
+import { validateUploadFile, formatFileSize, SAFE_UPLOAD_ACCEPT } from '../../services/uploadService';
 import { copySetupSqlToClipboard } from '../../services/uploadSetupSql';
 import { formatSafeErrorMessage } from '../../utils/errorUtils';
 
 interface FileUploadZoneProps {
   onUpload: (file: File, description?: string, onProgress?: (percent: number) => void) => Promise<unknown>;
   disabled?: boolean;
+  onValidationError?: (message: string) => void;
 }
 
 interface QueuedFile {
@@ -27,13 +28,39 @@ interface QueuedFile {
   progress?: number;
 }
 
-export default function FileUploadZone({ onUpload, disabled = false }: FileUploadZoneProps) {
+export default function FileUploadZone({
+  onUpload,
+  disabled = false,
+  onValidationError,
+}: FileUploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [queue, setQueue] = useState<QueuedFile[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [description, setDescription] = useState('');
   const [copiedSql, setCopiedSql] = useState(false);
+  const [inlineToastError, setInlineToastError] = useState<string | null>(null);
+  const toastTimeoutRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current !== null) {
+        window.clearTimeout(toastTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const showValidationToast = (message: string) => {
+    if (toastTimeoutRef.current !== null) {
+      window.clearTimeout(toastTimeoutRef.current);
+    }
+    setInlineToastError(message);
+    onValidationError?.(message);
+    toastTimeoutRef.current = window.setTimeout(() => {
+      setInlineToastError(null);
+      toastTimeoutRef.current = null;
+    }, 5500);
+  };
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -59,18 +86,37 @@ export default function FileUploadZone({ onUpload, disabled = false }: FileUploa
   };
 
   const addFilesToQueue = (newFiles: File[]) => {
-    const formatted: QueuedFile[] = newFiles.map((file) => {
+    const accepted: QueuedFile[] = [];
+    const rejectedMessages: string[] = [];
+
+    for (const file of newFiles) {
       const validation = validateUploadFile(file);
-      return {
+      if (!validation.valid) {
+        rejectedMessages.push(
+          `"${file.name}": ${validation.error || 'Unsupported file type or size over 50 MB.'}`
+        );
+        continue;
+      }
+
+      accepted.push({
         file,
         id: `${file.name}-${file.size}-${Date.now()}-${Math.random()}`,
-        status: validation.valid ? 'pending' : 'error',
-        errorMessage: validation.error,
+        status: 'pending',
         progress: 0,
-      };
-    });
+      });
+    }
 
-    setQueue((prev) => [...prev, ...formatted]);
+    if (rejectedMessages.length > 0) {
+      const summaryMessage =
+        rejectedMessages.length === 1
+          ? rejectedMessages[0]
+          : `${rejectedMessages.length} files rejected — ${rejectedMessages[0]}`;
+      showValidationToast(summaryMessage);
+    }
+
+    if (accepted.length > 0) {
+      setQueue((prev) => [...prev, ...accepted]);
+    }
   };
 
   const removeQueuedFile = (id: string) => {
@@ -126,6 +172,18 @@ export default function FileUploadZone({ onUpload, disabled = false }: FileUploa
     setIsProcessing(true);
 
     for (const item of pending) {
+      const validation = validateUploadFile(item.file);
+      if (!validation.valid) {
+        const errText = validation.error || 'Unsupported or oversized file.';
+        showValidationToast(`"${item.file.name}": ${errText}`);
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === item.id ? { ...q, status: 'error', errorMessage: errText, progress: 0 } : q
+          )
+        );
+        continue;
+      }
+
       // Mark file as uploading
       setQueue((prev) =>
         prev.map((q) => (q.id === item.id ? { ...q, status: 'uploading', progress: 5 } : q))
@@ -201,6 +259,7 @@ export default function FileUploadZone({ onUpload, disabled = false }: FileUploa
           ref={fileInputRef}
           type="file"
           multiple
+          accept={SAFE_UPLOAD_ACCEPT}
           disabled={disabled}
           onChange={handleFileSelect}
           style={{ display: 'none' }}
@@ -231,6 +290,47 @@ export default function FileUploadZone({ onUpload, disabled = false }: FileUploa
           </p>
         </div>
       </div>
+
+      {/* Inline Upload Validation Error Toast */}
+      {inlineToastError && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            padding: '0.75rem 1rem',
+            background: 'rgba(239, 68, 68, 0.14)',
+            border: '1px solid rgba(239, 68, 68, 0.45)',
+            borderRadius: '10px',
+            color: '#fca5a5',
+            fontSize: '0.82rem',
+            fontWeight: 500,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+            <AlertCircle size={16} color="#f87171" style={{ flexShrink: 0 }} />
+            <span>{inlineToastError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setInlineToastError(null)}
+            aria-label="Dismiss validation error"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#fca5a5',
+              cursor: 'pointer',
+              padding: '2px',
+              display: 'flex',
+              flexShrink: 0,
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Supabase Missing Schema Helper Banner */}
       {hasMissingSchemaError && (

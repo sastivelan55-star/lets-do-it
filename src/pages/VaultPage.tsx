@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   UploadCloud,
   FileBox,
+  AlertCircle,
+  X,
 } from 'lucide-react';
 import { VaultProvider, useVault } from '../context/VaultContext';
 import { useApp } from '../context/AppContext';
+import { validateUploadFile, formatFileSize, MAX_FILE_SIZE_BYTES } from '../services/uploadService';
 import UploadsPage from './UploadsPage';
 import VaultHeader from '../components/vault/VaultHeader';
 import VaultCollectionsBar from '../components/vault/VaultCollectionsBar';
@@ -21,7 +24,11 @@ interface VaultPageProps {
   initialTab?: VaultTab;
 }
 
-function VaultResourcesContent() {
+function VaultResourcesContent({
+  onValidationError,
+}: {
+  onValidationError?: (message: string) => void;
+}) {
   const {
     filteredResources,
     resources,
@@ -131,6 +138,7 @@ function VaultResourcesContent() {
           setQuickInitialUrl(undefined);
         }}
         initialUrl={quickInitialUrl}
+        onValidationError={onValidationError}
       />
 
       {/* Full Resource Detail Modal */}
@@ -146,6 +154,51 @@ export default function VaultPage({ initialTab = 'uploads' }: VaultPageProps) {
   const [activeTab, setActiveTab] = useState<VaultTab>(initialTab);
   const { uploads, settings } = useApp();
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
+  const [uploadErrorToast, setUploadErrorToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showUploadErrorToast = useCallback((message: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setUploadErrorToast(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      setUploadErrorToast(null);
+      toastTimerRef.current = null;
+    }, 5500);
+  }, []);
+
+  const dismissUploadErrorToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setUploadErrorToast(null);
+  }, []);
+
+  // Expose helper so dropzones and modals validate against the same 50 MB / safe-type rules
+  const validateFileBeforeUpload = useCallback(
+    (file: File): boolean => {
+      const check = validateUploadFile(file);
+      if (!check.valid) {
+        showUploadErrorToast(
+          check.error ||
+            `File exceeds ${formatFileSize(MAX_FILE_SIZE_BYTES)} max limit or uses an unsupported format.`
+        );
+        return false;
+      }
+      return true;
+    },
+    [showUploadErrorToast]
+  );
 
   const TABS: { id: VaultTab; label: string; icon: React.ReactNode; color: string; count?: number }[] = [
     {
@@ -272,11 +325,57 @@ export default function VaultPage({ initialTab = 'uploads' }: VaultPageProps) {
           WebkitOverflowScrolling: 'touch',
         }}
       >
+        {uploadErrorToast && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              padding: '0.75rem 1rem',
+              marginBottom: '1rem',
+              borderRadius: '12px',
+              background: 'rgba(239, 68, 68, 0.14)',
+              border: '1px solid rgba(239, 68, 68, 0.45)',
+              color: '#fca5a5',
+              fontSize: '0.84rem',
+              fontWeight: 500,
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+              <AlertCircle size={17} color="#f87171" style={{ flexShrink: 0 }} />
+              <span>{uploadErrorToast}</span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissUploadErrorToast}
+              aria-label="Dismiss upload error"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#fca5a5',
+                cursor: 'pointer',
+                padding: '4px',
+                display: 'flex',
+                flexShrink: 0,
+              }}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
         {activeTab === 'uploads' ? (
-          <UploadsPage hideTitle />
+          <UploadsPage
+            hideTitle
+            onValidationError={showUploadErrorToast}
+            validateFile={validateFileBeforeUpload}
+          />
         ) : (
           <VaultProvider>
-            <VaultResourcesContent />
+            <VaultResourcesContent onValidationError={showUploadErrorToast} />
           </VaultProvider>
         )}
       </div>

@@ -19,7 +19,7 @@ import MediaPreviewModal from '../components/uploads/MediaPreviewModal';
 import EditUploadModal from '../components/uploads/EditUploadModal';
 import Modal from '../components/ui/Modal';
 import type { UserUpload } from '../types';
-import { formatFileSize } from '../services/uploadService';
+import { formatFileSize, validateUploadFile } from '../services/uploadService';
 import { MEDIA_VAULT_SETUP_SQL, copySetupSqlToClipboard } from '../services/uploadSetupSql';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
 
@@ -27,9 +27,15 @@ type SortOption = 'newest' | 'oldest' | 'largest' | 'smallest' | 'name';
 
 interface UploadsPageProps {
   hideTitle?: boolean;
+  onValidationError?: (message: string) => void;
+  validateFile?: (file: File) => boolean;
 }
 
-export default function UploadsPage({ hideTitle = false }: UploadsPageProps) {
+export default function UploadsPage({
+  hideTitle = false,
+  onValidationError,
+  validateFile,
+}: UploadsPageProps) {
   const { uploads, uploadFile, removeUpload, updateUpload, error } = useApp();
   const { user, isGuest } = useAuth();
   const displayError = error ? (typeof error === 'string' && error !== '[object Object]' ? error : formatSafeErrorMessage(error)) : null;
@@ -101,6 +107,12 @@ export default function UploadsPage({ hideTitle = false }: UploadsPageProps) {
     description?: string,
     onProgress?: (percent: number) => void
   ) => {
+    const check = validateUploadFile(file);
+    if (!check.valid || (validateFile && !validateFile(file))) {
+      const msg = check.error || 'File exceeds 50 MB limit or is an unsupported file type.';
+      onValidationError?.(msg);
+      throw new Error(msg);
+    }
     await uploadFile(file, description, onProgress);
   };
 
@@ -306,7 +318,11 @@ export default function UploadsPage({ hideTitle = false }: UploadsPageProps) {
           <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <UploadCloud size={18} color="#818cf8" /> Add Files to Vault
           </h2>
-          <FileUploadZone onUpload={handleUploadSubmit} disabled={!user} />
+          <FileUploadZone
+            onUpload={handleUploadSubmit}
+            disabled={!user}
+            onValidationError={onValidationError}
+          />
         </div>
       )}
 

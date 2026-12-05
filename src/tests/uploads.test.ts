@@ -4,9 +4,11 @@ import {
   detectCategory,
   sanitizeFileName,
   validateUploadFile,
+  uploadUserFile,
   dbRowToUpload,
   formatUploadErrorMessage,
   MAX_FILE_SIZE_BYTES,
+  SAFE_UPLOAD_ACCEPT,
   type DbUploadRow,
 } from '../services/uploadService';
 import { MEDIA_VAULT_SETUP_SQL } from '../services/uploadSetupSql';
@@ -94,10 +96,22 @@ describe('Media Vault & Uploads Service', () => {
       expect(result.category).toBe('document');
     });
 
-    it('rejects files larger than 50 MB', () => {
+    it('accepts files up to the exact 50 MB boundary', () => {
+      const exactLimitFile = {
+        name: 'exact_limit.mp4',
+        size: MAX_FILE_SIZE_BYTES,
+        type: 'video/mp4',
+      } as unknown as File;
+
+      const result = validateUploadFile(exactLimitFile);
+      expect(result.valid).toBe(true);
+      expect(result.category).toBe('video');
+    });
+
+    it('rejects files larger than 50 MB (even by 1 byte)', () => {
       const largeFile = {
         name: 'huge_video.mp4',
-        size: MAX_FILE_SIZE_BYTES + 1024,
+        size: MAX_FILE_SIZE_BYTES + 1,
         type: 'video/mp4',
       } as unknown as File;
 
@@ -113,7 +127,7 @@ describe('Media Vault & Uploads Service', () => {
       expect(result.error).toContain('0 bytes');
     });
 
-    it('rejects dangerous executable extensions', () => {
+    it('rejects dangerous executable extensions and spoofed dangerous MIME types', () => {
       const exeFile = new File(['malicious'], 'script.exe', { type: 'application/x-msdownload' });
       const result = validateUploadFile(exeFile);
       expect(result.valid).toBe(false);
@@ -122,6 +136,33 @@ describe('Media Vault & Uploads Service', () => {
       const batFile = new File(['echo hello'], 'run.bat', { type: 'text/plain' });
       const batResult = validateUploadFile(batFile);
       expect(batResult.valid).toBe(false);
+
+      const spoofedPdf = new File(['MZ'], 'invoice.pdf', { type: 'application/x-msdownload' });
+      const spoofedResult = validateUploadFile(spoofedPdf);
+      expect(spoofedResult.valid).toBe(false);
+      expect(spoofedResult.error).toContain('restricted for security');
+
+      const htmlFile = new File(['<script>alert(1)</script>'], 'page.html', { type: 'text/html' });
+      expect(validateUploadFile(htmlFile).valid).toBe(false);
+    });
+
+    it('rejects unknown/unsupported file types before upload and exposes safe accept list', async () => {
+      expect(SAFE_UPLOAD_ACCEPT).toContain('image/*');
+      expect(SAFE_UPLOAD_ACCEPT).toContain('.pdf');
+
+      const unsupportedFile = new File(['raw bytes'], 'payload.xyz', { type: 'application/octet-stream' });
+      const result = validateUploadFile(unsupportedFile);
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('Unsupported file type');
+
+      await expect(uploadUserFile(unsupportedFile, 'user-1')).rejects.toThrow(/Unsupported file type/i);
+
+      const overLimitFile = {
+        name: 'too_big.pdf',
+        size: MAX_FILE_SIZE_BYTES + 1024,
+        type: 'application/pdf',
+      } as unknown as File;
+      await expect(uploadUserFile(overLimitFile, 'user-1')).rejects.toThrow(/50 MB/i);
     });
   });
 

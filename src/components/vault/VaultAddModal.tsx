@@ -19,12 +19,13 @@ import {
   isValidUrl,
   formatBytes,
 } from '../../utils/vaultUtils';
-import { uploadUserFile } from '../../services/uploadService';
+import { uploadUserFile, validateUploadFile, SAFE_UPLOAD_ACCEPT } from '../../services/uploadService';
 
 interface VaultAddModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialUrl?: string;
+  onValidationError?: (message: string) => void;
 }
 
 type AddTab = 'url' | 'upload' | 'code' | 'note';
@@ -45,7 +46,12 @@ const CODE_LANGUAGES = [
   'bash',
 ];
 
-export default function VaultAddModal({ isOpen, onClose, initialUrl }: VaultAddModalProps) {
+export default function VaultAddModal({
+  isOpen,
+  onClose,
+  initialUrl,
+  onValidationError,
+}: VaultAddModalProps) {
   const { collections, addResource, editResource, editingResource, setEditingResource } = useVault();
   const { user } = useAuth();
 
@@ -149,16 +155,33 @@ export default function VaultAddModal({ isOpen, onClose, initialUrl }: VaultAddM
     }
   };
 
-  // File selection
+  // File selection with strict 50 MB & safe file-type check
+  const applySelectedFile = (file: File) => {
+    const validation = validateUploadFile(file);
+    if (!validation.valid) {
+      const msg = validation.error || 'Unsupported file type or file exceeds 50 MB limit.';
+      setSelectedFile(null);
+      setErrorMessage(msg);
+      onValidationError?.(msg);
+      return;
+    }
+
+    setErrorMessage(null);
+    setSelectedFile(file);
+    setTitle(file.name.replace(/\.[a-z0-9]+$/i, ''));
+    if (validation.category === 'image') setResourceType('image');
+    else if (validation.category === 'video') setResourceType('video');
+    else if (validation.category === 'audio') setResourceType('audio');
+    else setResourceType('document');
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setSelectedFile(file);
-      setTitle(file.name.replace(/\.[a-z0-9]+$/i, ''));
-      if (file.type.startsWith('image/')) setResourceType('image');
-      else if (file.type.startsWith('video/')) setResourceType('video');
-      else if (file.type.startsWith('audio/')) setResourceType('audio');
-      else setResourceType('document');
+      applySelectedFile(file);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
@@ -184,6 +207,13 @@ export default function VaultAddModal({ isOpen, onClose, initialUrl }: VaultAddM
 
       // If user uploaded a new file
       if (activeTab === 'upload' && selectedFile) {
+        const validation = validateUploadFile(selectedFile);
+        if (!validation.valid) {
+          const msg = validation.error || 'Unsupported file type or file exceeds 50 MB limit.';
+          onValidationError?.(msg);
+          throw new Error(msg);
+        }
+
         setIsUploading(true);
         if (user?.id) {
           try {
@@ -200,6 +230,15 @@ export default function VaultAddModal({ isOpen, onClose, initialUrl }: VaultAddM
               setThumbnailUrl(uploadRes.signedUrl);
             }
           } catch (uploadErr) {
+            const errMsg = uploadErr instanceof Error ? uploadErr.message : '';
+            if (
+              errMsg.includes('50 MB') ||
+              errMsg.includes('restricted for security') ||
+              errMsg.includes('Unsupported file type') ||
+              errMsg.includes('0 bytes')
+            ) {
+              throw uploadErr;
+            }
             console.warn('Storage upload error, falling back to local metadata:', uploadErr);
             uploadedFileSize = selectedFile.size;
             uploadedMimeType = selectedFile.type;
@@ -558,6 +597,7 @@ export default function VaultAddModal({ isOpen, onClose, initialUrl }: VaultAddM
               <input
                 ref={fileInputRef}
                 type="file"
+                accept={SAFE_UPLOAD_ACCEPT}
                 style={{ display: 'none' }}
                 onChange={handleFileChange}
               />
@@ -568,12 +608,7 @@ export default function VaultAddModal({ isOpen, onClose, initialUrl }: VaultAddM
                   e.preventDefault();
                   const file = e.dataTransfer.files?.[0];
                   if (file) {
-                    setSelectedFile(file);
-                    setTitle(file.name.replace(/\.[a-z0-9]+$/i, ''));
-                    if (file.type.startsWith('image/')) setResourceType('image');
-                    else if (file.type.startsWith('video/')) setResourceType('video');
-                    else if (file.type.startsWith('audio/')) setResourceType('audio');
-                    else setResourceType('document');
+                    applySelectedFile(file);
                   }
                 }}
                 style={{
