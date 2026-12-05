@@ -514,6 +514,136 @@ export function buildFullBackupSnapshot(
   };
 }
 
+export const MULTI_TAB_SYNC_CHANNEL = 'lifeos-sync';
+export const MULTI_TAB_SYNC_STORAGE_KEY = 'lifeos-sync:event';
+
+export type MultiTabSyncScope = 'settings' | 'tasks' | 'notes' | 'schedules' | 'all';
+
+export interface MultiTabSyncMessage {
+  scope: MultiTabSyncScope;
+  senderId: string;
+  timestamp: number;
+  nonce: string;
+  userId?: string | null;
+  settings?: AppSettings;
+}
+
+export interface MultiTabSyncBridge {
+  transport: 'broadcast-channel' | 'storage' | 'none';
+  post: (
+    scope: MultiTabSyncScope,
+    extra?: { userId?: string | null; settings?: AppSettings }
+  ) => void;
+  close: () => void;
+}
+
+function isValidMultiTabSyncMessage(value: unknown): value is MultiTabSyncMessage {
+  return (
+    isPlainObject(value) &&
+    typeof value.scope === 'string' &&
+    typeof value.senderId === 'string' &&
+    typeof value.timestamp === 'number' &&
+    typeof value.nonce === 'string'
+  );
+}
+
+/**
+ * Coordinates instant cross-tab state notifications via BroadcastChannel('lifeos-sync')
+ * with an automatic window.storage event fallback for environments without BroadcastChannel.
+ */
+export function createMultiTabSyncBridge(
+  tabId: string,
+  onMessage: (message: MultiTabSyncMessage) => void
+): MultiTabSyncBridge {
+  let channel: BroadcastChannel | null = null;
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      channel = new BroadcastChannel(MULTI_TAB_SYNC_CHANNEL);
+    } catch {
+      channel = null;
+    }
+  }
+
+  const handleIncoming = (raw: unknown) => {
+    if (!isValidMultiTabSyncMessage(raw)) return;
+    if (raw.senderId === tabId) return;
+    onMessage(raw);
+  };
+
+  const handleChannelMessage = (event: MessageEvent) => {
+    handleIncoming(event.data);
+  };
+
+  const handleStorageEvent = (event: StorageEvent) => {
+    if (event.key !== MULTI_TAB_SYNC_STORAGE_KEY || !event.newValue) return;
+    try {
+      handleIncoming(JSON.parse(event.newValue));
+    } catch {
+      // Ignore malformed cross-tab storage payloads
+    }
+  };
+
+  if (channel) {
+    channel.addEventListener('message', handleChannelMessage);
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', handleStorageEvent);
+  }
+
+  const writeStorageFallback = (message: MultiTabSyncMessage): boolean => {
+    if (typeof window === 'undefined') return false;
+    try {
+      window.localStorage.setItem(MULTI_TAB_SYNC_STORAGE_KEY, JSON.stringify(message));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const transport: MultiTabSyncBridge['transport'] = channel
+    ? 'broadcast-channel'
+    : typeof window !== 'undefined' && 'localStorage' in window
+      ? 'storage'
+      : 'none';
+
+  return {
+    transport,
+    post: (scope, extra) => {
+      const message: MultiTabSyncMessage = {
+        scope,
+        senderId: tabId,
+        timestamp: Date.now(),
+        nonce: nanoid(),
+        ...(extra?.userId !== undefined ? { userId: extra.userId } : {}),
+        ...(extra?.settings ? { settings: extra.settings } : {}),
+      };
+
+      if (channel) {
+        try {
+          channel.postMessage(message);
+          return;
+        } catch {
+          // Fall back to storage event if BroadcastChannel post fails
+        }
+      }
+      writeStorageFallback(message);
+    },
+    close: () => {
+      if (channel) {
+        channel.removeEventListener('message', handleChannelMessage);
+        try {
+          channel.close();
+        } catch {
+          // Ignore close errors
+        }
+      }
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('storage', handleStorageEvent);
+      }
+    },
+  };
+}
+
 export interface RecycleUndoToastState {
   taskId: string;
   title: string;
@@ -528,11 +658,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const { user, isConfigured, isLoading: authIsLoading } = useAuth();
 
   const [settings, setSettings] = useState<AppSettings>(getDefaultSettings());
+  const settingsRef = useRef<AppSettings>(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const allTasksRef = useRef<Task[]>(allTasks);
   useEffect(() => {
     allTasksRef.current = allTasks;
   }, [allTasks]);
+  const tabIdRef = useRef<string>(nanoid());
+  const userIdRef = useRef<string | null>(user?.id ?? null);
+  useEffect(() => {
+    userIdRef.current = user?.id ?? null;
+  }, [user?.id]);
+  const syncBridgeRef = useRef<MultiTabSyncBridge | null>(null);
+  const broadcastSync = useCallback(
+    (scope: MultiTabSyncScope, extra?: { settings?: AppSettings }) => {
+      syncBridgeRef.current?.post(scope, {
+        userId: userIdRef.current,
+        ...extra,
+      });
+    },
+    []
+  );
   const [recycleUndoToast, setRecycleUndoToast] = useState<RecycleUndoToastState | null>(null);
   const tasks = useMemo(() => allTasks.filter((t) => !t.isDeleted), [allTasks]);
   const deletedTasks = useMemo(
@@ -936,6 +1085,168 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authIsLoading, resyncFromCloud]);
 
+  // Listen to BroadcastChannel('lifeos-sync') + window storage fallback across open browser tabs
+  const refreshTasksFromRemoteOrLocal = useCallback(async () => {
+    const freshTasks =
+      user && isConfigured && isOnlineRef.current
+        ? await fetchUserTasks(user.id)
+        : await getAllTasks();
+    allTasksRef.current = freshTasks;
+    setAllTasks(freshTasks);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('orbit:online-resync'));
+    }
+  }, [user, isConfigured]);
+
+  const refreshNotesFromRemoteOrLocal = useCallback(async () => {
+    const freshNotes =
+      user && isConfigured && isOnlineRef.current
+        ? await fetchUserNotes(user.id)
+        : await getAllNotes();
+    setNotes(freshNotes);
+  }, [user, isConfigured]);
+
+  const refreshSchedulesFromRemoteOrLocal = useCallback(async () => {
+    const freshSchedules =
+      user && isConfigured && isOnlineRef.current
+        ? await fetchUserSchedules(user.id)
+        : await getAllSchedules();
+    setSchedules(freshSchedules);
+  }, [user, isConfigured]);
+
+  const refreshSettingsFromRemoteOrLocal = useCallback(async () => {
+    const freshSettings =
+      user && isConfigured && isOnlineRef.current
+        ? (await fetchUserSettings(user.id)).settings
+        : await getSettings();
+    if (freshSettings) {
+      settingsRef.current = freshSettings;
+      setSettings(freshSettings);
+      applyTheme(freshSettings.theme, freshSettings.appearance);
+    }
+  }, [user, isConfigured]);
+
+  const crossTabMessageHandlerRef = useRef<(msg: MultiTabSyncMessage) => void>(() => {});
+
+  useEffect(() => {
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const pendingScopes = new Set<MultiTabSyncScope>();
+
+    const flushPendingRefreshes = async () => {
+      const scopes = new Set(pendingScopes);
+      pendingScopes.clear();
+
+      if (scopes.has('all')) {
+        try {
+          if (user && isConfigured && isOnlineRef.current) {
+            await loadUserData({ silent: true });
+          } else {
+            const [t, sc, nt, ms, ps, dr, s, comm] = await Promise.all([
+              getAllTasks(),
+              getAllSchedules(),
+              getAllNotes(),
+              getAllMilestones(),
+              getAllProjects(),
+              getAllDailyRecords(),
+              getSettings(),
+              fetchUserCommunicationSessions(user?.id || ''),
+            ]);
+            allTasksRef.current = t;
+            setAllTasks(t);
+            setSchedules(sc);
+            setNotes(nt);
+            setMilestones(ms);
+            setProjects(ps);
+            setDailyRecords(dr);
+            setCommunicationSessions(comm);
+            if (s) {
+              settingsRef.current = s;
+              setSettings(s);
+              applyTheme(s.theme, s.appearance);
+            }
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('orbit:online-resync'));
+          }
+        } catch (err) {
+          logSafeError('Cross-tab full refresh', err);
+        }
+        return;
+      }
+
+      const jobs: Promise<void>[] = [];
+      if (scopes.has('tasks')) {
+        jobs.push(refreshTasksFromRemoteOrLocal());
+      }
+      if (scopes.has('notes')) {
+        jobs.push(refreshNotesFromRemoteOrLocal());
+      }
+      if (scopes.has('schedules')) {
+        jobs.push(refreshSchedulesFromRemoteOrLocal());
+      }
+      if (scopes.has('settings')) {
+        jobs.push(refreshSettingsFromRemoteOrLocal());
+      }
+
+      if (jobs.length > 0) {
+        const settled = await Promise.allSettled(jobs);
+        for (const item of settled) {
+          if (item.status === 'rejected') {
+            logSafeError('Cross-tab scoped refresh', item.reason);
+          }
+        }
+      }
+    };
+
+    crossTabMessageHandlerRef.current = (msg: MultiTabSyncMessage) => {
+      if ((msg.userId ?? null) !== (user?.id ?? null)) return;
+
+      if (msg.settings) {
+        settingsRef.current = msg.settings;
+        setSettings(msg.settings);
+        applyTheme(msg.settings.theme, msg.settings.appearance);
+        saveSettings(msg.settings).catch(() => {});
+        if (msg.scope === 'settings') {
+          return;
+        }
+      }
+
+      pendingScopes.add(msg.scope);
+      if (flushTimer) clearTimeout(flushTimer);
+      flushTimer = setTimeout(() => {
+        flushTimer = null;
+        void flushPendingRefreshes();
+      }, 60);
+    };
+
+    return () => {
+      if (flushTimer) clearTimeout(flushTimer);
+      pendingScopes.clear();
+    };
+  }, [
+    user,
+    isConfigured,
+    loadUserData,
+    refreshTasksFromRemoteOrLocal,
+    refreshNotesFromRemoteOrLocal,
+    refreshSchedulesFromRemoteOrLocal,
+    refreshSettingsFromRemoteOrLocal,
+  ]);
+
+  useEffect(() => {
+    const bridge = createMultiTabSyncBridge(tabIdRef.current, (msg) => {
+      crossTabMessageHandlerRef.current(msg);
+    });
+    syncBridgeRef.current = bridge;
+
+    return () => {
+      bridge.close();
+      if (syncBridgeRef.current === bridge) {
+        syncBridgeRef.current = null;
+      }
+    };
+  }, []);
+
   // Guard: clear state immediately when user identity changes to prevent cross-account flash
   useEffect(() => {
     const prevId = prevUserIdRef.current;
@@ -1082,18 +1393,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ── Settings & Customization ─────────────────────────────────────────────
   const updateSettings = useCallback(
     async (partial: Partial<AppSettings>) => {
-      setSettings((prev) => {
-        const next = { ...prev, ...partial };
-        applyTheme(next.theme, next.appearance);
-        if (user && isConfigured) {
-          saveCloudSettings(next, user.id).catch((err) => logSafeError('saveCloudSettings', err));
-        } else {
-          saveSettings(next);
-        }
-        return next;
-      });
+      const next = { ...settingsRef.current, ...partial };
+      settingsRef.current = next;
+      setSettings(next);
+      applyTheme(next.theme, next.appearance);
+      if (user && isConfigured) {
+        saveCloudSettings(next, user.id).catch((err) => logSafeError('saveCloudSettings', err));
+      } else {
+        await saveSettings(next);
+      }
+      broadcastSync('settings', { settings: next });
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const customLifeAreas = useMemo(() => {
@@ -1127,12 +1438,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateAppearance = useCallback(
     async (partial: Partial<AppearanceSettings>) => {
       const nextAppearance: AppearanceSettings = {
-        ...(settings.appearance || DEFAULT_APPEARANCE),
+        ...(settingsRef.current.appearance || DEFAULT_APPEARANCE),
         ...partial,
       };
       await updateSettings({ appearance: nextAppearance, theme: nextAppearance.theme });
     },
-    [settings.appearance, updateSettings]
+    [updateSettings]
   );
 
   // ── Tasks Operations (with Optimistic UI + Server Rollback) ──────────────
@@ -1161,8 +1472,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             dueDate: savedTask.dueDate || assigned,
           };
           setAllTasks((prev) => [fullSaved, ...prev]);
-          saveTask(fullSaved).catch(() => { });
+          await saveTask(fullSaved).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('tasks');
           return fullSaved;
         } catch (err: unknown) {
           setSyncStatus('error');
@@ -1182,10 +1494,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await saveTask(task);
         setAllTasks((prev) => [task, ...prev]);
         setSyncStatus('offline');
+        broadcastSync('tasks');
         return task;
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const updateTask = useCallback(
@@ -1212,20 +1525,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const saved = await updateCloudTask(updated, user.id);
           allTasksRef.current = allTasksRef.current.map((t) => (t.id === task.id ? saved : t));
           setAllTasks((prev) => prev.map((t) => (t.id === task.id ? saved : t)));
-          saveTask(saved).catch(() => { });
+          await saveTask(saved).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('tasks');
         } catch (err: unknown) {
           logSafeError('Update Task (falling back to offline persistence)', err);
           // Persist the updated task locally so user work is NEVER lost!
           await saveTask(updated).catch(() => { });
           setSyncStatus('offline');
+          broadcastSync('tasks');
         }
       } else {
         await saveTask(updated);
         setSyncStatus('offline');
+        broadcastSync('tasks');
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const batchUpdateTasks = useCallback(
@@ -1256,8 +1572,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         setSyncStatus('offline');
       }
+      broadcastSync('tasks');
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const completeTask = useCallback(
@@ -1332,7 +1649,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           await softDeleteCloudTasks(Array.from(allIdsToDelete), user.id, deletionTime);
+          for (const taskId of allIdsToDelete) {
+            const item = snapshotTasks.find((t) => t.id === taskId);
+            if (item) {
+              await saveTask({
+                ...item,
+                isDeleted: true,
+                deletedAt: deletionTime,
+                updatedAt: deletionTime,
+              }).catch(() => { });
+            }
+          }
           setSyncStatus('synced');
+          broadcastSync('tasks');
         } catch (err: unknown) {
           allTasksRef.current = prevSnapshot;
           setAllTasks(prevSnapshot);
@@ -1355,9 +1684,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
         setSyncStatus('offline');
+        broadcastSync('tasks');
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   // Restore: Move task and all its subtasks back to active tasks (optionally reverting completion status)
@@ -1428,6 +1758,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             );
           }
           setSyncStatus('synced');
+          broadcastSync('tasks');
         } catch (err: unknown) {
           allTasksRef.current = prevSnapshot;
           setAllTasks(prevSnapshot);
@@ -1454,9 +1785,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
         setSyncStatus('offline');
+        broadcastSync('tasks');
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   // Auto-dismiss Recycle Bin Undo Toast after 4 seconds
@@ -1532,7 +1864,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           await permanentDeleteCloudTasks(idList, user.id);
+          for (const tId of idList) {
+            await deleteTask(tId).catch(() => { });
+          }
           setSyncStatus('synced');
+          broadcastSync('tasks');
         } catch (err: unknown) {
           setAllTasks(prevSnapshot);
           setSyncStatus('error');
@@ -1546,9 +1882,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await deleteTask(tId);
         }
         setSyncStatus('offline');
+        broadcastSync('tasks');
       }
     },
-    [user, isConfigured, allTasks]
+    [user, isConfigured, allTasks, broadcastSync]
   );
 
   // Empty Recycle Bin: Permanently delete all soft-deleted tasks for the authenticated user
@@ -1566,7 +1903,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (user && isConfigured) {
       try {
         await emptyCloudRecycleBin(user.id);
+        for (const tId of deletedIds) {
+          await deleteTask(tId).catch(() => { });
+        }
         setSyncStatus('synced');
+        broadcastSync('tasks');
       } catch (err: unknown) {
         setAllTasks(prevSnapshot);
         setSyncStatus('error');
@@ -1580,8 +1921,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await deleteTask(tId);
       }
       setSyncStatus('offline');
+      broadcastSync('tasks');
     }
-  }, [user, isConfigured, allTasks]);
+  }, [user, isConfigured, allTasks, broadcastSync]);
 
   const reorderTasks = useCallback(
     async (updates: { id: string; orderIndex: number }[]) => {
@@ -1605,6 +1947,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           await updateCloudTaskOrder(updates, user.id);
           setSyncStatus('synced');
+          broadcastSync('tasks');
         } catch (err: unknown) {
           setAllTasks(prevSnapshot);
           setSyncStatus('error');
@@ -1621,9 +1964,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
         setSyncStatus('offline');
+        broadcastSync('tasks');
       }
     },
-    [user, isConfigured, allTasks]
+    [user, isConfigured, allTasks, broadcastSync]
   );
 
   const loadStarterPack = useCallback(async () => {
@@ -1633,6 +1977,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const seeded = await seedStarterTasks(user.id);
         setAllTasks((prev) => [...seeded, ...prev]);
         setSyncStatus('synced');
+        broadcastSync('tasks');
       } catch (err: unknown) {
         setSyncStatus('error');
         logSafeError('Load Starter Pack', err);
@@ -1653,8 +1998,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localSeeded.push(t);
       }
       setAllTasks((prev) => [...localSeeded, ...prev]);
+      broadcastSync('tasks');
     }
-  }, [user, isConfigured]);
+  }, [user, isConfigured, broadcastSync]);
 
   const moveTaskArea = useCallback(
     async (taskId: string, targetArea: LifeArea) => {
@@ -1977,8 +2323,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               (a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
             )
           );
-          saveSchedule(savedSchedule).catch(() => { });
+          await saveSchedule(savedSchedule).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('schedules');
           return savedSchedule;
         } catch (err: unknown) {
           setSyncStatus('error');
@@ -2001,10 +2348,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           )
         );
         setSyncStatus('offline');
+        broadcastSync('schedules');
         return schedule;
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const updateSchedule = useCallback(
@@ -2027,8 +2375,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               .map((s) => (s.id === schedule.id ? saved : s))
               .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
           );
-          saveSchedule(saved).catch(() => { });
+          await saveSchedule(saved).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('schedules');
         } catch (err: unknown) {
           if (originalSchedule) {
             setSchedules((prev) =>
@@ -2046,9 +2395,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         await saveSchedule(updated);
         setSyncStatus('offline');
+        broadcastSync('schedules');
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const removeSchedule = useCallback(
@@ -2063,8 +2413,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           await deleteCloudSchedule(id, user.id);
-          deleteSchedule(id).catch(() => { });
+          await deleteSchedule(id).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('schedules');
         } catch (err: unknown) {
           if (originalSchedule) {
             setSchedules((prev) =>
@@ -2082,9 +2433,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         await deleteSchedule(id);
         setSyncStatus('offline');
+        broadcastSync('schedules');
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   // ── Notes Operations (with Optimistic UI + Server Rollback) ──────────────
@@ -2097,8 +2449,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           const savedNote = await createCloudNote(noteData, user.id);
           setNotes((prev) => [savedNote, ...prev]);
-          saveNote(savedNote).catch(() => { });
+          await saveNote(savedNote).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('notes');
           return savedNote;
         } catch (err: unknown) {
           setSyncStatus('error');
@@ -2117,10 +2470,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await saveNote(note);
         setNotes((prev) => [note, ...prev]);
         setSyncStatus('offline');
+        broadcastSync('notes');
         return note;
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const updateNote = useCallback(
@@ -2137,8 +2491,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           const saved = await updateCloudNote(updated, user.id);
           setNotes((prev) => prev.map((n) => (n.id === note.id ? saved : n)));
-          saveNote(saved).catch(() => { });
+          await saveNote(saved).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('notes');
         } catch (err: unknown) {
           if (originalNote) {
             setNotes((prev) => prev.map((n) => (n.id === note.id ? originalNote! : n)));
@@ -2152,9 +2507,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         await saveNote(updated);
         setSyncStatus('offline');
+        broadcastSync('notes');
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const removeNote = useCallback(
@@ -2169,8 +2525,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           await deleteCloudNote(id, user.id);
-          deleteNote(id).catch(() => { });
+          await deleteNote(id).catch(() => { });
           setSyncStatus('synced');
+          broadcastSync('notes');
         } catch (err: unknown) {
           if (originalNote) {
             setNotes((prev) => (prev.some((n) => n.id === id) ? prev : [originalNote!, ...prev]));
@@ -2184,9 +2541,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         await deleteNote(id);
         setSyncStatus('offline');
+        broadcastSync('notes');
       }
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   // ── Communication Practice & Attendance Tracking Operations ────────────
@@ -2455,9 +2813,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setDailyRecords(dr);
       setCommunicationSessions(comm);
       if (s) {
+        settingsRef.current = s;
         setSettings(s);
         applyTheme(s.theme, s.appearance);
       }
+
+      broadcastSync('all', s ? { settings: s } : undefined);
 
       // Non-blocking background sync of restored local records if signed in & online
       if (user && isConfigured && isOnlineRef.current) {
@@ -2490,16 +2851,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return validated.summary;
     },
-    [user, isConfigured]
+    [user, isConfigured, broadcastSync]
   );
 
   const resetData = useCallback(async () => {
     await clearAllData();
     const s = getDefaultSettings();
     await saveSettings(s);
+    settingsRef.current = s;
     setSettings(s);
     applyTheme(s.theme, s.appearance);
     setAllTasks([]);
+    allTasksRef.current = [];
     setSchedules([]);
     setNotes([]);
     setUploads([]);
@@ -2509,7 +2872,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     for (const p of INITIAL_PROJECTS) await saveProject(p);
     setMilestones(INITIAL_MILESTONES);
     setProjects(INITIAL_PROJECTS);
-  }, []);
+    broadcastSync('all', { settings: s });
+  }, [broadcastSync]);
 
   return (
     <AppContext.Provider
