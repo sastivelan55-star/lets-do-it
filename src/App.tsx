@@ -11,6 +11,7 @@ import UniversalSearchModal from './components/search/UniversalSearchModal';
 import QuickCaptureModal from './components/quickCapture/QuickCaptureModal';
 import FloatingAiAssistant from './components/ai/FloatingAiAssistant';
 import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
+import AppUpdateToast from './components/common/AppUpdateToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { getDocumentTitle } from './utils/documentTitle';
 
@@ -304,6 +305,9 @@ function AppContent() {
 
       {/* Global 4s Recycle Bin Undo Toast */}
       <RecycleBinUndoToast isMobile={isMobile} />
+
+      {/* Minimal non-intrusive Service Worker Update Toast */}
+      <AppUpdateToast isMobile={isMobile} />
     </div>
   );
 }
