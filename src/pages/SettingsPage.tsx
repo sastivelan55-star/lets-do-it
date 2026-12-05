@@ -20,6 +20,7 @@ import {
   LogOut,
   RefreshCw,
   CheckCircle2,
+  AlertCircle,
   ImageIcon,
   Code2,
   MessageSquare,
@@ -27,7 +28,14 @@ import {
   Heart,
   Target,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import {
+  useApp,
+  parseAndValidateBackupJson,
+  type ValidatedBackupResult,
+  type ValidatedBackupSummary,
+  type ImportBackupOptions,
+  type ImportBackupMode,
+} from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/ui/Modal';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
@@ -429,7 +437,11 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
   const { user, isConfigured: isSupabaseConfigured, signOut, resetPassword, isGuest } = useAuth();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab || 'areas');
-  const [saveBanner, setSaveBanner] = useState<string | null>(null);
+  const [saveBanner, setSaveBanner] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const bannerTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (initialTab) {
@@ -437,9 +449,31 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
     }
   }, [initialTab]);
 
+  useEffect(() => {
+    return () => {
+      if (bannerTimeoutRef.current !== null) {
+        window.clearTimeout(bannerTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    if (bannerTimeoutRef.current !== null) {
+      window.clearTimeout(bannerTimeoutRef.current);
+    }
+    setSaveBanner({ type, message });
+    bannerTimeoutRef.current = window.setTimeout(() => {
+      setSaveBanner(null);
+      bannerTimeoutRef.current = null;
+    }, type === 'error' ? 4500 : 3000);
+  };
+
   const showSaveSuccess = (msg = 'Changes saved successfully') => {
-    setSaveBanner(msg);
-    setTimeout(() => setSaveBanner(null), 2500);
+    showToast('success', msg);
+  };
+
+  const showSaveError = (msg: string) => {
+    showToast('error', msg);
   };
 
   return (
@@ -456,16 +490,19 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
         </div>
       )}
 
-      {/* Global save confirmation toast */}
+      {/* Global save / error notification toast */}
       {saveBanner && (
         <div
-          role="status"
+          role={saveBanner.type === 'error' ? 'alert' : 'status'}
           style={{
             position: 'fixed',
             top: '20px',
             right: '24px',
             zIndex: 9999,
-            background: 'rgba(16, 185, 129, 0.95)',
+            background:
+              saveBanner.type === 'error'
+                ? 'rgba(239, 68, 68, 0.95)'
+                : 'rgba(16, 185, 129, 0.95)',
             backdropFilter: 'blur(8px)',
             color: 'white',
             padding: '0.65rem 1.1rem',
@@ -476,10 +513,11 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
             gap: '8px',
             fontSize: '0.85rem',
             fontWeight: 600,
+            maxWidth: '420px',
           }}
         >
-          <CheckCircle2 size={16} />
-          <span>{saveBanner}</span>
+          {saveBanner.type === 'error' ? <AlertCircle size={16} style={{ flexShrink: 0 }} /> : <CheckCircle2 size={16} style={{ flexShrink: 0 }} />}
+          <span>{saveBanner.message}</span>
         </div>
       )}
 
@@ -609,6 +647,7 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
           onImport={importData}
           onReset={resetData}
           onSuccess={showSaveSuccess}
+          onError={showSaveError}
         />
       )}
     </div>
@@ -1893,15 +1932,26 @@ function DataManagementSection({
   onImport,
   onReset,
   onSuccess,
+  onError,
 }: {
   onExport: () => Promise<void> | void;
-  onImport: (f: File) => Promise<any>;
+  onImport: (
+    source: File | ValidatedBackupResult,
+    options?: ImportBackupOptions
+  ) => Promise<ValidatedBackupSummary>;
   onReset: () => Promise<void>;
   onSuccess: (msg: string) => void;
+  onError: (msg: string) => void;
 }) {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState('');
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    validated: ValidatedBackupResult;
+  } | null>(null);
+  const [importMode, setImportMode] = useState<ImportBackupMode>('replace');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleExportClick = async () => {
@@ -1920,12 +1970,45 @@ function DataManagementSection({
     if (!file) return;
     setImportError('');
     try {
-      await onImport(file);
-      onSuccess('Data snapshot successfully imported into Life OS.');
+      const hasJsonExtension = file.name.toLowerCase().endsWith('.json');
+      if (!hasJsonExtension && file.type && file.type !== 'application/json') {
+        throw new Error('Invalid file format. Please select an Orbit .json backup file.');
+      }
+      const rawText = await file.text();
+      const validated = parseAndValidateBackupJson(rawText);
+      setImportMode('replace');
+      setPendingImport({ fileName: file.name, validated });
     } catch (err: unknown) {
-      setImportError(formatSafeErrorMessage(err, 'Failed to import JSON file.'));
+      const message = formatSafeErrorMessage(
+        err,
+        'Invalid backup file. Please select a valid Orbit JSON export.'
+      );
+      setImportError(message);
+      onError(message);
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!pendingImport || isImporting) return;
+    setIsImporting(true);
+    setImportError('');
+    try {
+      const summary = await onImport(pendingImport.validated, { mode: importMode });
+      const actionLabel =
+        importMode === 'merge' ? 'merged with your existing records' : 'restored';
+      setPendingImport(null);
+      onSuccess(
+        `Backup ${actionLabel}: ${summary.tasks} tasks, ${summary.notes} notes, ${summary.projects} projects.`
+      );
+    } catch (err: unknown) {
+      const message = formatSafeErrorMessage(err, 'Failed to restore JSON backup.');
+      setImportError(message);
+      onError(message);
+      setPendingImport(null);
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -1954,8 +2037,13 @@ function DataManagementSection({
           >
             <Download size={15} /> {isExporting ? 'Exporting Backup…' : 'Export Full Backup (.json)'}
           </button>
-          <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <Upload size={15} /> Import Backup (JSON)
+          <button
+            className="btn btn-secondary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isImporting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <Upload size={15} /> Import Backup (.json)
           </button>
           <input
             ref={fileInputRef}
@@ -1987,6 +2075,174 @@ function DataManagementSection({
           </div>
         </div>
       </div>
+
+      {pendingImport && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            if (!isImporting) setPendingImport(null);
+          }}
+          title="Confirm Backup Restore"
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                {pendingImport.fileName}
+              </div>
+              {pendingImport.validated.summary.exportedAt && (
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                  Exported:{' '}
+                  {Number.isNaN(Date.parse(pendingImport.validated.summary.exportedAt))
+                    ? pendingImport.validated.summary.exportedAt
+                    : new Date(pendingImport.validated.summary.exportedAt).toLocaleString()}
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '0.5rem',
+                padding: '0.75rem',
+                borderRadius: '10px',
+                background: 'var(--bg-surface-2)',
+                border: '1px solid var(--border)',
+                fontSize: '0.78rem',
+              }}
+            >
+              <div>
+                <div style={{ color: 'var(--text-muted)' }}>Tasks</div>
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {pendingImport.validated.summary.tasks}
+                </strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)' }}>Routines</div>
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {pendingImport.validated.summary.routines}
+                </strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)' }}>Notes</div>
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {pendingImport.validated.summary.notes}
+                </strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)' }}>Projects</div>
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {pendingImport.validated.summary.projects}
+                </strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)' }}>Milestones</div>
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {pendingImport.validated.summary.milestones}
+                </strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)' }}>Groceries</div>
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {pendingImport.validated.summary.groceryItems} items
+                </strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                Restore Mode
+              </div>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '0.6rem',
+                  padding: '0.65rem 0.75rem',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  border:
+                    importMode === 'replace'
+                      ? '1px solid var(--accent-primary)'
+                      : '1px solid var(--border)',
+                  background:
+                    importMode === 'replace' ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
+                }}
+              >
+                <input
+                  type="radio"
+                  name="backup-restore-mode"
+                  checked={importMode === 'replace'}
+                  onChange={() => setImportMode('replace')}
+                  style={{ marginTop: 3 }}
+                />
+                <div>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Replace existing data
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    Clears current local tasks, notes, projects, milestones, schedules, and groceries before restoring this backup.
+                  </div>
+                </div>
+              </label>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '0.6rem',
+                  padding: '0.65rem 0.75rem',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  border:
+                    importMode === 'merge'
+                      ? '1px solid var(--accent-primary)'
+                      : '1px solid var(--border)',
+                  background:
+                    importMode === 'merge' ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
+                }}
+              >
+                <input
+                  type="radio"
+                  name="backup-restore-mode"
+                  checked={importMode === 'merge'}
+                  onChange={() => setImportMode('merge')}
+                  style={{ marginTop: 3 }}
+                />
+                <div>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Merge with existing data
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    Keeps your current local records and adds or updates matching IDs from this backup.
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => setPendingImport(null)}
+                disabled={isImporting}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={handleConfirmImport}
+                disabled={isImporting}
+              >
+                {isImporting
+                  ? 'Restoring…'
+                  : importMode === 'merge'
+                    ? 'Confirm & Merge Backup'
+                    : 'Confirm & Replace Data'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {showResetConfirm && (
         <Modal isOpen={true} onClose={() => setShowResetConfirm(false)} title="Confirm Data Reset">

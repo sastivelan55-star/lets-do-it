@@ -1,6 +1,7 @@
 /* oxlint-disable react/only-export-components */
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import type {
+  AppData,
   AppSettings,
   Task,
   RoadmapMilestone,
@@ -111,6 +112,7 @@ import {
   getDefaultSettings,
   exportAllData,
   importAllData,
+  mergeImportData,
   clearAllData,
 } from '../db/storage';
 import { INITIAL_MILESTONES, INITIAL_PROJECTS } from '../db/seedData';
@@ -215,7 +217,10 @@ interface AppContextValue {
 
   // Data management
   exportData: () => Promise<void>;
-  importData: (file: File) => Promise<void>;
+  importData: (
+    source: File | ValidatedBackupResult,
+    options?: ImportBackupOptions
+  ) => Promise<ValidatedBackupSummary>;
   resetData: () => Promise<void>;
 
   // Computed & Weighted progress
@@ -231,6 +236,241 @@ interface AppContextValue {
   generateRecurringTasksForDate: (targetDate?: string) => Promise<void>;
   carryForwardOverdueTasks: (taskIds?: string[]) => Promise<number>;
   batchUpdateTasks: (tasks: Task[]) => Promise<void>;
+}
+
+export type ImportBackupMode = 'replace' | 'merge';
+
+export interface ImportBackupOptions {
+  mode?: ImportBackupMode;
+}
+
+export interface ValidatedBackupSummary {
+  exportedAt?: string;
+  version?: number;
+  tasks: number;
+  routines: number;
+  notes: number;
+  projects: number;
+  milestones: number;
+  schedules: number;
+  dailyRecords: number;
+  groceryLists: number;
+  groceryItems: number;
+  hasSettings: boolean;
+}
+
+export interface ValidatedBackupResult {
+  data: AppData;
+  summary: ValidatedBackupSummary;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function assertOptionalArray(
+  record: Record<string, unknown>,
+  key: string
+): unknown[] | undefined {
+  if (!(key in record) || record[key] === undefined) return undefined;
+  const val = record[key];
+  if (!Array.isArray(val)) {
+    throw new Error(`Invalid backup file: "${key}" must be an array.`);
+  }
+  return val;
+}
+
+function assertObjectItemsWithStringField(
+  items: unknown[],
+  key: string,
+  requiredFields: readonly string[]
+): void {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!isPlainObject(item)) {
+      throw new Error(`Invalid backup file: ${key}[${i}] must be an object.`);
+    }
+    for (const field of requiredFields) {
+      const val = item[field];
+      const requiresNonEmpty = field === 'id' || field === 'date';
+      if (typeof val !== 'string' || (requiresNonEmpty && val.trim().length === 0)) {
+        throw new Error(
+          `Invalid backup file: ${key}[${i}].${field} must be a ${requiresNonEmpty ? 'non-empty ' : ''}string.`
+        );
+      }
+    }
+  }
+}
+
+function mergeRecordsById<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
+  const merged = new Map<string, T>();
+  for (const item of existing) merged.set(item.id, item);
+  for (const item of incoming) merged.set(item.id, item);
+  return Array.from(merged.values());
+}
+
+/**
+ * Parses and validates an Orbit JSON backup string, normalizing optional stores
+ * and deduplicating routines into tasks before computing a preview summary.
+ */
+export function parseAndValidateBackupJson(rawText: string): ValidatedBackupResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('Invalid JSON syntax. Please select a valid Orbit .json backup file.');
+  }
+
+  if (!isPlainObject(parsed)) {
+    throw new Error('Invalid backup file: root value must be a JSON object.');
+  }
+
+  if (!Array.isArray(parsed.tasks)) {
+    throw new Error('Invalid backup file: missing or invalid "tasks" array.');
+  }
+  if (!Array.isArray(parsed.projects)) {
+    throw new Error('Invalid backup file: missing or invalid "projects" array.');
+  }
+
+  assertObjectItemsWithStringField(parsed.tasks, 'tasks', ['id', 'title']);
+  assertObjectItemsWithStringField(parsed.projects, 'projects', ['id', 'name']);
+
+  const rawRoutines = assertOptionalArray(parsed, 'routines');
+  if (rawRoutines) {
+    assertObjectItemsWithStringField(rawRoutines, 'routines', ['id', 'title']);
+  }
+
+  const rawNotes = assertOptionalArray(parsed, 'notes');
+  if (rawNotes) {
+    assertObjectItemsWithStringField(rawNotes, 'notes', ['id']);
+  }
+
+  const rawSchedules = assertOptionalArray(parsed, 'schedules');
+  if (rawSchedules) {
+    assertObjectItemsWithStringField(rawSchedules, 'schedules', ['id']);
+  }
+
+  const rawMilestones = assertOptionalArray(parsed, 'roadmapMilestones');
+  if (rawMilestones) {
+    assertObjectItemsWithStringField(rawMilestones, 'roadmapMilestones', ['id', 'title']);
+  }
+
+  const rawDailyRecords = assertOptionalArray(parsed, 'dailyRecords');
+  if (rawDailyRecords) {
+    assertObjectItemsWithStringField(rawDailyRecords, 'dailyRecords', ['date']);
+  }
+
+  const optionalStoreKeys = [
+    'communicationEntries',
+    'communicationSessions',
+    'careerItems',
+    'internshipApplications',
+    'contentItems',
+    'healthEntries',
+    'weeklyReviews',
+    'uploads',
+  ] as const;
+  for (const key of optionalStoreKeys) {
+    assertOptionalArray(parsed, key);
+  }
+
+  let validatedSettings: AppSettings | undefined;
+  if ('settings' in parsed && parsed.settings !== undefined) {
+    if (!isPlainObject(parsed.settings)) {
+      throw new Error('Invalid backup file: "settings" must be an object.');
+    }
+    const base = getDefaultSettings();
+    const rawAppearance = isPlainObject(parsed.settings.appearance)
+      ? (parsed.settings.appearance as Partial<AppearanceSettings>)
+      : {};
+    validatedSettings = {
+      ...base,
+      ...(parsed.settings as Partial<AppSettings>),
+      appearance: {
+        ...base.appearance,
+        ...rawAppearance,
+      },
+    };
+  }
+
+  let validatedGroceries: AppData['groceries'];
+  if ('groceries' in parsed && parsed.groceries !== undefined) {
+    if (!isPlainObject(parsed.groceries)) {
+      throw new Error('Invalid backup file: "groceries" must be an object.');
+    }
+    if (!Array.isArray(parsed.groceries.lists) || !Array.isArray(parsed.groceries.items)) {
+      throw new Error('Invalid backup file: "groceries.lists" and "groceries.items" must be arrays.');
+    }
+    assertObjectItemsWithStringField(parsed.groceries.lists, 'groceries.lists', ['id', 'name']);
+    assertObjectItemsWithStringField(parsed.groceries.items, 'groceries.items', ['id', 'name']);
+    const lists = parsed.groceries.lists as NonNullable<AppData['groceries']>['lists'];
+    const items = parsed.groceries.items as NonNullable<AppData['groceries']>['items'];
+    const activeListId =
+      typeof parsed.groceries.activeListId === 'string' && parsed.groceries.activeListId.trim()
+        ? parsed.groceries.activeListId
+        : lists[0]?.id || 'list-weekly';
+    validatedGroceries = { lists, items, activeListId };
+  }
+
+  const taskMap = new Map<string, Task>();
+  for (const t of parsed.tasks as Task[]) {
+    taskMap.set(t.id, t);
+  }
+  for (const r of (rawRoutines ?? []) as Task[]) {
+    if (!taskMap.has(r.id)) {
+      taskMap.set(r.id, { ...r, isRoutine: r.isRoutine ?? true });
+    }
+  }
+  const mergedTasks = Array.from(taskMap.values());
+  const routinesList = mergedTasks.filter((t) =>
+    Boolean(t.isRoutine || (t.recurring && t.recurring !== 'none'))
+  );
+
+  const notes = (rawNotes ?? []) as Note[];
+  const schedules = (rawSchedules ?? []) as ScheduleEntry[];
+  const milestones = (rawMilestones ?? []) as RoadmapMilestone[];
+  const projects = parsed.projects as Project[];
+  const dailyRecords = (rawDailyRecords ?? []) as DailyRecord[];
+
+  const normalizedData: AppData = {
+    exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : undefined,
+    version: typeof parsed.version === 'number' ? parsed.version : undefined,
+    settings: validatedSettings ?? getDefaultSettings(),
+    tasks: mergedTasks,
+    routines: routinesList,
+    schedules,
+    notes,
+    uploads: (parsed.uploads as UserUpload[] | undefined) ?? [],
+    dailyRecords,
+    roadmapMilestones: milestones,
+    communicationEntries: (parsed.communicationEntries as AppData['communicationEntries'] | undefined) ?? [],
+    communicationSessions: (parsed.communicationSessions as CommunicationSession[] | undefined) ?? [],
+    careerItems: (parsed.careerItems as AppData['careerItems'] | undefined) ?? [],
+    internshipApplications: (parsed.internshipApplications as AppData['internshipApplications'] | undefined) ?? [],
+    projects,
+    contentItems: (parsed.contentItems as AppData['contentItems'] | undefined) ?? [],
+    healthEntries: (parsed.healthEntries as AppData['healthEntries'] | undefined) ?? [],
+    weeklyReviews: (parsed.weeklyReviews as AppData['weeklyReviews'] | undefined) ?? [],
+    groceries: validatedGroceries,
+  };
+
+  return {
+    data: normalizedData,
+    summary: {
+      exportedAt: normalizedData.exportedAt,
+      version: normalizedData.version,
+      tasks: mergedTasks.length,
+      routines: routinesList.length,
+      notes: notes.length,
+      projects: projects.length,
+      milestones: milestones.length,
+      schedules: schedules.length,
+      dailyRecords: dailyRecords.length,
+      groceryLists: validatedGroceries?.lists.length ?? 0,
+      groceryItems: validatedGroceries?.items.length ?? 0,
+      hasSettings: Boolean(validatedSettings),
+    },
+  };
 }
 
 export function buildFullBackupSnapshot(
@@ -2143,49 +2383,115 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isConfigured,
   ]);
 
-  const importData = useCallback(async (file: File) => {
-    const text = await file.text();
-    let data: unknown;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      throw new Error('Invalid JSON file format');
-    }
-    const typedData = data as Parameters<typeof importAllData>[0];
-    await importAllData(typedData);
-    if (typedData?.groceries && Array.isArray(typedData.groceries.lists) && Array.isArray(typedData.groceries.items)) {
-      saveGroceryData(user?.id || 'guest', {
-        lists: typedData.groceries.lists,
-        items: typedData.groceries.items,
-        activeListId:
-          typedData.groceries.activeListId ||
-          typedData.groceries.lists[0]?.id ||
-          'list-weekly',
-      });
-    }
-    // Reload state
-    const [t, sc, nt, ms, ps, dr, s, comm] = await Promise.all([
-      getAllTasks(),
-      getAllSchedules(),
-      getAllNotes(),
-      getAllMilestones(),
-      getAllProjects(),
-      getAllDailyRecords(),
-      getSettings(),
-      fetchUserCommunicationSessions(''),
-    ]);
-    setAllTasks(t);
-    setSchedules(sc);
-    setNotes(nt);
-    setMilestones(ms);
-    setProjects(ps);
-    setDailyRecords(dr);
-    setCommunicationSessions(comm);
-    if (s) {
-      setSettings(s);
-      applyTheme(s.theme, s.appearance);
-    }
-  }, [user]);
+  const importData = useCallback(
+    async (
+      source: File | ValidatedBackupResult,
+      options?: ImportBackupOptions
+    ): Promise<ValidatedBackupSummary> => {
+      const mode: ImportBackupMode = options?.mode ?? 'replace';
+      const validated =
+        source instanceof File
+          ? parseAndValidateBackupJson(await source.text())
+          : source;
+
+      if (mode === 'merge') {
+        await mergeImportData(validated.data, {
+          includeSettings: validated.summary.hasSettings,
+        });
+      } else {
+        await importAllData(validated.data);
+      }
+
+      const uid = user?.id || 'guest';
+      if (validated.data.groceries) {
+        if (mode === 'merge') {
+          const existingGroceries = loadGroceryData(uid);
+          const mergedLists = mergeRecordsById(
+            existingGroceries.lists,
+            validated.data.groceries.lists
+          );
+          const mergedItems = mergeRecordsById(
+            existingGroceries.items,
+            validated.data.groceries.items
+          );
+          saveGroceryData(uid, {
+            lists: mergedLists,
+            items: mergedItems,
+            activeListId:
+              existingGroceries.activeListId ||
+              validated.data.groceries.activeListId ||
+              mergedLists[0]?.id ||
+              'list-weekly',
+          });
+        } else {
+          saveGroceryData(uid, {
+            lists: validated.data.groceries.lists,
+            items: validated.data.groceries.items,
+            activeListId:
+              validated.data.groceries.activeListId ||
+              validated.data.groceries.lists[0]?.id ||
+              'list-weekly',
+          });
+        }
+      }
+
+      // Reload restored IndexedDB stores into live React state
+      const [t, sc, nt, ms, ps, dr, s, comm] = await Promise.all([
+        getAllTasks(),
+        getAllSchedules(),
+        getAllNotes(),
+        getAllMilestones(),
+        getAllProjects(),
+        getAllDailyRecords(),
+        getSettings(),
+        fetchUserCommunicationSessions(user?.id || ''),
+      ]);
+      setAllTasks(t);
+      allTasksRef.current = t;
+      setSchedules(sc);
+      setNotes(nt);
+      setMilestones(ms);
+      setProjects(ps);
+      setDailyRecords(dr);
+      setCommunicationSessions(comm);
+      if (s) {
+        setSettings(s);
+        applyTheme(s.theme, s.appearance);
+      }
+
+      // Non-blocking background sync of restored local records if signed in & online
+      if (user && isConfigured && isOnlineRef.current) {
+        void Promise.allSettled([
+          fetchUserTasks(user.id),
+          fetchUserProjects(user.id),
+          fetchUserMilestones(user.id),
+          fetchUserSchedules(user.id),
+          fetchUserNotes(user.id),
+          fetchUserDailyRecords(user.id),
+        ]).then(([tRes, pRes, mRes, sRes, nRes, dRes]) => {
+          return migrateLocalDataToCloud(
+            user.id,
+            {
+              tasks: tRes.status === 'fulfilled' ? tRes.value : [],
+              projects: pRes.status === 'fulfilled' ? pRes.value.projects : [],
+              milestones: mRes.status === 'fulfilled' ? mRes.value.milestones : [],
+              schedules: sRes.status === 'fulfilled' ? sRes.value : [],
+              notes: nRes.status === 'fulfilled' ? nRes.value : [],
+              dailyRecords: dRes.status === 'fulfilled' ? dRes.value.records : [],
+            },
+            { force: true }
+          );
+        }).catch((err) => logSafeError('Backup Cloud Sync', err));
+
+        if (s && validated.summary.hasSettings) {
+          saveCloudSettings(s, user.id).catch((err) => logSafeError('Backup Settings Sync', err));
+        }
+      }
+
+      return validated.summary;
+    },
+    [user, isConfigured]
+  );
 
   const resetData = useCallback(async () => {
     await clearAllData();

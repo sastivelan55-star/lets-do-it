@@ -410,57 +410,85 @@ export async function exportAllData(): Promise<AppData> {
   };
 }
 
-export async function importAllData(data: AppData): Promise<void> {
+const IMPORT_STORE_ENTRIES: ReadonlyArray<
+  readonly [Exclude<keyof typeof STORES, 'settings'>, Exclude<keyof AppData, 'settings'>]
+> = [
+  ['tasks', 'tasks'],
+  ['schedules', 'schedules'],
+  ['notes', 'notes'],
+  ['dailyRecords', 'dailyRecords'],
+  ['roadmapMilestones', 'roadmapMilestones'],
+  ['communicationEntries', 'communicationEntries'],
+  ['careerItems', 'careerItems'],
+  ['internshipApplications', 'internshipApplications'],
+  ['projects', 'projects'],
+  ['contentItems', 'contentItems'],
+  ['healthEntries', 'healthEntries'],
+  ['weeklyReviews', 'weeklyReviews'],
+];
+
+async function writeImportData(
+  data: AppData,
+  clearExisting: boolean,
+  includeSettings = true
+): Promise<void> {
   // Validate basic structure
   if (!data || typeof data !== 'object') throw new Error('Invalid data: not an object');
   if (!Array.isArray(data.tasks)) throw new Error('Invalid data: tasks must be an array');
   if (!Array.isArray(data.projects)) throw new Error('Invalid data: projects must be an array');
 
   const db = await getDB();
-
-  // Clear and repopulate each store
   const tx = db.transaction(Object.values(STORES), 'readwrite');
+  const settingsStore = tx.objectStore(STORES.settings);
 
-  await tx.objectStore(STORES.settings).clear();
-  if (data.settings) await tx.objectStore(STORES.settings).put(data.settings, 'app');
+  if (clearExisting) {
+    await settingsStore.clear();
+    if (includeSettings && data.settings) {
+      await settingsStore.put(data.settings, 'app');
+    }
+  } else if (includeSettings && data.settings) {
+    const existing = (await settingsStore.get('app')) as AppSettings | undefined;
+    const baseSettings = existing ?? getDefaultSettings();
+    const mergedSettings: AppSettings = {
+      ...baseSettings,
+      ...data.settings,
+      appearance: {
+        ...baseSettings.appearance,
+        ...(data.settings.appearance ?? {}),
+      },
+    };
+    await settingsStore.put(mergedSettings, 'app');
+  }
 
-  await tx.objectStore(STORES.tasks).clear();
-  for (const t of data.tasks ?? []) await tx.objectStore(STORES.tasks).put(t);
-
-  await tx.objectStore(STORES.schedules).clear();
-  for (const s of data.schedules ?? []) await tx.objectStore(STORES.schedules).put(s);
-
-  await tx.objectStore(STORES.notes).clear();
-  for (const n of data.notes ?? []) await tx.objectStore(STORES.notes).put(n);
-
-  await tx.objectStore(STORES.dailyRecords).clear();
-  for (const r of data.dailyRecords ?? []) await tx.objectStore(STORES.dailyRecords).put(r);
-
-  await tx.objectStore(STORES.roadmapMilestones).clear();
-  for (const m of data.roadmapMilestones ?? []) await tx.objectStore(STORES.roadmapMilestones).put(m);
-
-  await tx.objectStore(STORES.communicationEntries).clear();
-  for (const e of data.communicationEntries ?? []) await tx.objectStore(STORES.communicationEntries).put(e);
-
-  await tx.objectStore(STORES.careerItems).clear();
-  for (const c of data.careerItems ?? []) await tx.objectStore(STORES.careerItems).put(c);
-
-  await tx.objectStore(STORES.internshipApplications).clear();
-  for (const a of data.internshipApplications ?? []) await tx.objectStore(STORES.internshipApplications).put(a);
-
-  await tx.objectStore(STORES.projects).clear();
-  for (const p of data.projects ?? []) await tx.objectStore(STORES.projects).put(p);
-
-  await tx.objectStore(STORES.contentItems).clear();
-  for (const i of data.contentItems ?? []) await tx.objectStore(STORES.contentItems).put(i);
-
-  await tx.objectStore(STORES.healthEntries).clear();
-  for (const h of data.healthEntries ?? []) await tx.objectStore(STORES.healthEntries).put(h);
-
-  await tx.objectStore(STORES.weeklyReviews).clear();
-  for (const w of data.weeklyReviews ?? []) await tx.objectStore(STORES.weeklyReviews).put(w);
+  for (const [storeKey, dataKey] of IMPORT_STORE_ENTRIES) {
+    const store = tx.objectStore(STORES[storeKey]);
+    if (clearExisting) {
+      await store.clear();
+    }
+    const items = (data[dataKey] as unknown[] | undefined) ?? [];
+    for (const item of items) {
+      await store.put(item);
+    }
+  }
 
   await tx.done;
+}
+
+/**
+ * Replaces all local IndexedDB stores with the contents of an Orbit backup snapshot.
+ */
+export async function importAllData(data: AppData): Promise<void> {
+  await writeImportData(data, true, true);
+}
+
+/**
+ * Merges an Orbit backup snapshot into local IndexedDB stores by record primary key (`id` / `date`).
+ */
+export async function mergeImportData(
+  data: AppData,
+  options?: { includeSettings?: boolean }
+): Promise<void> {
+  await writeImportData(data, false, options?.includeSettings ?? true);
 }
 
 export async function clearAllData(): Promise<void> {
