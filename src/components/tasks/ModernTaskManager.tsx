@@ -16,6 +16,9 @@ import {
   Repeat,
   Sparkles,
   X,
+  Check,
+  MoreVertical,
+  ChevronDown,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -24,6 +27,8 @@ import type { Task, LifeArea, TaskPriority, CustomTaskList } from '../../types';
 import { today, formatDate, formatTime } from '../../utils/dates';
 import FloatingTimePicker, { type TimePickerResult } from '../common/FloatingTimePicker';
 import DailyRecurrenceToggle from '../common/DailyRecurrenceToggle';
+import MobileTaskActionMenu from './MobileTaskActionMenu';
+import { getCompactCategoryIcon } from './taskCategoryIcon';
 import { runAiPrompt, parseAiJsonArray } from '../../services/aiService';
 import {
   fetchUserCustomLists,
@@ -158,16 +163,30 @@ export default function ModernTaskManager({
   const [compactWorkspace, setCompactWorkspace] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 1099px)').matches : true,
   );
+  const [isMobileView, setIsMobileView] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
+  );
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
+  const [actionMenuTask, setActionMenuTask] = useState<Task | null>(null);
+  const [actionMenuAnchorRect, setActionMenuAnchorRect] = useState<DOMRect | null>(null);
 
   useEscapeKey(Boolean(selectedTask), () => setSelectedTask(null));
   useEscapeKey(isNewListOpen, () => setIsNewListOpen(false));
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 1099px)');
-    const apply = () => setCompactWorkspace(media.matches);
+    const compactMedia = window.matchMedia('(max-width: 1099px)');
+    const mobileMedia = window.matchMedia('(max-width: 767px)');
+    const apply = () => {
+      setCompactWorkspace(compactMedia.matches);
+      setIsMobileView(mobileMedia.matches);
+    };
     apply();
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
+    compactMedia.addEventListener('change', apply);
+    mobileMedia.addEventListener('change', apply);
+    return () => {
+      compactMedia.removeEventListener('change', apply);
+      mobileMedia.removeEventListener('change', apply);
+    };
   }, []);
 
   // Load custom task lists
@@ -646,7 +665,196 @@ export default function ModernTaskManager({
       )}
 
       {/* ─── MAIN CONTENT AREA ────────────────────────────────────────────── */}
-      <main className="task-manager-content" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: 0 }}>
+      <main className="task-manager-content" style={{ display: 'flex', flexDirection: 'column', gap: isMobileView ? '0.85rem' : '1rem', minWidth: 0 }}>
+        {isMobileView ? (
+          <>
+            {/* ── MOBILE SCREENSHOT-FAITHFUL HEADER: "My Tasks" | Filter ⌄ | Search | Purple + ── */}
+            <div className={`mobile-tasks-header${isLight ? ' is-light' : ''}`}>
+              <h1 className="mobile-tasks-title">My Tasks</h1>
+
+              <div className="mobile-tasks-header-actions">
+                <div className="mobile-tasks-filter-wrap">
+                  <select
+                    aria-label="Filter tasks"
+                    value={activeView}
+                    onChange={(e) => setActiveView(e.target.value as TaskViewId)}
+                    className="mobile-tasks-filter-select"
+                  >
+                    <option value="all" style={{ background: optionBg }}>All</option>
+                    <option value="my-day" style={{ background: optionBg }}>My Day</option>
+                    <option value="upcoming" style={{ background: optionBg }}>Upcoming</option>
+                    <option value="routines" style={{ background: optionBg }}>Routines</option>
+                    <option value="starred" style={{ background: optionBg }}>Starred</option>
+                    <option value="completed" style={{ background: optionBg }}>Completed</option>
+                    {customLists.map((l) => (
+                      <option key={l.id} value={l.id} style={{ background: optionBg }}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} className="mobile-tasks-filter-chevron" aria-hidden="true" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSearchOpen((v) => !v)}
+                  aria-label="Search tasks"
+                  aria-expanded={isMobileSearchOpen}
+                  className={`mobile-tasks-search-btn${isMobileSearchOpen || searchQuery ? ' active' : ''}`}
+                >
+                  <Search size={16} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('lifeos:open-quick-capture'))}
+                  aria-label="Add new task"
+                  className="mobile-tasks-fab-add"
+                >
+                  <Plus size={22} strokeWidth={2.5} />
+                </button>
+              </div>
+            </div>
+
+            {(isMobileSearchOpen || searchQuery.trim().length > 0) && (
+              <div className={`mobile-tasks-search-bar${isLight ? ' is-light' : ''}`}>
+                <Search size={15} color="#a855f7" style={{ flexShrink: 0 }} />
+                <input
+                  type="text"
+                  placeholder="Search tasks..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  autoFocus={isMobileSearchOpen}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear task search"
+                    onClick={() => setSearchQuery('')}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      display: 'inline-flex',
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* ── MOBILE TASK CARDS LIST ── */}
+            <div className="mobile-tasks-list">
+              {sortedTasks.length === 0 ? (
+                <div className="mobile-caught-up-state">
+                  <div className="mobile-caught-up-icon-wrap" aria-hidden="true">
+                    <span className="mobile-caught-up-tick mobile-caught-up-tick--one" />
+                    <span className="mobile-caught-up-tick mobile-caught-up-tick--two" />
+                    <div className="mobile-caught-up-circle">
+                      <Check size={20} strokeWidth={2.8} color="#ffffff" />
+                    </div>
+                  </div>
+                  <p className="mobile-caught-up-text">
+                    {searchQuery ? 'No matching tasks found' : "You're all caught up!"}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {sortedTasks.map((task) => {
+                    const isRoutineOrRecurring = Boolean(
+                      task.isRoutine || (task.recurring && task.recurring !== 'none')
+                    );
+                    const todayStr = today();
+                    const isCompleted = isRoutineOrRecurring
+                      ? task.lastCompletedDate === todayStr
+                      : task.status === 'completed';
+
+                    return (
+                      <div
+                        key={task.id}
+                        className={`mobile-task-card${isCompleted ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
+                        onClick={() => setSelectedTask(task)}
+                      >
+                        <button
+                          type="button"
+                          className="mobile-task-check-btn"
+                          aria-label={isCompleted ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (isRoutineOrRecurring) {
+                              await updateTask({
+                                ...task,
+                                lastCompletedDate: isCompleted ? undefined : today(),
+                                completedAt: isCompleted ? undefined : new Date().toISOString(),
+                                updatedAt: new Date().toISOString(),
+                              });
+                            } else if (!isCompleted) {
+                              await completeTask(task.id, true);
+                              await removeTask(task.id);
+                              showRecycleUndoToast({
+                                taskId: task.id,
+                                title: task.title,
+                                revertCompletion: true,
+                                occurrenceDate: today(),
+                              });
+                            } else {
+                              await completeTask(task.id, false);
+                            }
+                          }}
+                        >
+                          <span className={`mobile-task-checkbox${isCompleted ? ' checked' : ''}`}>
+                            {isCompleted && <Check size={12} strokeWidth={3} color="#ffffff" />}
+                          </span>
+                        </button>
+
+                        <span className="mobile-task-title">{task.title}</span>
+
+                        <div className="mobile-task-trailing">
+                          <span
+                            className="mobile-task-cat-icon"
+                            title={task.lifeArea}
+                            aria-label={`Category: ${task.lifeArea}`}
+                          >
+                            {getCompactCategoryIcon(task.lifeArea, task, 18)}
+                          </span>
+                          <button
+                            type="button"
+                            className="mobile-task-menu-btn"
+                            aria-label={`Actions for ${task.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActionMenuAnchorRect(e.currentTarget.getBoundingClientRect());
+                              setActionMenuTask(task);
+                            }}
+                          >
+                            <MoreVertical size={18} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {activeView === 'completed' && (
+                    <div className="mobile-caught-up-state mobile-caught-up-state--compact">
+                      <div className="mobile-caught-up-icon-wrap" aria-hidden="true">
+                        <span className="mobile-caught-up-tick mobile-caught-up-tick--one" />
+                        <span className="mobile-caught-up-tick mobile-caught-up-tick--two" />
+                        <div className="mobile-caught-up-circle">
+                          <Check size={20} strokeWidth={2.8} color="#ffffff" />
+                        </div>
+                      </div>
+                      <p className="mobile-caught-up-text">You&apos;re all caught up!</p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
         {/* Mobile / Tablet Compact View Selector Bar */}
         {compactWorkspace && (
           <div
@@ -1392,7 +1600,21 @@ export default function ModernTaskManager({
             })
           )}
         </div>
+          </>
+        )}
       </main>
+
+      {/* ─── THREE-DOT MOBILE / COMPACT ACTION MENU ─────────────────────────── */}
+      <MobileTaskActionMenu
+        task={actionMenuTask}
+        anchorRect={actionMenuAnchorRect}
+        isOpen={Boolean(actionMenuTask)}
+        onClose={() => {
+          setActionMenuTask(null);
+          setActionMenuAnchorRect(null);
+        }}
+        onEditTask={(t) => setSelectedTask(t)}
+      />
 
       {/* ─── FLOATING SET TIME POPOVER (PORTAL) ────────────────────────────── */}
       <FloatingTimePicker

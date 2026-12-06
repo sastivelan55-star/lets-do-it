@@ -15,6 +15,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useApp } from '../../context/AppContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { NavSection } from '../../App';
 
@@ -56,6 +57,8 @@ const MORE_SECTION_IDS: NavSection[] = [
 export default function MobileNav({ active, onNavigate }: MobileNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { user, isGuest, signOut } = useAuth();
+  const { settings } = useApp();
+  const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
   const moreIsActive = MORE_SECTION_IDS.includes(active);
 
   useEscapeKey(drawerOpen, () => setDrawerOpen(false));
@@ -69,7 +72,7 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
     <>
       {/* Bottom Navigation Bar */}
       <nav
-        className="mobile-nav"
+        className={`mobile-nav${isLight ? ' is-light' : ''}`}
         aria-label="Mobile navigation"
         style={{
           display: 'flex',
@@ -81,14 +84,16 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
           right: 0,
           width: '100%',
           maxWidth: '100vw',
-          background: '#080c18',
-          borderTop: '1px solid rgba(168, 85, 247, 0.25)',
+          background: isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(15, 10, 30, 0.96)',
+          borderTop: isLight ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(168, 85, 247, 0.2)',
+          borderTopLeftRadius: '20px',
+          borderTopRightRadius: '20px',
           boxSizing: 'border-box',
           zIndex: 100,
-          paddingLeft: '0.25rem',
-          paddingRight: '0.25rem',
+          paddingLeft: '0.35rem',
+          paddingRight: '0.35rem',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-          minHeight: '56px',
+          minHeight: '60px',
         }}
       >
         {PRIMARY_NAV.map((item) => {

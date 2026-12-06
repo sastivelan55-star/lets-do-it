@@ -789,7 +789,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
 
       {/* ── TOP CYBER-GUILD COMMAND BAR ─────────────────────────────────────── */}
       <header
-        className="task-builder-command-bar"
+        className={`task-builder-command-bar${currentView === 'manager' ? ' task-builder-command-bar--manager' : ''}`}
         style={{
           minHeight: '60px',
           padding: '0.6rem 1.25rem',
@@ -1073,7 +1073,10 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
 
       {/* ── TASKS HUB (Google Tasks-Inspired Modern Task Manager) ──────────────── */}
       {currentView === 'manager' ? (
-        <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '1.25rem 1.5rem' }}>
+        <div
+          className="task-builder-manager-shell"
+          style={{ maxWidth: '1600px', margin: '0 auto', padding: '1.25rem 1.5rem' }}
+        >
           <ModernTaskManager
             onOpenTaskBuilderView={() => setCurrentView('board')}
             onNavigateSection={onNavigateSection}

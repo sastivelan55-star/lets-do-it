@@ -18,6 +18,7 @@ import {
   Sparkles,
   RotateCcw,
   Trash2,
+  MoreVertical,
 } from 'lucide-react';
 import {
   format,
@@ -43,6 +44,9 @@ import { runAiPrompt } from '../../services/aiService';
 import type { Task, DailyTaskOccurrence, DailyTaskCompletion, TaskPriority } from '../../types';
 import FloatingTimePicker, { type TimePickerResult } from '../common/FloatingTimePicker';
 import EmptyStateCard from '../common/EmptyStateCard';
+import MobileTaskActionMenu from '../tasks/MobileTaskActionMenu';
+import { getCompactCategoryIcon } from '../tasks/taskCategoryIcon';
+import TaskEditModal from '../taskBuilder/TaskEditModal';
 
 // ─── Theme & Styling Constants ───────────────────────────────────────────────
 
@@ -124,6 +128,20 @@ export default function PremiumHomeDashboard({
   } | null>(null);
 
   useEscapeKey(Boolean(routineEditor), () => setRoutineEditor(null));
+  const [isMobileView, setIsMobileView] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  );
+  const [missionMenuTask, setMissionMenuTask] = useState<Task | null>(null);
+  const [missionMenuAnchorRect, setMissionMenuAnchorRect] = useState<DOMRect | null>(null);
+  const [editingMissionTask, setEditingMissionTask] = useState<Task | null>(null);
+
+  useEffect(() => {
+    const mobileMedia = window.matchMedia('(max-width: 767px)');
+    const apply = () => setIsMobileView(mobileMedia.matches);
+    apply();
+    mobileMedia.addEventListener('change', apply);
+    return () => mobileMedia.removeEventListener('change', apply);
+  }, []);
 
   // Daily Execution engine hook for the selected date
   const { occurrences, toggleCompletion, completions } = useDailyExecution(selectedDate);
@@ -1002,6 +1020,77 @@ export default function PremiumHomeDashboard({
                   const cat = getCategoryBadge(occ.lifeArea);
                   const isDone = Boolean(occ.isCompleted);
                   const isCompleting = completingIds.has(occ.taskId);
+                  const sourceTask = occ.originalTask || tasks.find((t) => t.id === occ.taskId);
+
+                  if (isMobileView) {
+                    return (
+                      <div
+                        key={occ.taskId}
+                        className={`mobile-task-card${isDone ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
+                        style={{
+                          opacity: isCompleting ? 0 : 1,
+                          transform: isCompleting ? 'translateX(16px) scale(0.98)' : 'translateX(0) scale(1)',
+                          transition: 'all 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
+                        }}
+                        onClick={() => {
+                          if (!sourceTask) return;
+                          if (sourceTask.isRoutine || (sourceTask.recurring && sourceTask.recurring !== 'none')) {
+                            setRoutineEditor({
+                              mode: 'edit',
+                              task: sourceTask,
+                              title: sourceTask.title,
+                              startTime: sourceTask.startTime || '',
+                              lifeArea: sourceTask.lifeArea || 'health',
+                              notes: sourceTask.notes || '',
+                              isRoutineActive: sourceTask.isRoutineActive !== false,
+                            });
+                          } else {
+                            setEditingMissionTask(sourceTask);
+                          }
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="mobile-task-check-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleCompleteMission(occ.taskId, isDone);
+                          }}
+                          aria-label={isDone ? `Mark "${occ.title}" incomplete` : `Mark "${occ.title}" complete`}
+                        >
+                          <span className={`mobile-task-checkbox${isDone || isCompleting ? ' checked' : ''}`}>
+                            {(isDone || isCompleting) && <Check size={12} strokeWidth={3} color="#ffffff" />}
+                          </span>
+                        </button>
+
+                        <span className="mobile-task-title">{occ.title}</span>
+
+                        <div className="mobile-task-trailing">
+                          <span
+                            className="mobile-task-cat-icon"
+                            title={occ.lifeArea}
+                            aria-label={`Category: ${occ.lifeArea}`}
+                          >
+                            {getCompactCategoryIcon(occ.lifeArea, sourceTask, 18)}
+                          </span>
+                          {sourceTask && (
+                            <button
+                              type="button"
+                              className="mobile-task-menu-btn"
+                              aria-label={`Actions for ${occ.title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());
+                                setMissionMenuTask(sourceTask);
+                              }}
+                            >
+                              <MoreVertical size={18} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
 
                   return (
                     <div
@@ -1805,6 +1894,47 @@ export default function PremiumHomeDashboard({
           </form>
         </div>
       )}
+      {/* Reusable Three-Dot Mobile Action Menu for Today's Missions */}
+      <MobileTaskActionMenu
+        task={missionMenuTask}
+        anchorRect={missionMenuAnchorRect}
+        isOpen={Boolean(missionMenuTask)}
+        onClose={() => {
+          setMissionMenuTask(null);
+          setMissionMenuAnchorRect(null);
+        }}
+        onEditTask={(t) => {
+          if (t.isRoutine || (t.recurring && t.recurring !== 'none')) {
+            setRoutineEditor({
+              mode: 'edit',
+              task: t,
+              title: t.title,
+              startTime: t.startTime || '',
+              lifeArea: t.lifeArea || 'health',
+              notes: t.notes || '',
+              isRoutineActive: t.isRoutineActive !== false,
+            });
+          } else {
+            setEditingMissionTask(t);
+          }
+        }}
+      />
+
+      {/* Existing Task Edit Modal for Home Tasks */}
+      <TaskEditModal
+        isOpen={Boolean(editingMissionTask)}
+        onClose={() => setEditingMissionTask(null)}
+        initialTask={editingMissionTask}
+        onSave={async (patch) => {
+          if (!editingMissionTask) return;
+          await updateTask({
+            ...editingMissionTask,
+            ...patch,
+            updatedAt: new Date().toISOString(),
+          });
+          setEditingMissionTask(null);
+        }}
+      />
     </div>
   );
 }
