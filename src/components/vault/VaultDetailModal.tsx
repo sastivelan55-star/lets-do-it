@@ -19,6 +19,7 @@ import {
   getYouTubeEmbedUrl,
   RESOURCE_TYPE_CONFIG,
 } from '../../utils/vaultUtils';
+import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
 
 export default function VaultDetailModal() {
   const {
@@ -404,26 +405,30 @@ export default function VaultDetailModal() {
               {detailResource.title}
             </h1>
 
-            {detailResource.url && (
-              <a
-                href={detailResource.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  color: '#c084fc',
-                  fontSize: '0.86rem',
-                  textDecoration: 'none',
-                  fontWeight: 600,
-                  wordBreak: 'break-all',
-                }}
-              >
-                <span>{detailResource.url}</span>
-                <ExternalLink size={14} />
-              </a>
-            )}
+            {(() => {
+              const safeDetailUrl = sanitizeExternalUrl(detailResource.url);
+              if (!safeDetailUrl) return null;
+              return (
+                <a
+                  href={safeDetailUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    color: '#c084fc',
+                    fontSize: '0.86rem',
+                    textDecoration: 'none',
+                    fontWeight: 600,
+                    wordBreak: 'break-all',
+                  }}
+                >
+                  <span>{detailResource.url}</span>
+                  <ExternalLink size={14} />
+                </a>
+              );
+            })()}
           </div>
 
           {/* Description */}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 import {
   Search,
   Bookmark,
@@ -1804,28 +1805,34 @@ export default function PulseFlowPage() {
                     </div>
                   </div>
 
-                  <a
-                    href={pkg.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      padding: '0.55rem',
-                      borderRadius: '8px',
-                      background: nfChip,
-                      border: `1px solid ${nfBorder}`,
-                      color: nfAccent,
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      textDecoration: 'none',
-                    }}
-                  >
-                    <span>Read full package on {pkg.publisher}</span>
-                    <ExternalLink size={12} />
-                  </a>
+                  {(() => {
+                    const safePkgUrl = sanitizeExternalUrl(pkg.url);
+                    if (!safePkgUrl) return null;
+                    return (
+                      <a
+                        href={safePkgUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                          padding: '0.55rem',
+                          borderRadius: '8px',
+                          background: nfChip,
+                          border: `1px solid ${nfBorder}`,
+                          color: nfAccent,
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        <span>Read full package on {pkg.publisher}</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
@@ -2400,18 +2407,22 @@ export default function PulseFlowPage() {
                         {art.category}
                       </span>
 
-                      {art.url && (
-                        <a
-                          href={art.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: nfAccent, fontSize: '0.72rem', textDecoration: 'none' }}
-                        >
-                          <span>Full story</span>
-                          <ExternalLink size={11} />
-                        </a>
-                      )}
+                      {(() => {
+                        const safeArtUrl = sanitizeExternalUrl(art.url);
+                        if (!safeArtUrl) return null;
+                        return (
+                          <a
+                            href={safeArtUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: nfAccent, fontSize: '0.72rem', textDecoration: 'none' }}
+                          >
+                            <span>Full story</span>
+                            <ExternalLink size={11} />
+                          </a>
+                        );
+                      })()}
                     </div>
                   </article>
                 );
@@ -2561,28 +2572,32 @@ export default function PulseFlowPage() {
                   </button>
                 </div>
 
-                {selectedArticle.url && (
-                  <a
-                    href={selectedArticle.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '0.5rem 1rem',
-                      borderRadius: '8px',
-                      background: '#8ab4f8',
-                      color: '#202124',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      textDecoration: 'none',
-                    }}
-                  >
-                    <span>Read on {selectedArticle.source}</span>
-                    <ExternalLink size={14} />
-                  </a>
-                )}
+                {(() => {
+                  const safeSelectedUrl = sanitizeExternalUrl(selectedArticle.url);
+                  if (!safeSelectedUrl) return null;
+                  return (
+                    <a
+                      href={safeSelectedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '0.5rem 1rem',
+                        borderRadius: '8px',
+                        background: '#8ab4f8',
+                        color: '#202124',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      <span>Read on {selectedArticle.source}</span>
+                      <ExternalLink size={14} />
+                    </a>
+                  );
+                })()}
               </div>
             </div>
           </div>

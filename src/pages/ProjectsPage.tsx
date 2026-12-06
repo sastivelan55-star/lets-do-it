@@ -19,6 +19,7 @@ import Modal from '../components/ui/Modal';
 import type { Project, ProjectStatus, Task, TaskPriority, LifeArea } from '../types';
 import { nanoid } from '../utils/nanoid';
 import { today } from '../utils/dates';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 import TaskAssignmentModal from '../components/tasks/TaskAssignmentModal';
 import { runAiPrompt, parseAiJsonArray } from '../services/aiService';
 
@@ -533,18 +534,21 @@ function ProjectCard({
                 {t}
               </span>
             ))}
-            {project.repoUrl && (
-              <a
-                href={project.repoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="badge"
-                style={{ background: 'rgba(99, 102, 241, 0.1)', color: '#818cf8', display: 'inline-flex', alignItems: 'center', gap: '3px', textDecoration: 'none' }}
-              >
-                <ExternalLink size={10} /> Repo
-              </a>
-            )}
+            {(() => {
+              const safeRepoUrl = sanitizeExternalUrl(project.repoUrl);
+              return safeRepoUrl ? (
+                <a
+                  href={safeRepoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="badge"
+                  style={{ background: 'rgba(99, 102, 241, 0.1)', color: '#818cf8', display: 'inline-flex', alignItems: 'center', gap: '3px', textDecoration: 'none' }}
+                >
+                  <ExternalLink size={10} /> Repo
+                </a>
+              ) : null;
+            })()}
             {project.targetDate && (
               <span style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                 <Calendar size={11} /> Target: {project.targetDate}

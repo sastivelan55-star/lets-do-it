@@ -2,6 +2,7 @@ import { Download, ExternalLink, FileText, File } from 'lucide-react';
 import Modal from '../ui/Modal';
 import type { UserUpload } from '../../types';
 import { formatFileSize } from '../../services/uploadService';
+import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
 
 interface MediaPreviewModalProps {
   upload: UserUpload | null;
@@ -16,11 +17,12 @@ export default function MediaPreviewModal({
   isOpen,
   onClose,
 }: MediaPreviewModalProps) {
-  if (!upload || !signedUrl) return null;
+  const safeSignedUrl = sanitizeExternalUrl(signedUrl);
+  if (!upload || !safeSignedUrl) return null;
 
   const handleDownload = () => {
     const a = document.createElement('a');
-    a.href = signedUrl;
+    a.href = safeSignedUrl;
     a.download = upload.fileName;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -56,7 +58,7 @@ export default function MediaPreviewModal({
         >
           {upload.category === 'image' && (
             <img
-              src={signedUrl}
+              src={safeSignedUrl}
               alt={upload.fileName}
               style={{
                 maxWidth: '100%',
@@ -78,7 +80,7 @@ export default function MediaPreviewModal({
                 backgroundColor: '#000',
               }}
             >
-              <source src={signedUrl} type={upload.mimeType} />
+              <source src={safeSignedUrl} type={upload.mimeType} />
               Your browser does not support playing this video format.
             </video>
           )}
@@ -112,7 +114,7 @@ export default function MediaPreviewModal({
                 {upload.fileName}
               </p>
               <audio controls preload="metadata" style={{ width: '100%', maxWidth: '480px' }}>
-                <source src={signedUrl} type={upload.mimeType} />
+                <source src={safeSignedUrl} type={upload.mimeType} />
                 Your browser does not support audio playback.
               </audio>
             </div>
@@ -120,7 +122,7 @@ export default function MediaPreviewModal({
 
           {upload.category === 'document' && isPdf && (
             <iframe
-              src={signedUrl}
+              src={safeSignedUrl}
               title={upload.fileName}
               style={{
                 width: '100%',
@@ -216,7 +218,7 @@ export default function MediaPreviewModal({
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', flexWrap: 'wrap' }}>
           <button
             className="btn btn-secondary"
-            onClick={() => window.open(signedUrl, '_blank', 'noopener,noreferrer')}
+            onClick={() => window.open(safeSignedUrl, '_blank', 'noopener,noreferrer')}
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <ExternalLink size={15} /> Open in New Tab

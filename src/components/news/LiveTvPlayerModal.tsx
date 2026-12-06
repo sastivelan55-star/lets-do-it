@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Tv, Play, X, ExternalLink, Radio } from 'lucide-react';
+import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
 
 export interface LiveChannel {
   id: string;
@@ -306,15 +307,23 @@ export default function LiveTvSection({ onClose }: LiveTvSectionProps) {
       {/* Footer link to watch on YouTube directly */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem', fontSize: '0.72rem', color: '#64748b' }}>
         <span>Official Verified Broadcast via YouTube Live</span>
-        <a
-          href={`https://www.youtube.com/channel/${selectedChannel.channelId}/live`}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#38bdf8', textDecoration: 'none' }}
-        >
-          <span>Open on YouTube</span>
-          <ExternalLink size={11} />
-        </a>
+        {(() => {
+          const safeChannelUrl = sanitizeExternalUrl(
+            `https://www.youtube.com/channel/${encodeURIComponent(selectedChannel.channelId)}/live`
+          );
+          if (!safeChannelUrl) return null;
+          return (
+            <a
+              href={safeChannelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#38bdf8', textDecoration: 'none' }}
+            >
+              <span>Open on YouTube</span>
+              <ExternalLink size={11} />
+            </a>
+          );
+        })()}
       </div>
     </div>
   );

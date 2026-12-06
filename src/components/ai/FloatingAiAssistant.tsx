@@ -17,6 +17,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
 import {
   Sparkles,
   Bot,
@@ -571,17 +572,22 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
       } else if (token.startsWith('[') && token.includes('](')) {
         const linkMatch = token.match(/\[([^\]]+)\]\(([^)]+)\)/);
         if (linkMatch) {
-          parts.push(
-            <a
-              key={keyIdx++}
-              href={linkMatch[2]}
-              target="_blank"
-              rel="noreferrer"
-              style={{ color: '#38bdf8', textDecoration: 'underline' }}
-            >
-              {linkMatch[1]}
-            </a>
-          );
+          const safeHref = sanitizeExternalUrl(linkMatch[2]);
+          if (safeHref) {
+            parts.push(
+              <a
+                key={keyIdx++}
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: '#38bdf8', textDecoration: 'underline' }}
+              >
+                {linkMatch[1]}
+              </a>
+            );
+          } else {
+            parts.push(<span key={keyIdx++}>{linkMatch[1]}</span>);
+          }
         }
       }
       lastIndex = match.index + token.length;

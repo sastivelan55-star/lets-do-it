@@ -16,6 +16,7 @@ import type { ContentItem } from '../types';
 import { getAllFromStore, saveToStore, deleteFromStore, getStoredChecklist, saveStoredChecklist } from '../db/storage';
 import { today } from '../utils/dates';
 import { nanoid } from '../utils/nanoid';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 
 export interface CreativePillarConfig {
   id: string;
@@ -539,11 +540,14 @@ export default function CreativityPage() {
                           <Lock size={12} color="var(--text-muted)" />
                         </span>
                       )}
-                      {item.link && (
-                        <a href={item.link} target="_blank" rel="noopener noreferrer" style={{ color: '#ec4899' }}>
-                          <ExternalLink size={12} />
-                        </a>
-                      )}
+                      {(() => {
+                        const safeItemLink = sanitizeExternalUrl(item.link);
+                        return safeItemLink ? (
+                          <a href={safeItemLink} target="_blank" rel="noopener noreferrer" style={{ color: '#ec4899' }}>
+                            <ExternalLink size={12} />
+                          </a>
+                        ) : null;
+                      })()}
                     </div>
 
                     {item.idea && (

@@ -14,6 +14,7 @@ import type { CareerItem, InternshipApplication } from '../types';
 import { getAllFromStore, saveToStore, deleteFromStore, getStoredChecklist, saveStoredChecklist } from '../db/storage';
 import { today } from '../utils/dates';
 import { nanoid } from '../utils/nanoid';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 
 export interface CareerRoutineItem {
   id: string;
@@ -734,11 +735,14 @@ export default function CareerPage() {
                   <div style={{ flex: 1, minWidth: 240 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <p style={{ fontWeight: 700, fontSize: '0.95rem' }}>{app.company}</p>
-                      {app.link && (
-                        <a href={app.link} target="_blank" rel="noopener noreferrer" style={{ color: '#f59e0b' }}>
-                          <ExternalLink size={13} />
-                        </a>
-                      )}
+                      {(() => {
+                        const safeAppLink = sanitizeExternalUrl(app.link);
+                        return safeAppLink ? (
+                          <a href={safeAppLink} target="_blank" rel="noopener noreferrer" style={{ color: '#f59e0b' }}>
+                            <ExternalLink size={13} />
+                          </a>
+                        ) : null;
+                      })()}
                     </div>
                     <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{app.role}</p>
                     {app.notes && (

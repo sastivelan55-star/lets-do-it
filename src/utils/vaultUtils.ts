@@ -1,19 +1,13 @@
 // Life OS — Personal Resource Library / Digital Vault Utilities
 import type { VaultResourceType } from '../types/vault';
+import { isSafeHttpUrl } from './urlSanitizer';
 
 /**
  * Validates whether a string is a safe HTTP or HTTPS URL.
  * Rejects javascript:, data:, file:, etc.
  */
 export function isValidUrl(urlString: string): boolean {
-  if (!urlString || typeof urlString !== 'string') return false;
-  const trimmed = urlString.trim();
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  return isSafeHttpUrl(urlString);
 }
 
 /**

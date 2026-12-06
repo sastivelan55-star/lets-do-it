@@ -17,6 +17,7 @@ import {
 import type { VaultResource } from '../../types/vault';
 import { useVault } from '../../context/VaultContext';
 import { RESOURCE_TYPE_CONFIG, formatBytes } from '../../utils/vaultUtils';
+import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
 
 interface VaultResourceCardProps {
   resource: VaultResource;
@@ -42,6 +43,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
 
   const typeConfig = RESOURCE_TYPE_CONFIG[resource.resourceType] || RESOURCE_TYPE_CONFIG.other;
   const collection = collections.find((c) => c.id === resource.collectionId);
+  const safeResourceUrl = sanitizeExternalUrl(resource.url);
 
   const handleCopyCode = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -217,9 +219,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
             />
           </button>
 
-          {resource.url && (
+          {safeResourceUrl && (
             <a
-              href={resource.url}
+              href={safeResourceUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
@@ -505,9 +507,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
               />
             </button>
 
-            {resource.url && (
+            {safeResourceUrl && (
               <a
-                href={resource.url}
+                href={safeResourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Open external link"

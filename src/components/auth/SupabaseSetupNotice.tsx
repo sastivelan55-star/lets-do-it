@@ -63,7 +63,7 @@ VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsIn...`;
             <a
               href="https://supabase.com"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               style={{ color: '#818cf8', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '2px' }}
             >
               supabase.com <ExternalLink size={12} />
