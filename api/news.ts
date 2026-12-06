@@ -1,22 +1,49 @@
 // Vercel Serverless Function: Live Multi-Source RSS News Aggregator
-// Fetches and parses live RSS feeds (zero external dependencies) sorted newest-first.
+// Fetches and parses live RSS feeds strictly from a hardcoded server-side allowlist.
 
-interface RssFeedSource {
-  source: string;
-  category: string;
-  url: string;
+export interface RssFeedSource {
+  readonly source: string;
+  readonly category: string;
+  readonly url: string;
 }
 
-const RSS_FEEDS: RssFeedSource[] = [
-  { source: 'The Hindu', category: 'India', url: 'https://www.thehindu.com/news/national/feeder/default.rss' },
-  { source: 'The Hindu TN', category: 'Local', url: 'https://www.thehindu.com/news/cities/chennai/feeder/default.rss' },
-  { source: 'NDTV', category: 'India', url: 'https://feeds.feedburner.com/ndtvnews-top-stories' },
-  { source: 'Times of India', category: 'National', url: 'https://timesofindia.indiatimes.com/rssfeedstopstories.cms' },
-  { source: 'TechCrunch', category: 'Technology', url: 'https://techcrunch.com/feed/' },
-  { source: 'BBC News', category: 'World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
-  { source: 'Al Jazeera', category: 'World', url: 'https://www.aljazeera.com/xml/rss/all.xml' },
-  { source: 'BBC Sport', category: 'Sports', url: 'https://feeds.bbci.co.uk/sport/rss.xml' },
-];
+export const ALLOWED_RSS_FEEDS: ReadonlyArray<RssFeedSource> = Object.freeze([
+  Object.freeze({ source: 'The Hindu', category: 'India', url: 'https://www.thehindu.com/news/national/feeder/default.rss' }),
+  Object.freeze({ source: 'The Hindu TN', category: 'Local', url: 'https://www.thehindu.com/news/cities/chennai/feeder/default.rss' }),
+  Object.freeze({ source: 'NDTV', category: 'India', url: 'https://feeds.feedburner.com/ndtvnews-top-stories' }),
+  Object.freeze({ source: 'Times of India', category: 'National', url: 'https://timesofindia.indiatimes.com/rssfeedstopstories.cms' }),
+  Object.freeze({ source: 'TechCrunch', category: 'Technology', url: 'https://techcrunch.com/feed/' }),
+  Object.freeze({ source: 'BBC News', category: 'World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' }),
+  Object.freeze({ source: 'Al Jazeera', category: 'World', url: 'https://www.aljazeera.com/xml/rss/all.xml' }),
+  Object.freeze({ source: 'BBC Sport', category: 'Sports', url: 'https://feeds.bbci.co.uk/sport/rss.xml' }),
+]);
+
+const ALLOWED_RSS_FEED_MAP = new Map<string, RssFeedSource>(
+  ALLOWED_RSS_FEEDS.map((feed) => [feed.url, feed])
+);
+
+const DISALLOWED_URL_QUERY_KEYS = new Set([
+  'url',
+  'feed',
+  'feedurl',
+  'feed_url',
+  'rss',
+  'rssurl',
+  'rss_url',
+  'href',
+  'src',
+  'sourceurl',
+  'source_url',
+  'target',
+  'endpoint',
+  'uri',
+  'link',
+  'redirect',
+  'dest',
+  'destination',
+]);
+
+const MAX_QUERY_PARAM_LENGTH = 200;
 
 export interface LiveNewsArticle {
   id: string;
@@ -28,6 +55,74 @@ export interface LiveNewsArticle {
   published_at: string;
   fetched_at: string;
   image_url?: string;
+}
+
+/**
+ * Verifies that a feed URL matches an exact entry on the hardcoded server-side allowlist
+ * and uses HTTPS. Returns the canonical hardcoded URL or null.
+ */
+export function resolveAllowedFeedUrl(candidateUrl: string): string | null {
+  if (!candidateUrl || typeof candidateUrl !== 'string') return null;
+  const allowlisted = ALLOWED_RSS_FEED_MAP.get(candidateUrl);
+  if (!allowlisted) return null;
+
+  try {
+    const parsed = new URL(allowlisted.url);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    return allowlisted.url;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Detects attempts to pass arbitrary custom URLs via query parameters.
+ */
+export function hasDisallowedUrlParam(query: Record<string, unknown> | undefined): boolean {
+  if (!query || typeof query !== 'object') return false;
+  for (const key of Object.keys(query)) {
+    if (DISALLOWED_URL_QUERY_KEYS.has(key.trim().toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resolveAllowedFeeds(categoryFilter: string): ReadonlyArray<RssFeedSource> {
+  const normalized = categoryFilter.trim().toLowerCase();
+  if (!normalized || normalized === 'all' || normalized === 'home' || normalized === 'for you') {
+    return ALLOWED_RSS_FEEDS;
+  }
+  const filtered = ALLOWED_RSS_FEEDS.filter((f) => f.category.toLowerCase() === normalized);
+  return filtered.length > 0 ? filtered : ALLOWED_RSS_FEEDS;
+}
+
+function sanitizeHttpUrl(rawUrl?: string): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const cleaned = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!cleaned) return null;
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function encodeArticleIdHash(input: string): string {
+  try {
+    const bytes = new TextEncoder().encode(input);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary).replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
+  } catch {
+    return input.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16) || 'item';
+  }
 }
 
 function decodeXmlEntities(raw: string): string {
@@ -52,9 +147,8 @@ function extractTag(block: string, tag: string): string {
 
 function extractImageUrl(block: string): string | undefined {
   const mediaMatch = block.match(/<(?:media:content|media:thumbnail|enclosure)[^>]+url=["']([^"']+)["']/i);
-  if (mediaMatch?.[1]) return mediaMatch[1];
-  const imgMatch = block.match(/<img[^>]+src=["']([^"']+)["']/i);
-  return imgMatch?.[1];
+  const candidate = mediaMatch?.[1] || block.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1];
+  return sanitizeHttpUrl(candidate) ?? undefined;
 }
 
 function parseRssItems(xml: string, feed: RssFeedSource, fetchedAt: string): LiveNewsArticle[] {
@@ -63,8 +157,9 @@ function parseRssItems(xml: string, feed: RssFeedSource, fetchedAt: string): Liv
 
   for (const block of itemMatches.slice(0, 15)) {
     const title = extractTag(block, 'title');
-    const url = extractTag(block, 'link') || extractTag(block, 'guid');
-    if (!title || !url) continue;
+    const rawUrl = extractTag(block, 'link') || extractTag(block, 'guid');
+    const safeUrl = sanitizeHttpUrl(rawUrl);
+    if (!title || !safeUrl) continue;
 
     const description = extractTag(block, 'description') || extractTag(block, 'summary') || title;
     const pubRaw = extractTag(block, 'pubDate') || extractTag(block, 'dc:date') || fetchedAt;
@@ -72,10 +167,10 @@ function parseRssItems(xml: string, feed: RssFeedSource, fetchedAt: string): Liv
     const publishedAt = Number.isNaN(parsedTime) ? fetchedAt : new Date(parsedTime).toISOString();
 
     items.push({
-      id: `rss-${feed.source.toLowerCase().replace(/\s+/g, '-')}-${Buffer.from(url).toString('base64').slice(0, 16)}`,
+      id: `rss-${feed.source.toLowerCase().replace(/\s+/g, '-')}-${encodeArticleIdHash(safeUrl)}`,
       title,
       description: description.slice(0, 260),
-      url,
+      url: safeUrl,
       source: feed.source,
       category: feed.category,
       published_at: publishedAt,
@@ -87,71 +182,135 @@ function parseRssItems(xml: string, feed: RssFeedSource, fetchedAt: string): Liv
   return items;
 }
 
-export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+export async function handleHttpNewsRequest(
+  method: string | undefined,
+  query: Record<string, unknown> | undefined
+): Promise<{
+  status: number;
+  headers: Record<string, string>;
+  body: Record<string, unknown> | null;
+}> {
+  const baseHeaders: Record<string, string> = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  };
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+  if (method === 'OPTIONS') {
+    return { status: 200, headers: baseHeaders, body: null };
   }
 
-  const categoryFilter = String(req.query?.category || '').trim().toLowerCase();
-  const queryFilter = String(req.query?.q || req.query?.search || '').trim().toLowerCase();
+  if (method !== 'GET') {
+    return {
+      status: 405,
+      headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: { error: 'Method not allowed' },
+    };
+  }
+
+  if (hasDisallowedUrlParam(query)) {
+    return {
+      status: 400,
+      headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: { error: 'Custom feed URLs are not permitted.' },
+    };
+  }
+
+  const rawCategory = String(query?.category || '').trim();
+  const rawSearch = String(query?.q || query?.search || '').trim();
+  if (rawCategory.length > MAX_QUERY_PARAM_LENGTH || rawSearch.length > MAX_QUERY_PARAM_LENGTH) {
+    return {
+      status: 400,
+      headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: { error: 'Query parameter exceeds allowed length.' },
+    };
+  }
+
+  const categoryFilter = rawCategory.toLowerCase();
+  const queryFilter = rawSearch.toLowerCase();
   const fetchedAt = new Date().toISOString();
+  const feedsToFetch = resolveAllowedFeeds(categoryFilter);
 
-  const targetFeeds =
-    categoryFilter && categoryFilter !== 'all' && categoryFilter !== 'home' && categoryFilter !== 'for you'
-      ? RSS_FEEDS.filter((f) => f.category.toLowerCase() === categoryFilter)
-      : RSS_FEEDS;
+  try {
+    const settled = await Promise.allSettled(
+      feedsToFetch.map(async (feed) => {
+        const safeFeedUrl = resolveAllowedFeedUrl(feed.url);
+        if (!safeFeedUrl) return [];
 
-  const feedsToFetch = targetFeeds.length > 0 ? targetFeeds : RSS_FEEDS;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const response = await fetch(safeFeedUrl, {
+            signal: controller.signal,
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; LifeOS-News/2.0)',
+              Accept: 'application/rss+xml, application/xml, text/xml',
+            },
+          });
+          if (!response.ok) return [];
+          const xml = await response.text();
+          return parseRssItems(xml, feed, fetchedAt);
+        } catch {
+          return [];
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+    );
 
-  const settled = await Promise.allSettled(
-    feedsToFetch.map(async (feed) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      try {
-        const response = await fetch(feed.url, {
-          signal: controller.signal,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; LifeOS-News/2.0)',
-            Accept: 'application/rss+xml, application/xml, text/xml',
-          },
-        });
-        if (!response.ok) return [];
-        const xml = await response.text();
-        return parseRssItems(xml, feed, fetchedAt);
-      } catch {
-        return [];
-      } finally {
-        clearTimeout(timer);
+    const seenTitles = new Set<string>();
+    const combined: LiveNewsArticle[] = [];
+
+    for (const result of settled) {
+      if (result.status !== 'fulfilled') continue;
+      for (const article of result.value) {
+        const key = article.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60);
+        if (!key || seenTitles.has(key)) continue;
+        if (queryFilter) {
+          const haystack = `${article.title} ${article.description} ${article.source}`.toLowerCase();
+          if (!haystack.includes(queryFilter)) continue;
+        }
+        seenTitles.add(key);
+        combined.push(article);
       }
-    })
-  );
-
-  const seenTitles = new Set<string>();
-  const combined: LiveNewsArticle[] = [];
-
-  for (const result of settled) {
-    if (result.status !== 'fulfilled') continue;
-    for (const article of result.value) {
-      const key = article.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60);
-      if (!key || seenTitles.has(key)) continue;
-      if (queryFilter) {
-        const haystack = `${article.title} ${article.description} ${article.source}`.toLowerCase();
-        if (!haystack.includes(queryFilter)) continue;
-      }
-      seenTitles.add(key);
-      combined.push(article);
     }
+
+    combined.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+
+    return {
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        'Content-Type': 'application/json',
+        'Cache-Control': 's-maxage=300, stale-while-revalidate=600',
+      },
+      body: {
+        count: combined.length,
+        fetchedAt,
+        articles: combined.slice(0, 80),
+      },
+    };
+  } catch {
+    return {
+      status: 500,
+      headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: { error: 'Unable to fetch news feeds at this time.' },
+    };
   }
+}
 
-  combined.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
-
-  return res.status(200).json({
-    count: combined.length,
-    fetchedAt,
-    articles: combined.slice(0, 80),
-  });
+export default async function handler(req: any, res: any) {
+  try {
+    const response = await handleHttpNewsRequest(req?.method, req?.query);
+    if (typeof res.setHeader === 'function') {
+      for (const [key, value] of Object.entries(response.headers)) {
+        res.setHeader(key, value);
+      }
+    }
+    if (response.body === null) {
+      return res.status(response.status).end();
+    }
+    return res.status(response.status).json(response.body);
+  } catch {
+    return res.status(500).json({ error: 'Unable to process news request.' });
+  }
 }

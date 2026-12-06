@@ -24,11 +24,10 @@ function aiApiPlugin(): Plugin {
               for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
               res.statusCode = response.status;
               res.end(JSON.stringify(response.body));
-            } catch (err: unknown) {
+            } catch {
               res.statusCode = 500;
               res.setHeader('Content-Type', 'application/json');
-              const msg = err instanceof Error ? err.message : String(err);
-              res.end(JSON.stringify({ success: false, error: msg || 'Server error' }));
+              res.end(JSON.stringify({ success: false, error: 'Internal server error.' }));
             }
           });
           return;

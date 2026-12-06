@@ -123,11 +123,12 @@ async function callGeminiApi(
     'gemini-4-hydrogen',
   ].filter(Boolean) as string[];
 
-  let lastError = 'Unknown Gemini error';
+  let lastError = 'AI service is temporarily unavailable. Please try again.';
 
   for (const model of modelsToTry) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+      const safeModel = encodeURIComponent(model);
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${safeModel}:generateContent?key=${geminiKey}`;
       const basePayload = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: [{ parts: [{ text: userPrompt }] }],
@@ -149,7 +150,7 @@ async function callGeminiApi(
 
       // Retry cleanly without search tool if a specific model version rejects tools
       if (!res.ok && useGrounding) {
-        const errPreview = await res.text();
+        const errPreview = await res.text().catch(() => '');
         if (res.status === 400 || errPreview.toLowerCase().includes('tool') || errPreview.toLowerCase().includes('search')) {
           res = await fetch(endpoint, {
             method: 'POST',
@@ -157,7 +158,7 @@ async function callGeminiApi(
             body: JSON.stringify(basePayload),
           });
         } else {
-          lastError = `Gemini API error (${model} - ${res.status}): ${errPreview}`;
+          lastError = 'AI service is temporarily unavailable. Please try again.';
           continue;
         }
       }
@@ -170,15 +171,191 @@ async function callGeminiApi(
           return { success: true, text };
         }
       } else {
-        const errText = await res.text();
-        lastError = `Gemini API error (${model} - ${res.status}): ${errText}`;
+        lastError = 'AI service returned an error response. Please try again.';
       }
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
+    } catch {
+      lastError = 'AI service is temporarily unavailable. Please try again.';
     }
   }
 
   return { success: false, error: lastError };
+}
+
+// ─── Strict Input Validation ─────────────────────────────────────────────────
+export const MAX_AI_PROMPT_CHARS = 10_000;
+export const MAX_AI_RAW_PAYLOAD_CHARS = 100_000;
+export const MAX_AI_MESSAGES_COUNT = 50;
+export const MAX_AI_TOTAL_MESSAGES_CHARS = 50_000;
+export const MAX_AI_NEWS_CONTEXT_ITEMS = 30;
+
+const ALLOWED_AI_ACTIONS = new Set(['status', 'parse_instruction', 'summarize', 'chat']);
+const ALLOWED_AI_PROVIDERS = new Set(['openai', 'gemini']);
+const ALLOWED_MESSAGE_ROLES = new Set(['user', 'assistant', 'system']);
+const SAFE_MODEL_NAME_REGEX = /^[a-zA-Z0-9._-]{1,80}$/;
+
+export function validateAiRequestPayload(
+  rawInput: unknown,
+  rawTextLength?: number,
+  allowImplicitStatus = false
+): { valid: true; request: AiApiRequest } | { valid: false; status: 400 | 413; error: string } {
+  if (rawTextLength !== undefined && rawTextLength > MAX_AI_RAW_PAYLOAD_CHARS) {
+    return {
+      valid: false,
+      status: 413,
+      error: `Payload too large: request body exceeds maximum ${MAX_AI_RAW_PAYLOAD_CHARS.toLocaleString()} characters.`,
+    };
+  }
+
+  if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) {
+    return { valid: false, status: 400, error: 'Invalid request body: expected a JSON object.' };
+  }
+
+  if (rawTextLength === undefined) {
+    try {
+      const serializedLen = JSON.stringify(rawInput).length;
+      if (serializedLen > MAX_AI_RAW_PAYLOAD_CHARS) {
+        return {
+          valid: false,
+          status: 413,
+          error: `Payload too large: request body exceeds maximum ${MAX_AI_RAW_PAYLOAD_CHARS.toLocaleString()} characters.`,
+        };
+      }
+    } catch {
+      return { valid: false, status: 400, error: 'Invalid request payload structure.' };
+    }
+  }
+
+  const candidate = rawInput as Record<string, unknown>;
+
+  if (candidate.prompt !== undefined) {
+    if (typeof candidate.prompt !== 'string') {
+      return { valid: false, status: 400, error: 'Invalid prompt format: expected string.' };
+    }
+    if (candidate.prompt.length > MAX_AI_PROMPT_CHARS) {
+      return {
+        valid: false,
+        status: 413,
+        error: `Prompt too large: maximum allowed length is ${MAX_AI_PROMPT_CHARS.toLocaleString()} characters.`,
+      };
+    }
+  }
+
+  if (candidate.instruction !== undefined) {
+    if (typeof candidate.instruction !== 'string') {
+      return { valid: false, status: 400, error: 'Invalid instruction format: expected string.' };
+    }
+    if (candidate.instruction.length > MAX_AI_PROMPT_CHARS) {
+      return {
+        valid: false,
+        status: 413,
+        error: `Instruction too large: maximum allowed length is ${MAX_AI_PROMPT_CHARS.toLocaleString()} characters.`,
+      };
+    }
+  }
+
+  if (candidate.messages !== undefined) {
+    if (!Array.isArray(candidate.messages)) {
+      return { valid: false, status: 400, error: 'Invalid messages format: expected array.' };
+    }
+    if (candidate.messages.length > MAX_AI_MESSAGES_COUNT) {
+      return {
+        valid: false,
+        status: 413,
+        error: `Too many messages: maximum allowed is ${MAX_AI_MESSAGES_COUNT}.`,
+      };
+    }
+    let totalMsgChars = 0;
+    for (const msg of candidate.messages) {
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+        return { valid: false, status: 400, error: 'Invalid chat message object.' };
+      }
+      const typedMsg = msg as Record<string, unknown>;
+      if (typeof typedMsg.role !== 'string' || !ALLOWED_MESSAGE_ROLES.has(typedMsg.role)) {
+        return { valid: false, status: 400, error: 'Invalid chat message role.' };
+      }
+      if (typeof typedMsg.content !== 'string') {
+        return { valid: false, status: 400, error: 'Invalid chat message content.' };
+      }
+      if (typedMsg.content.length > MAX_AI_PROMPT_CHARS) {
+        return {
+          valid: false,
+          status: 413,
+          error: `Message content too large: maximum allowed length is ${MAX_AI_PROMPT_CHARS.toLocaleString()} characters.`,
+        };
+      }
+      totalMsgChars += typedMsg.content.length;
+    }
+    if (totalMsgChars > MAX_AI_TOTAL_MESSAGES_CHARS) {
+      return {
+        valid: false,
+        status: 413,
+        error: `Conversation content too large: exceeds ${MAX_AI_TOTAL_MESSAGES_CHARS.toLocaleString()} characters.`,
+      };
+    }
+  }
+
+  const resolvedAction =
+    candidate.action === undefined && allowImplicitStatus && Object.keys(candidate).length === 0
+      ? 'status'
+      : candidate.action;
+
+  if (typeof resolvedAction !== 'string' || !ALLOWED_AI_ACTIONS.has(resolvedAction)) {
+    return { valid: false, status: 400, error: 'Invalid or missing AI action.' };
+  }
+
+  if (candidate.provider !== undefined) {
+    if (typeof candidate.provider !== 'string' || !ALLOWED_AI_PROVIDERS.has(candidate.provider)) {
+      return { valid: false, status: 400, error: 'Invalid AI provider specified.' };
+    }
+  }
+
+  if (candidate.model !== undefined) {
+    if (typeof candidate.model !== 'string' || !SAFE_MODEL_NAME_REGEX.test(candidate.model)) {
+      return { valid: false, status: 400, error: 'Invalid AI model identifier.' };
+    }
+  }
+
+  if (candidate.newsContext !== undefined) {
+    if (!Array.isArray(candidate.newsContext)) {
+      return { valid: false, status: 400, error: 'Invalid newsContext format: expected array.' };
+    }
+    if (candidate.newsContext.length > MAX_AI_NEWS_CONTEXT_ITEMS) {
+      return {
+        valid: false,
+        status: 413,
+        error: `newsContext too large: maximum ${MAX_AI_NEWS_CONTEXT_ITEMS} items allowed.`,
+      };
+    }
+  }
+
+  if (
+    candidate.context !== undefined &&
+    (!candidate.context || typeof candidate.context !== 'object' || Array.isArray(candidate.context))
+  ) {
+    return { valid: false, status: 400, error: 'Invalid workspace context format.' };
+  }
+
+  if (resolvedAction === 'chat') {
+    const msgs = candidate.messages as ChatMessage[] | undefined;
+    if (!msgs || msgs.length === 0) {
+      return { valid: false, status: 400, error: 'Chat action requires at least one message.' };
+    }
+  }
+
+  if (resolvedAction === 'parse_instruction' || resolvedAction === 'summarize') {
+    const promptStr = typeof candidate.prompt === 'string' ? candidate.prompt.trim() : '';
+    if (!promptStr) {
+      return { valid: false, status: 400, error: 'Empty instruction prompt provided.' };
+    }
+  }
+
+  return {
+    valid: true,
+    request: {
+      ...(candidate as unknown as AiApiRequest),
+      action: resolvedAction as AiApiRequest['action'],
+    },
+  };
 }
 
 // ─── Rate Limiting (In-Memory Sliding/Fixed 1-Minute Window per IP / User) ───
@@ -338,17 +515,21 @@ export async function verifySupabaseSessionToken(
     }
 
     return { configured: true, valid: true, userId: userData.id };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+  } catch {
     return {
       configured: true,
       valid: false,
-      error: `Unauthorized: failed to verify session (${msg}).`,
+      error: 'Unauthorized: unable to verify session.',
     };
   }
 }
 
-export async function handleAiRequest(body: AiApiRequest): Promise<AiApiResponse> {
+export async function handleAiRequest(rawRequest: AiApiRequest): Promise<AiApiResponse> {
+  const validation = validateAiRequestPayload(rawRequest);
+  if (!validation.valid) {
+    return { success: false, error: validation.error };
+  }
+  const body = validation.request;
   const openaiKey = getServerEnv('OPENAI_API_KEY') || getServerEnv('VITE_OPENAI_API_KEY');
   const geminiKey = getServerEnv('GEMINI_API_KEY') || getServerEnv('VITE_GEMINI_API_KEY');
 
@@ -548,9 +729,8 @@ Key Capabilities and Knowledge:
     }
 
     return { success: false, error: geminiRes.error || 'Failed to process task action with AI.' };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { success: false, error: `AI Execution Failed: ${msg}` };
+  } catch {
+    return { success: false, error: 'Failed to process AI instruction. Please try again.' };
   }
 }
 
@@ -560,97 +740,135 @@ export async function handleHttpAiRequest(
   remoteAddress: string | undefined,
   rawBody: unknown
 ): Promise<{ status: number; headers: Record<string, string>; body: AiApiResponse }> {
-  if (method !== 'GET' && method !== 'POST') {
-    return {
-      status: 405,
-      headers: { 'Content-Type': 'application/json' },
-      body: { success: false, error: 'Method not allowed' },
-    };
-  }
-
-  let parsedBody: AiApiRequest = { action: 'status' };
-  if (method === 'POST') {
-    try {
-      parsedBody =
-        typeof rawBody === 'string'
-          ? (JSON.parse(rawBody || '{}') as AiApiRequest)
-          : ((rawBody || { action: 'status' }) as AiApiRequest);
-    } catch {
+  try {
+    if (method !== 'GET' && method !== 'POST') {
       return {
-        status: 400,
+        status: 405,
         headers: { 'Content-Type': 'application/json' },
-        body: { success: false, error: 'Invalid JSON request body.' },
+        body: { success: false, error: 'Method not allowed' },
       };
     }
-  }
 
-  const isStatusAction = method === 'GET' || parsedBody?.action === 'status';
-  const token = extractBearerToken(headers);
+    let parsedBody: AiApiRequest = { action: 'status' };
+    if (method === 'POST') {
+      if (typeof rawBody === 'string' && rawBody.length > MAX_AI_RAW_PAYLOAD_CHARS) {
+        return {
+          status: 413,
+          headers: { 'Content-Type': 'application/json' },
+          body: {
+            success: false,
+            error: `Payload too large: request body exceeds maximum ${MAX_AI_RAW_PAYLOAD_CHARS.toLocaleString()} characters.`,
+          },
+        };
+      }
 
-  let verifiedUserId: string | undefined;
-  if (!isStatusAction) {
-    const authCheck = await verifySupabaseSessionToken(token);
-    if (authCheck.configured && !authCheck.valid) {
-      return {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-        body: { success: false, error: authCheck.error || 'Unauthorized' },
-      };
+      let decoded: unknown;
+      try {
+        decoded =
+          typeof rawBody === 'string'
+            ? JSON.parse(rawBody || '{}')
+            : rawBody ?? { action: 'status' };
+      } catch {
+        return {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+          body: { success: false, error: 'Invalid JSON request body.' },
+        };
+      }
+
+      const validation = validateAiRequestPayload(
+        decoded,
+        typeof rawBody === 'string' ? rawBody.length : undefined,
+        true
+      );
+      if (!validation.valid) {
+        return {
+          status: validation.status,
+          headers: { 'Content-Type': 'application/json' },
+          body: { success: false, error: validation.error },
+        };
+      }
+      parsedBody = validation.request;
     }
-    verifiedUserId = authCheck.userId;
-  } else if (token) {
-    // Opportunistically resolve user id for rate-limit attribution when token is supplied
-    const authCheck = await verifySupabaseSessionToken(token);
-    if (authCheck.valid && authCheck.userId) {
+
+    const isStatusAction = method === 'GET' || parsedBody.action === 'status';
+    const token = extractBearerToken(headers);
+
+    let verifiedUserId: string | undefined;
+    if (!isStatusAction) {
+      const authCheck = await verifySupabaseSessionToken(token);
+      if (authCheck.configured && !authCheck.valid) {
+        return {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+          body: { success: false, error: authCheck.error || 'Unauthorized' },
+        };
+      }
       verifiedUserId = authCheck.userId;
+    } else if (token) {
+      // Opportunistically resolve user id for rate-limit attribution when token is supplied
+      const authCheck = await verifySupabaseSessionToken(token);
+      if (authCheck.valid && authCheck.userId) {
+        verifiedUserId = authCheck.userId;
+      }
     }
-  }
 
-  const clientIp = extractClientIp(headers, remoteAddress);
-  const rateIdentity = verifiedUserId ? `user:${verifiedUserId}` : `ip:${clientIp}`;
-  const rateResult = checkAiRateLimit(rateIdentity);
+    const clientIp = extractClientIp(headers, remoteAddress);
+    const rateIdentity = verifiedUserId ? `user:${verifiedUserId}` : `ip:${clientIp}`;
+    const rateResult = checkAiRateLimit(rateIdentity);
 
-  const rateHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'X-RateLimit-Limit': String(rateResult.limit),
-    'X-RateLimit-Remaining': String(rateResult.remaining),
-    'X-RateLimit-Reset': String(Math.ceil(rateResult.resetAt / 1000)),
-  };
+    const rateHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-RateLimit-Limit': String(rateResult.limit),
+      'X-RateLimit-Remaining': String(rateResult.remaining),
+      'X-RateLimit-Reset': String(Math.ceil(rateResult.resetAt / 1000)),
+    };
 
-  if (!rateResult.allowed) {
+    if (!rateResult.allowed) {
+      return {
+        status: 429,
+        headers: {
+          ...rateHeaders,
+          'Retry-After': String(rateResult.retryAfterSeconds),
+        },
+        body: {
+          success: false,
+          error: `Too Many Requests: exceeded ${rateResult.limit} requests/minute. Retry in ${rateResult.retryAfterSeconds}s.`,
+        },
+      };
+    }
+
+    const result = await handleAiRequest(parsedBody);
     return {
-      status: 429,
-      headers: {
-        ...rateHeaders,
-        'Retry-After': String(rateResult.retryAfterSeconds),
-      },
-      body: {
-        success: false,
-        error: `Too Many Requests: exceeded ${rateResult.limit} requests/minute. Retry in ${rateResult.retryAfterSeconds}s.`,
-      },
+      status: result.success ? 200 : 400,
+      headers: rateHeaders,
+      body: result,
+    };
+  } catch {
+    return {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+      body: { success: false, error: 'Internal server error.' },
     };
   }
-
-  const result = await handleAiRequest(parsedBody);
-  return {
-    status: result.success ? 200 : 400,
-    headers: rateHeaders,
-    body: result,
-  };
 }
 
 // Vercel Serverless Function Handler
 export default async function handler(req: any, res: any) {
-  const response = await handleHttpAiRequest(
-    req.method,
-    req.headers,
-    req.socket?.remoteAddress,
-    req.body
-  );
-  for (const [key, value] of Object.entries(response.headers)) {
-    if (typeof res.setHeader === 'function') {
-      res.setHeader(key, value);
+  try {
+    const response = await handleHttpAiRequest(
+      req?.method,
+      req?.headers,
+      req?.socket?.remoteAddress,
+      req?.body
+    );
+    for (const [key, value] of Object.entries(response.headers)) {
+      if (typeof res.setHeader === 'function') {
+        res.setHeader(key, value);
+      }
     }
+    return res.status(response.status).json(response.body);
+  } catch {
+    return res.status(500).json({ success: false, error: 'Internal server error.' });
   }
-  return res.status(response.status).json(response.body);
 }
