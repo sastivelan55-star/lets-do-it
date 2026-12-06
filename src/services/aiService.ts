@@ -1,6 +1,5 @@
-// Life OS & NewsPro AI Service (Client-Side Interface to Secure Serverless API + Direct Fallback)
+// Life OS & NewsPro AI Service (Client-Side Interface to Secure Serverless API)
 import type { Task, LifeArea, TaskPriority } from '../types';
-import { ENV } from '../config/env';
 import { getSupabase } from './supabaseClient';
 
 export interface AiTaskAction {
@@ -92,17 +91,17 @@ export async function checkAiConfig(): Promise<AiStatusResult> {
     const res = await fetch('/api/ai', { headers });
     if (!res.ok) {
       return {
-        success: Boolean(ENV.openAiApiKey || ENV.geminiApiKey),
+        success: false,
         error: `Endpoint /api/ai returned HTTP ${res.status}`,
         providerConfigured: {
-          openai: Boolean(ENV.openAiApiKey),
-          gemini: Boolean(ENV.geminiApiKey),
+          openai: false,
+          gemini: false,
         },
       };
     }
     const data = await res.json();
-    const geminiConfigured = Boolean(data.providerConfigured?.gemini || ENV.geminiApiKey);
-    const openaiConfigured = Boolean(data.providerConfigured?.openai || ENV.openAiApiKey);
+    const geminiConfigured = Boolean(data.providerConfigured?.gemini);
+    const openaiConfigured = Boolean(data.providerConfigured?.openai);
     return {
       success: true,
       error: !geminiConfigured && !openaiConfigured ? 'Missing API Key in Vercel Env' : undefined,
@@ -113,11 +112,11 @@ export async function checkAiConfig(): Promise<AiStatusResult> {
     };
   } catch (err: unknown) {
     return {
-      success: Boolean(ENV.openAiApiKey || ENV.geminiApiKey),
+      success: false,
       error: err instanceof Error ? err.message : 'Unable to reach /api/ai',
       providerConfigured: {
-        openai: Boolean(ENV.openAiApiKey),
-        gemini: Boolean(ENV.geminiApiKey),
+        openai: false,
+        gemini: false,
       },
     };
   }
@@ -517,41 +516,6 @@ export async function sendLiveAiChat(
 // ── FLOATING AI ASSISTANT CHAT SERVICE ─────────────────────────────────────────
 
 /**
- * Builds the rich system prompt injecting current loaded news articles and user context
- */
-function buildNewsSystemPrompt(newsContext: NewsContextItem[], userContext?: LifeOsContext): string {
-  let contextSection = '';
-  if (newsContext && newsContext.length > 0) {
-    contextSection = `\n\n### LIVE LOADED REAL-TIME NEWS ARTICLES CONTEXT:\n` +
-      newsContext.slice(0, 20).map((a, i) =>
-        `[Article ${i + 1}]
-Title: ${a.title}
-Category: ${a.category || 'General'} | Source: ${a.source || 'News'} | Published: ${a.publishedAt || 'Recent'}
-${a.url ? `URL: ${a.url}\n` : ''}Description: ${a.description}
-${a.content ? `Details: ${a.content}` : ''}`
-      ).join('\n---\n');
-  }
-
-  let lifeOsSection = '';
-  if (userContext) {
-    lifeOsSection = `\n\n### CURRENT LIFE OS APP CONTEXT:
-- Today's Date: ${userContext.today || new Date().toISOString().slice(0, 10)}
-- Active Tasks Today: ${userContext.todaysTasks?.length ?? 0}
-- Overdue Tasks: ${userContext.overdueCount ?? 0}
-${userContext.todaysTasks && userContext.todaysTasks.length > 0 ? `- Sample Tasks: ${userContext.todaysTasks.map(t => t.title).join(', ')}` : ''}`;
-  }
-
-  return `You are Nova, an intelligent, articulate, and accurate AI Assistant in Life OS & NewsPro.
-Key Guidelines:
-1. Process every user question independently with relevance, accuracy, and depth.
-2. Greetings: Respond naturally and warmly to greetings (e.g. "Hi", "Hello", "Good morning") without repeating any generic onboarding text.
-3. General Knowledge & Politics: Answer questions on Indian and world politics, science, history, and geography authoritatively. (e.g. The President of India is Droupadi Murmu, the Prime Minister of India is Narendra Modi).
-4. Technology & AI: Clearly explain concepts, advances in artificial intelligence, machine learning, and distinction between AI and ML.
-5. News & Current Affairs: Use the LIVE LOADED REAL-TIME NEWS ARTICLES CONTEXT below when asked about breaking news, technology stories, markets, sports, or world events. Quote accurate details and sources.
-6. Formatting: Use crisp GitHub-flavored markdown with bullet points, bold key highlights, and clean paragraph breaks.${lifeOsSection}${contextSection}`;
-}
-
-/**
  * Intelligent local semantic fallback synthesis engine
  * Ensures the assistant NEVER fails even if offline or if network API is unreachable.
  * Handles greetings, General Knowledge, Politics, Technology, AI, News, and Tasks.
@@ -681,59 +645,9 @@ export function generateContextualAiResponse(
 }
 
 /**
- * Direct call helper for Google Gemini API with fallback models
- */
-async function callGeminiDirect(
-  geminiKey: string,
-  systemInstruction: string,
-  userPrompt: string
-): Promise<{ success: boolean; text?: string; model?: string }> {
-  const models = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.8-flash',
-    'gemini-4-hydrogen',
-  ];
-
-  for (const model of models) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8_000);
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ parts: [{ text: userPrompt }] }],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 2000,
-          },
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const data = (await res.json()) as any;
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          return { success: true, text, model };
-        }
-      }
-    } catch {
-      // Continue to next model
-    }
-  }
-
-  return { success: false };
-}
-
-/**
- * Primary multi-tier AI Chat Dispatcher
- * 1. Attempts `/api/ai` backend endpoint
- * 2. Attempts direct client-side Gemini or OpenAI API call
- * 3. Seamlessly falls back to semantic contextual synthesis if network/offline
+ * Primary AI Chat Dispatcher
+ * 1. Attempts authenticated `/api/ai` backend endpoint (never exposes AI API keys in the browser)
+ * 2. Seamlessly falls back to contextual synthesis engine if network/offline
  */
 export async function sendAiChatMessage(
   messages: ChatMessage[],
@@ -742,8 +656,6 @@ export async function sendAiChatMessage(
   userContext?: LifeOsContext
 ): Promise<{ success: boolean; reply: string; provider: string; model: string }> {
   const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
-  const openaiKey = (ENV.openAiApiKey || import.meta.env.VITE_OPENAI_API_KEY || '').trim();
-  const geminiKey = (ENV.geminiApiKey || import.meta.env.VITE_GEMINI_API_KEY || '').trim();
 
   // ── ATTEMPT 1: LOCAL / SERVERLESS API BACKEND ──────────────────────────────
   if (typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')) {
@@ -776,95 +688,11 @@ export async function sendAiChatMessage(
         }
       }
     } catch {
-      // Fall through to client direct call
+      // Fall through to contextual synthesis fallback
     }
   }
 
-  // ── ATTEMPT 2: DIRECT CLIENT-SIDE BROWSER CALL ─────────────────────────────
-  const systemPrompt = buildNewsSystemPrompt(newsContext, userContext);
-  const conversationPrompt = messages
-    .map((m) => `${m.role === 'assistant' ? 'Nova AI' : 'User'}: ${m.content}`)
-    .join('\n\n');
-
-  // Try Gemini if selected OR if OpenAI fails
-  if (provider === 'gemini' && geminiKey) {
-    const geminiDirect = await callGeminiDirect(geminiKey, systemPrompt, conversationPrompt);
-    if (geminiDirect.success && geminiDirect.text) {
-      return {
-        success: true,
-        reply: geminiDirect.text,
-        provider: 'Google Gemini',
-        model: geminiDirect.model || 'gemini-3.5-flash-lite',
-      };
-    }
-  }
-
-  // If OpenAI was requested, try OpenAI
-  if (provider === 'openai' && openaiKey) {
-    try {
-      const openAiMessages = [
-        { role: 'system', content: systemPrompt },
-        ...messages.map((m) => ({ role: m.role, content: m.content })),
-      ];
-
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${openaiKey}`,
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: openAiMessages,
-          temperature: 0.7,
-          max_tokens: 1500,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const content = data?.choices?.[0]?.message?.content;
-        if (content) {
-          return {
-            success: true,
-            reply: content,
-            provider: 'OpenAI ChatGPT',
-            model: 'gpt-4o-mini',
-          };
-        }
-      }
-    } catch {
-      // Fall through to Gemini failover
-    }
-
-    // Auto-failover to Gemini if OpenAI credits are exhausted
-    if (geminiKey) {
-      const geminiDirect = await callGeminiDirect(geminiKey, systemPrompt, conversationPrompt);
-      if (geminiDirect.success && geminiDirect.text) {
-        return {
-          success: true,
-          reply: geminiDirect.text,
-          provider: 'Google Gemini (Auto-Failover)',
-          model: geminiDirect.model || 'gemini-3.5-flash-lite',
-        };
-      }
-    }
-  }
-
-  // If Gemini wasn't tried yet, try it now
-  if (geminiKey) {
-    const geminiDirect = await callGeminiDirect(geminiKey, systemPrompt, conversationPrompt);
-    if (geminiDirect.success && geminiDirect.text) {
-      return {
-        success: true,
-        reply: geminiDirect.text,
-        provider: 'Google Gemini',
-        model: geminiDirect.model || 'gemini-3.5-flash-lite',
-      };
-    }
-  }
-
-  // ── ATTEMPT 3: CONTEXTUAL INTELLIGENCE SYNTHESIS ENGINE ─────────────────────
+  // ── ATTEMPT 2: CONTEXTUAL INTELLIGENCE SYNTHESIS ENGINE ─────────────────────
   const syntheticReply = generateContextualAiResponse(lastUserMessage, newsContext, userContext);
   return {
     success: true,

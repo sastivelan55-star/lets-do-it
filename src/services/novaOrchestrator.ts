@@ -19,7 +19,6 @@
 
 import type { LifeArea, TaskPriority, Task, Project, RoadmapMilestone, Note } from '../types';
 import type { GroceryCategory, GroceryUnit } from '../types/grocery';
-import { ENV } from '../config/env';
 import {
   sendLiveAiChat,
   type NewsContextItem,
@@ -118,14 +117,6 @@ export interface NovaChatResponse {
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-
-const GEMINI_KEY = (ENV.geminiApiKey || import.meta.env.VITE_GEMINI_API_KEY || '').trim();
-const GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-4-hydrogen',
-];
-const OPENAI_KEY = (ENV.openAiApiKey || import.meta.env.VITE_OPENAI_API_KEY || '').trim();
 
 const MONTH_MAP: Record<string, number> = {
   january: 1, jan: 1,
@@ -518,106 +509,6 @@ export function extractTaskData(prompt: string): ExtractedTaskData {
     notes: location,
     target,
   };
-}
-
-// ─── Gemini LLM Direct Call ──────────────────────────────────────────────────
-
-async function callGemini(
-  systemInstruction: string,
-  userPrompt: string,
-  signal?: AbortSignal
-): Promise<{ success: boolean; text?: string; model?: string; latencyMs: number }> {
-  const startTime = Date.now();
-
-  for (const model of GEMINI_MODELS) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8_000);
-
-      // Link external abort signal if provided
-      if (signal) {
-        signal.addEventListener('abort', () => controller.abort(), { once: true });
-      }
-
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_KEY}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ parts: [{ text: userPrompt }] }],
-          generationConfig: {
-            temperature: 0.65,
-            maxOutputTokens: 2000,
-          },
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const data = (await res.json()) as any;
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          return { success: true, text, model, latencyMs: Date.now() - startTime };
-        }
-      }
-    } catch {
-      // Continue to next fallback model
-    }
-  }
-
-  return { success: false, latencyMs: Date.now() - startTime };
-}
-
-// ─── OpenAI LLM Fallback Call ────────────────────────────────────────────────
-
-async function callOpenAI(
-  systemInstruction: string,
-  userPrompt: string,
-  signal?: AbortSignal
-): Promise<{ success: boolean; text?: string; model?: string; latencyMs: number }> {
-  const startTime = Date.now();
-  if (!OPENAI_KEY) return { success: false, latencyMs: 0 };
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12_000);
-    if (signal) {
-      signal.addEventListener('abort', () => controller.abort(), { once: true });
-    }
-
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${OPENAI_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemInstruction },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: 0.65,
-        max_tokens: 1500,
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = (await res.json()) as any;
-      const text = data?.choices?.[0]?.message?.content;
-      if (text) {
-        return { success: true, text, model: 'gpt-4o-mini', latencyMs: Date.now() - startTime };
-      }
-    }
-  } catch {
-    // Continue
-  }
-
-  return { success: false, latencyMs: Date.now() - startTime };
 }
 
 // ─── Deterministic Response Engine (Verified Facts) ───────────────────────────
@@ -1036,50 +927,7 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
     };
   }
 
-  // ── 8. LLM CONVERSATION VIA GEMINI (PRIMARY) & OPENAI (FALLBACK) ───────────
-  const newsContextSection = req.newsContext && req.newsContext.length > 0
-    ? `\n\nLIVE NEWS ARTICLES CONTEXT:\n` +
-      req.newsContext.slice(0, 10).map((a, i) => `[${i + 1}] ${a.title} (${a.source}): ${a.description}`).join('\n')
-    : '';
-
-  const systemPrompt = `You are Nova, an intelligent AI assistant in Life OS & NewsPro.
-Guidelines:
-1. Answer the user's actual question directly in the first sentence with accurate knowledge, depth, and helpful structure.
-2. For political facts: President of India is Droupadi Murmu, Prime Minister is Narendra Modi. Actor Vijay (TVK) is NOT the Chief Minister of Tamil Nadu (M.K. Stalin is CM).
-3. Do not repeat greeting templates after the user has begun a conversation.
-4. Format using clean GitHub-flavored markdown with bullet points and bold highlights.${newsContextSection}`;
-
-  const conversationHistory = req.messages
-    .filter((m) => !m.content.includes('Welcome to Nova AI'))
-    .map((m) => `${m.role === 'assistant' ? 'Nova' : 'User'}: ${m.content}`)
-    .join('\n\n');
-
-  // 1. Primary: Gemini (with active fast models)
-  const geminiRes = await callGemini(systemPrompt, conversationHistory || `User: ${query}`, req.signal);
-
-  if (geminiRes.success && geminiRes.text) {
-    return {
-      reply: geminiRes.text,
-      intent,
-      provider: 'Google Gemini',
-      model: geminiRes.model || 'gemini-3.6-flash',
-      latencyMs: geminiRes.latencyMs,
-    };
-  }
-
-  // 2. Secondary fallback: OpenAI ChatGPT
-  const openAiRes = await callOpenAI(systemPrompt, conversationHistory || `User: ${query}`, req.signal);
-  if (openAiRes.success && openAiRes.text) {
-    return {
-      reply: openAiRes.text,
-      intent,
-      provider: 'OpenAI ChatGPT',
-      model: openAiRes.model || 'gpt-4o-mini',
-      latencyMs: openAiRes.latencyMs,
-    };
-  }
-
-  // 3. Fallback: Offline / Network notice (never generic placeholder pretending to analyze)
+  // Fallback: Offline / Test mode notice (all live LLM requests go strictly through /api/ai)
   return {
     reply: `I am currently having trouble connecting to the cloud AI models to answer **"${query}"**. Please check your network connection or verify your API keys.\n\nIn the meantime, you can manage your **Life OS Tasks** (e.g. *"add pot in this application"* or *"show pending tasks"*).`,
     intent,
