@@ -1126,7 +1126,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, isConfigured]);
 
-  const crossTabMessageHandlerRef = useRef<(msg: MultiTabSyncMessage) => void>(() => {});
+  const crossTabMessageHandlerRef = useRef<(msg: MultiTabSyncMessage) => void>(() => { });
 
   useEffect(() => {
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1205,7 +1205,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         settingsRef.current = msg.settings;
         setSettings(msg.settings);
         applyTheme(msg.settings.theme, msg.settings.appearance);
-        saveSettings(msg.settings).catch(() => {});
+        saveSettings(msg.settings).catch(() => { });
         if (msg.scope === 'settings') {
           return;
         }
