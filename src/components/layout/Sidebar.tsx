@@ -127,7 +127,7 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
       )}
 
       {/* Primary navigation */}
-      <nav className="sidebar-nav" aria-label="Primary navigation">
+      <nav className={`sidebar-nav${collapsed ? ' is-collapsed' : ''}`} aria-label="Primary navigation">
         {NAV_ITEMS.map((item) => {
           const activeItem = isItemActive(item.id);
           return (

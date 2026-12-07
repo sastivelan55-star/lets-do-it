@@ -62,27 +62,22 @@ export default function DailyRecurrenceToggle({
         alignItems: 'center',
         gap: '4px',
         padding: isCompact ? '2px 7px' : '3px 9px',
-        borderRadius: '8px',
-        fontSize: isCompact ? '0.68rem' : '0.73rem',
-        fontWeight: 700,
+        borderRadius: 'var(--radius-sm)',
+        fontSize: isCompact ? 'var(--text-2xs)' : 'var(--text-xs)',
+        fontWeight: 600,
         cursor: isUpdating ? 'wait' : 'pointer',
-        transition: 'all 0.2s ease',
-        background: isDaily
-          ? 'linear-gradient(135deg, rgba(168, 85, 247, 0.25), rgba(56, 189, 248, 0.25))'
-          : 'rgba(255, 255, 255, 0.05)',
-        color: isDaily ? '#38bdf8' : '#94a3b8',
-        border: isDaily
-          ? '1px solid rgba(56, 189, 248, 0.5)'
-          : '1px solid rgba(255, 255, 255, 0.1)',
-        boxShadow: isDaily ? '0 0 10px rgba(56, 189, 248, 0.3)' : 'none',
+        transition: 'background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard)',
+        background: isDaily ? 'var(--accent-soft)' : 'var(--bg-surface-2)',
+        color: isDaily ? 'var(--accent)' : 'var(--text-muted)',
+        border: isDaily ? '1px solid var(--accent-border)' : '1px solid var(--border)',
         whiteSpace: 'nowrap',
       }}
     >
       <Repeat
         size={compact ? 11 : 12}
-        color={isDaily ? '#38bdf8' : '#94a3b8'}
+        color={isDaily ? 'var(--accent)' : 'var(--text-muted)'}
         style={{
-          transition: 'transform 0.3s',
+          transition: 'transform var(--duration-base) var(--ease-standard)',
           transform: isDaily ? 'rotate(180deg)' : 'none',
         }}
       />

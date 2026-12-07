@@ -71,21 +71,12 @@ export default function TaskAssignmentModal({ task, isOpen, onClose }: TaskAssig
 
         {/* Confirmation banner if moving area */}
         {showConfirm && isAreaChanging && (
-          <div
-            style={{
-              padding: '0.85rem',
-              background: 'rgba(245, 158, 11, 0.1)',
-              border: '1px solid rgba(245, 158, 11, 0.3)',
-              borderRadius: '8px',
-              color: '#f59e0b',
-              fontSize: '0.83rem',
-            }}
-          >
-            <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', fontWeight: 600 }}>
-              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div className="alert alert-warning" style={{ flexDirection: 'column', gap: 'var(--space-1)' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-1-5)', alignItems: 'center', fontWeight: 600 }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
               <span>Confirm Life Area Transfer</span>
             </div>
-            <p style={{ margin: '0.4rem 0 0 0', color: 'var(--text-secondary)' }}>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 'var(--text-xs)' }}>
               Moving from <strong>{currentAreaObj?.name || task.lifeArea}</strong> to{' '}
               <strong>{newAreaObj?.name || selectedArea}</strong> will transfer this task and its progress metrics.
               Subtasks, notes, and completion state will be preserved.
@@ -125,7 +116,7 @@ export default function TaskAssignmentModal({ task, isOpen, onClose }: TaskAssig
         {/* 2. Destination Roadmap Month */}
         <div>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.35rem' }}>
-            <Calendar size={14} color="#60a5fa" /> Roadmap Month
+            <Calendar size={14} style={{ color: 'var(--info)' }} /> Roadmap Month
           </label>
           <select
             className="input select"
@@ -151,7 +142,7 @@ export default function TaskAssignmentModal({ task, isOpen, onClose }: TaskAssig
         {/* 3. Link to Project */}
         <div>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.35rem' }}>
-            <FolderOpen size={14} color="#f97316" /> Project Link
+            <FolderOpen size={14} style={{ color: 'var(--warning)' }} /> Project Link
           </label>
           <select
             className="input select"
@@ -169,9 +160,9 @@ export default function TaskAssignmentModal({ task, isOpen, onClose }: TaskAssig
         </div>
 
         {/* 4. Due Date & Priority */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+        <div className="form-grid-2">
           <div>
-            <label style={{ fontSize: '0.82rem', fontWeight: 600 }}>Due Date</label>
+            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.35rem' }}>Due Date</label>
             <input
               type="date"
               className="input"
@@ -181,7 +172,7 @@ export default function TaskAssignmentModal({ task, isOpen, onClose }: TaskAssig
             />
           </div>
           <div>
-            <label style={{ fontSize: '0.82rem', fontWeight: 600 }}>Priority</label>
+            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.35rem' }}>Priority</label>
             <select
               className="input select"
               value={selectedPriority}

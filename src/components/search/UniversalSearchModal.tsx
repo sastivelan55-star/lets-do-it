@@ -299,16 +299,21 @@ export default function UniversalSearchModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Universal Search"
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 99999,
-        background: 'rgba(4, 7, 16, 0.75)',
-        backdropFilter: 'blur(16px)',
+        zIndex: 'var(--z-modal)',
+        background: 'var(--bg-backdrop)',
+        backdropFilter: 'blur(var(--glass-blur-sm))',
+        WebkitBackdropFilter: 'blur(var(--glass-blur-sm))',
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'center',
         padding: '10vh 1rem 1rem',
+        animation: 'fadeIn var(--duration-fast) ease',
       }}
       onClick={onClose}
     >
@@ -316,10 +321,10 @@ export default function UniversalSearchModal({
         style={{
           width: '100%',
           maxWidth: '620px',
-          background: 'rgba(15, 23, 42, 0.95)',
-          border: '1px solid rgba(129, 140, 248, 0.3)',
-          borderRadius: '16px',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.7), 0 0 30px rgba(99, 102, 241, 0.2)',
+          background: 'var(--bg-elevated)',
+          border: '1px solid var(--border-strong)',
+          borderRadius: 'var(--radius-panel)',
+          boxShadow: 'var(--shadow-lg)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -333,13 +338,13 @@ export default function UniversalSearchModal({
           style={{
             display: 'flex',
             alignItems: 'center',
-            padding: '1rem 1.25rem',
+            padding: 'var(--space-3_5) var(--space-4)',
             borderBottom: '1px solid var(--border)',
-            gap: '0.75rem',
-            background: 'rgba(255, 255, 255, 0.02)',
+            gap: 'var(--space-3)',
+            background: 'var(--bg-surface)',
           }}
         >
-          <Search size={18} color="#818cf8" style={{ flexShrink: 0 }} />
+          <Search size={17} color="var(--accent)" style={{ flexShrink: 0 }} />
           <input
             ref={inputRef}
             type="text"
@@ -352,33 +357,24 @@ export default function UniversalSearchModal({
               background: 'transparent',
               border: 'none',
               outline: 'none',
-              color: '#f8fafc',
-              fontSize: '0.95rem',
+              color: 'var(--text-primary)',
+              fontSize: 'var(--text-md)',
               fontWeight: 500,
+              fontFamily: 'var(--font-sans)',
             }}
           />
           {query && (
             <button
-              className="btn btn-ghost btn-sm"
+              type="button"
+              className="btn btn-ghost btn-icon"
               onClick={() => setQuery('')}
-              style={{ padding: '0.2rem 0.4rem' }}
+              aria-label="Clear search query"
+              style={{ width: '28px', height: '28px', minHeight: '28px' }}
             >
               <X size={14} />
             </button>
           )}
-          <kbd
-            style={{
-              padding: '2px 6px',
-              borderRadius: '6px',
-              background: 'rgba(255, 255, 255, 0.08)',
-              color: 'var(--text-muted)',
-              fontSize: '0.7rem',
-              fontWeight: 600,
-              fontFamily: 'monospace',
-            }}
-          >
-            ESC
-          </kbd>
+          <kbd className="kbd">ESC</kbd>
         </div>
 
         {/* Results List */}
@@ -387,19 +383,19 @@ export default function UniversalSearchModal({
           style={{
             flex: 1,
             overflowY: 'auto',
-            padding: '0.5rem',
+            padding: 'var(--space-2)',
             display: 'flex',
             flexDirection: 'column',
             gap: '2px',
           }}
         >
           {results.length === 0 ? (
-            <div style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-              <Search size={32} style={{ margin: '0 auto 0.5rem', opacity: 0.4 }} />
-              <p style={{ fontWeight: 600, fontSize: '0.92rem', margin: '0 0 4px' }}>
+            <div style={{ padding: 'var(--space-10) var(--space-4)', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <Search size={28} style={{ margin: '0 auto var(--space-2)', opacity: 0.45 }} />
+              <p style={{ fontWeight: 600, fontSize: 'var(--text-base)', color: 'var(--text-secondary)', margin: '0 0 4px' }}>
                 No matching results found
               </p>
-              <p style={{ fontSize: '0.78rem', margin: 0 }}>
+              <p style={{ fontSize: 'var(--text-xs)', margin: 0 }}>
                 Try searching for a task name, project tag, technical note, or life area.
               </p>
             </div>
@@ -415,22 +411,23 @@ export default function UniversalSearchModal({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '0.65rem 0.85rem',
-                    borderRadius: '9px',
-                    background: isSelected ? 'rgba(99, 102, 241, 0.18)' : 'transparent',
-                    border: isSelected ? '1px solid rgba(129, 140, 248, 0.35)' : '1px solid transparent',
+                    padding: 'var(--space-2_5) var(--space-3)',
+                    borderRadius: 'var(--radius-md)',
+                    background: isSelected ? 'var(--accent-soft)' : 'transparent',
+                    border: isSelected ? '1px solid var(--accent-border)' : '1px solid transparent',
                     cursor: 'pointer',
-                    transition: 'background 0.15s ease',
-                    gap: '0.75rem',
+                    transition: 'background-color var(--duration-fast) var(--ease-standard)',
+                    gap: 'var(--space-3)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0, flex: 1 }}>
                     <div
                       style={{
                         width: '30px',
                         height: '30px',
-                        borderRadius: '8px',
-                        background: `${item.color}18`,
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-surface-2)',
+                        border: '1px solid var(--border-subtle)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -445,8 +442,8 @@ export default function UniversalSearchModal({
                         <span
                           style={{
                             fontWeight: 600,
-                            fontSize: '0.86rem',
-                            color: isSelected ? '#ffffff' : 'var(--text-primary)',
+                            fontSize: 'var(--text-base)',
+                            color: 'var(--text-primary)',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
@@ -455,13 +452,13 @@ export default function UniversalSearchModal({
                           {item.title}
                         </span>
                         <span
+                          className="badge"
                           style={{
-                            fontSize: '0.64rem',
-                            fontWeight: 700,
-                            padding: '1px 5px',
-                            borderRadius: '999px',
-                            background: `${item.color}22`,
-                            color: item.color,
+                            fontSize: 'var(--text-2xs)',
+                            padding: '1px 6px',
+                            background: 'var(--bg-surface-2)',
+                            border: '1px solid var(--border)',
+                            color: 'var(--text-secondary)',
                             flexShrink: 0,
                           }}
                         >
@@ -470,7 +467,7 @@ export default function UniversalSearchModal({
                       </div>
                       <p
                         style={{
-                          fontSize: '0.73rem',
+                          fontSize: 'var(--text-xs)',
                           color: 'var(--text-muted)',
                           margin: '2px 0 0',
                           overflow: 'hidden',
@@ -487,8 +484,8 @@ export default function UniversalSearchModal({
                     {isSelected && (
                       <span
                         style={{
-                          fontSize: '0.7rem',
-                          color: '#818cf8',
+                          fontSize: 'var(--text-xs)',
+                          color: 'var(--accent)',
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '3px',
@@ -508,22 +505,24 @@ export default function UniversalSearchModal({
         {/* Footer shortcuts */}
         <div
           style={{
-            padding: '0.6rem 1.25rem',
+            padding: 'var(--space-2_5) var(--space-4)',
             borderTop: '1px solid var(--border)',
-            background: 'rgba(0, 0, 0, 0.25)',
+            background: 'var(--bg-surface)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            fontSize: '0.72rem',
+            fontSize: 'var(--text-xs)',
             color: 'var(--text-muted)',
+            flexWrap: 'wrap',
+            gap: 'var(--space-2)',
           }}
         >
-          <div style={{ display: 'flex', gap: '1rem' }}>
-            <span><kbd>↑</kbd> <kbd>↓</kbd> to navigate</span>
-            <span><kbd>↵</kbd> to select</span>
-            <span><kbd>esc</kbd> to dismiss</span>
+          <div style={{ display: 'flex', gap: 'var(--space-4)', alignItems: 'center' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> navigate</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><kbd className="kbd">↵</kbd> select</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><kbd className="kbd">esc</kbd> dismiss</span>
           </div>
-          <span>Life OS Omnibox</span>
+          <span>Orbit Search</span>
         </div>
       </div>
     </div>

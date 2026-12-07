@@ -189,18 +189,19 @@ export default function FloatingTimePicker({
       {/* Floating Popover Container */}
       <div
         ref={popoverRef}
+        role="dialog"
+        aria-modal="false"
+        aria-label="Set Schedule Time"
         style={{
           ...popoverStyle,
-          background: 'rgba(22, 14, 46, 0.96)',
-          backdropFilter: 'blur(24px)',
-          WebkitBackdropFilter: 'blur(24px)',
-          border: '1px solid rgba(192, 132, 252, 0.4)',
-          borderRadius: '18px',
-          boxShadow: '0 16px 48px rgba(0, 0, 0, 0.6), 0 0 24px rgba(168, 85, 247, 0.25)',
-          padding: '1.1rem',
-          color: '#f8fafc',
+          background: 'var(--bg-elevated)',
+          border: '1px solid var(--border-strong)',
+          borderRadius: 'var(--radius-lg)',
+          boxShadow: 'var(--shadow-lg)',
+          padding: 'var(--space-4)',
+          color: 'var(--text-primary)',
           boxSizing: 'border-box',
-          animation: 'fadeInUp 0.18s ease-out',
+          animation: 'fadeInUp 0.16s ease-out',
         }}
       >
         {/* Header */}
@@ -209,35 +210,36 @@ export default function FloatingTimePicker({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: '0.85rem',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            paddingBottom: '0.65rem',
+            marginBottom: 'var(--space-3)',
+            borderBottom: '1px solid var(--border)',
+            paddingBottom: 'var(--space-2-5)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }}>
             <div
               style={{
                 width: '28px',
                 height: '28px',
-                borderRadius: '8px',
-                background: 'rgba(168, 85, 247, 0.25)',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--accent-soft)',
+                border: '1px solid var(--accent-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#c084fc',
+                color: 'var(--accent)',
                 flexShrink: 0,
               }}
             >
-              <Clock size={16} />
+              <Clock size={15} />
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#f8fafc' }}>
+              <div style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Set Schedule Time
               </div>
               <div
                 style={{
-                  fontSize: '0.7rem',
-                  color: '#94a3b8',
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-muted)',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -252,97 +254,88 @@ export default function FloatingTimePicker({
           <button
             type="button"
             onClick={closeHandler}
+            className="btn-icon"
             style={{
-              background: 'none',
+              width: '28px',
+              height: '28px',
               border: 'none',
-              color: '#94a3b8',
-              cursor: 'pointer',
-              padding: '4px',
-              display: 'flex',
+              background: 'transparent',
             }}
             title="Close"
+            aria-label="Close time picker"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           {/* Quick Presets */}
           <div>
-            <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginBottom: '4px', fontWeight: 600 }}>
-              Time Presets:
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: '4px', fontWeight: 600 }}>
+              Time Presets
             </div>
             <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-              {TIME_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => setStartTime(p.time)}
-                  style={{
-                    background: startTime === p.time ? 'linear-gradient(135deg, #ec4899, #8b5cf6)' : 'rgba(255, 255, 255, 0.05)',
-                    border: startTime === p.time ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '8px',
-                    color: startTime === p.time ? '#ffffff' : '#cbd5e1',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    padding: '3px 8px',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  {p.label}
-                </button>
-              ))}
+              {TIME_PRESETS.map((p) => {
+                const isSelected = startTime === p.time;
+                return (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setStartTime(p.time)}
+                    style={{
+                      background: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface-2)',
+                      border: `1px solid ${isSelected ? 'var(--accent-border)' : 'var(--border)'}`,
+                      borderRadius: 'var(--radius-sm)',
+                      color: isSelected ? 'var(--accent)' : 'var(--text-secondary)',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      padding: '4px 8px',
+                      cursor: 'pointer',
+                      transition: 'background-color 0.15s, border-color 0.15s, color 0.15s',
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* Start and End Inputs */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-2)' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.7rem', color: '#cbd5e1', marginBottom: '4px', fontWeight: 600 }}>
+              <label
+                htmlFor="floating-picker-start"
+                style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 600 }}
+              >
                 Start Time *
               </label>
               <input
+                id="floating-picker-start"
                 type="time"
+                className="input tabular-nums"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 required
-                style={{
-                  width: '100%',
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(192, 132, 252, 0.35)',
-                  borderRadius: '10px',
-                  padding: '6px 8px',
-                  color: '#ffffff',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
+                style={{ padding: '6px 8px', fontSize: '0.82rem', fontWeight: 600 }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', marginBottom: '4px', fontWeight: 600 }}>
+              <label
+                htmlFor="floating-picker-end"
+                style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: '4px', fontWeight: 600 }}
+              >
                 End Time (Opt)
               </label>
               <input
+                id="floating-picker-end"
                 type="time"
+                className="input tabular-nums"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                style={{
-                  width: '100%',
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  borderRadius: '10px',
-                  padding: '6px 8px',
-                  color: '#ffffff',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
+                style={{ padding: '6px 8px', fontSize: '0.82rem', fontWeight: 600 }}
               />
             </div>
           </div>
@@ -350,20 +343,24 @@ export default function FloatingTimePicker({
           {/* Optional Date Picker & Shortcuts */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <label style={{ fontSize: '0.7rem', color: '#cbd5e1', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Calendar size={12} color="#38bdf8" /> Scheduled Date
+              <label
+                htmlFor="floating-picker-date"
+                style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <Calendar size={12} style={{ color: 'var(--info)' }} /> Scheduled Date
               </label>
-              <div style={{ display: 'flex', gap: '4px' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                 <button
                   type="button"
                   onClick={() => setQuickDate(0)}
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#38bdf8',
-                    fontSize: '0.68rem',
+                    color: 'var(--info)',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
                     cursor: 'pointer',
-                    textDecoration: 'underline',
+                    padding: 0,
                   }}
                 >
                   Today
@@ -374,10 +371,11 @@ export default function FloatingTimePicker({
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#c084fc',
-                    fontSize: '0.68rem',
+                    color: 'var(--accent)',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
                     cursor: 'pointer',
-                    textDecoration: 'underline',
+                    padding: 0,
                   }}
                 >
                   Tomorrow
@@ -386,21 +384,12 @@ export default function FloatingTimePicker({
             </div>
 
             <input
+              id="floating-picker-date"
               type="date"
+              className="input tabular-nums"
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}
-              style={{
-                width: '100%',
-                background: 'rgba(255, 255, 255, 0.06)',
-                border: '1px solid rgba(192, 132, 252, 0.35)',
-                borderRadius: '10px',
-                padding: '6px 8px',
-                color: '#ffffff',
-                fontSize: '0.82rem',
-                fontWeight: 600,
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
+              style={{ padding: '6px 8px', fontSize: '0.82rem', fontWeight: 600 }}
             />
           </div>
 
@@ -410,10 +399,10 @@ export default function FloatingTimePicker({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: '6px',
-              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-              paddingTop: '0.75rem',
-              marginTop: '4px',
+              gap: 'var(--space-1-5)',
+              borderTop: '1px solid var(--border)',
+              paddingTop: 'var(--space-3)',
+              marginTop: '2px',
             }}
           >
             {initialStartTime ? (
@@ -421,16 +410,9 @@ export default function FloatingTimePicker({
                 type="button"
                 onClick={handleClear}
                 disabled={isSaving}
+                className="btn btn-ghost btn-xs"
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#f87171',
-                  fontSize: '0.72rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '3px',
+                  color: 'var(--danger)',
                   padding: '4px 6px',
                 }}
                 title="Remove start and end times from this task"
@@ -439,21 +421,12 @@ export default function FloatingTimePicker({
               </button>
             ) : <span />}
 
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-1-5)' }}>
               <button
                 type="button"
                 onClick={closeHandler}
                 disabled={isSaving}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderRadius: '8px',
-                  padding: '5px 12px',
-                  color: '#94a3b8',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
+                className="btn btn-secondary btn-sm"
               >
                 Cancel
               </button>
@@ -461,22 +434,9 @@ export default function FloatingTimePicker({
               <button
                 type="submit"
                 disabled={isSaving}
-                style={{
-                  background: 'linear-gradient(135deg, #10b981, #059669)',
-                  border: 'none',
-                  borderRadius: '8px',
-                  padding: '5px 16px',
-                  color: '#ffffff',
-                  fontSize: '0.76rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  boxShadow: '0 0 12px rgba(16, 185, 129, 0.4)',
-                }}
+                className="btn btn-primary btn-sm"
               >
-                <Check size={14} strokeWidth={3} /> {isSaving ? 'Saving...' : 'Save'}
+                <Check size={14} strokeWidth={2.5} /> {isSaving ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>

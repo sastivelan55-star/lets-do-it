@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, CalendarClock, Clock, CheckSquare, Square } from 'lucide-react';
+import { AlertCircle, CheckCircle2, CalendarClock, Clock, CheckSquare, Square } from 'lucide-react';
 import type { Task } from '../../types';
 import { useApp } from '../../context/AppContext';
 import Modal from '../ui/Modal';
@@ -89,20 +89,10 @@ export default function OverdueManagerModal({ isOpen, onClose }: OverdueManagerM
     <Modal isOpen={isOpen} onClose={onClose} title="Overdue Tasks Manager">
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
         {/* Banner */}
-        <div
-          style={{
-            padding: '0.85rem 1rem',
-            background: 'rgba(245, 158, 11, 0.08)',
-            border: '1px solid rgba(245, 158, 11, 0.25)',
-            borderRadius: '10px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-          }}
-        >
-          <AlertCircle size={20} color="#f59e0b" style={{ flexShrink: 0 }} />
+        <div className="alert alert-warning" style={{ alignItems: 'center', gap: '0.75rem', padding: '0.85rem 1rem' }}>
+          <AlertCircle size={20} style={{ flexShrink: 0 }} />
           <div>
-            <span style={{ fontWeight: 700, color: '#f59e0b', fontSize: '0.88rem' }}>
+            <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>
               {overdueTasks.length} Overdue Task{overdueTasks.length > 1 ? 's' : ''}
             </span>
             <p style={{ margin: '2px 0 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
@@ -112,24 +102,32 @@ export default function OverdueManagerModal({ isOpen, onClose }: OverdueManagerM
         </div>
 
         {feedback && (
-          <div
-            style={{
-              padding: '0.75rem',
-              background: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid rgba(16, 185, 129, 0.25)',
-              borderRadius: '8px',
-              color: '#34d399',
-              fontSize: '0.83rem',
-            }}
-          >
-            ✅ {feedback}
+          <div className="alert alert-success" role="status">
+            <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
+            <span>{feedback}</span>
           </div>
         )}
 
         {overdueTasks.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                margin: '0 auto var(--space-3)',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--success-soft)',
+                border: '1px solid var(--success-border)',
+                color: 'var(--success)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <CheckCircle2 size={20} />
+            </div>
             <p style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--text-primary)', margin: '0 0 0.25rem 0' }}>
-              🎉 All caught up!
+              All caught up
             </p>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
               There are no overdue tasks remaining.
@@ -189,18 +187,12 @@ export default function OverdueManagerModal({ isOpen, onClose }: OverdueManagerM
               {/* Confirmation Preview */}
               {showBulkConfirm && (
                 <div
-                  style={{
-                    padding: '0.75rem',
-                    background: 'rgba(99, 102, 241, 0.1)',
-                    border: '1px solid rgba(99, 102, 241, 0.3)',
-                    borderRadius: '8px',
-                    fontSize: '0.82rem',
-                    color: 'var(--text-primary)',
-                  }}
+                  className="alert alert-info"
+                  style={{ flexDirection: 'column', gap: 'var(--space-2)' }}
                 >
-                  <p style={{ margin: 0, fontWeight: 600 }}>
+                  <p style={{ margin: 0, fontWeight: 600, color: 'var(--text-primary)' }}>
                     Confirm: Reschedule {selectedTaskIds.size} task{selectedTaskIds.size > 1 ? 's' : ''} to{' '}
-                    <span style={{ color: 'var(--accent)' }}>{bulkDate}</span>?
+                    <span className="tabular-nums" style={{ color: 'var(--accent)' }}>{bulkDate}</span>?
                   </p>
                   <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
                     <button
@@ -240,9 +232,9 @@ export default function OverdueManagerModal({ isOpen, onClose }: OverdueManagerM
                       gap: '0.75rem',
                       padding: '0.75rem',
                       background: 'var(--bg-surface-2)',
-                      borderRadius: '8px',
-                      borderLeft: `3px solid ${areaColor}`,
+                      borderRadius: 'var(--radius-md)',
                       border: '1px solid var(--border)',
+                      borderLeft: `3px solid ${areaColor}`,
                       flexWrap: 'wrap',
                     }}
                   >
@@ -263,7 +255,7 @@ export default function OverdueManagerModal({ isOpen, onClose }: OverdueManagerM
                         <span className="badge" style={{ background: `${areaColor}20`, color: areaColor, fontSize: '0.7rem' }}>
                           {getAreaLabel(task.lifeArea)}
                         </span>
-                        <span style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: 600 }}>
+                        <span className="tabular-nums" style={{ fontSize: '0.72rem', color: 'var(--warning)', fontWeight: 600 }}>
                           Due: {task.dueDate}
                         </span>
                         {task.plannedStartTime && (

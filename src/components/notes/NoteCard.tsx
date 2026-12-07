@@ -28,12 +28,7 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        padding: '1.1rem',
-        background: 'var(--bg-surface-2)',
-        borderRadius: '12px',
-        border: `1px solid ${note.isPinned ? 'rgba(129, 140, 248, 0.4)' : 'var(--border)'}`,
-        position: 'relative',
-        transition: 'transform 0.15s ease, border-color 0.15s ease',
+        borderColor: note.isPinned ? 'var(--accent-border)' : undefined,
         cursor: 'pointer',
       }}
       onClick={() => onView(note)}
@@ -45,33 +40,31 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: '0.6rem',
-            gap: '0.5rem',
+            marginBottom: 'var(--space-2_5)',
+            gap: 'var(--space-2)',
           }}
         >
           <span
             className="badge"
             style={{
-              background: 'rgba(99, 102, 241, 0.12)',
-              color: '#818cf8',
-              fontSize: '0.72rem',
-              fontWeight: 600,
+              background: 'var(--accent-soft)',
+              color: 'var(--accent)',
             }}
           >
             {note.category || 'General'}
           </span>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
             {note.isPinned && (
               <span
                 title="Pinned Note"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  color: '#818cf8',
-                  padding: '2px 4px',
-                  borderRadius: '4px',
-                  background: 'rgba(129, 140, 248, 0.15)',
+                  color: 'var(--accent)',
+                  padding: '3px 5px',
+                  borderRadius: 'var(--radius-xs)',
+                  background: 'var(--accent-soft)',
                 }}
               >
                 <Pin size={12} />
@@ -83,35 +76,38 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
               style={{ display: 'flex', gap: '2px', alignItems: 'center' }}
             >
               <button
-                className="btn btn-ghost btn-sm btn-icon"
+                type="button"
+                className="btn btn-ghost btn-icon"
                 onClick={() => onEdit(note)}
                 title="Edit Note"
                 aria-label="Edit Note"
+                style={{ width: '28px', height: '28px', minHeight: '28px' }}
               >
                 <Edit3 size={13} />
               </button>
 
               {confirmDelete ? (
-                <div style={{ display: 'flex', gap: '3px' }}>
+                <div style={{ display: 'flex', gap: '4px' }}>
                   <button
-                    className="btn btn-sm btn-danger"
-                    style={{ fontSize: '0.7rem', padding: '0.2rem 0.4rem' }}
+                    type="button"
+                    className="btn btn-xs btn-danger"
                     onClick={() => onDelete(note.id)}
                   >
-                    Del
+                    Delete
                   </button>
                   <button
-                    className="btn btn-sm btn-ghost"
-                    style={{ fontSize: '0.7rem', padding: '0.2rem 0.4rem' }}
+                    type="button"
+                    className="btn btn-xs btn-ghost"
                     onClick={() => setConfirmDelete(false)}
                   >
-                    Esc
+                    Cancel
                   </button>
                 </div>
               ) : (
                 <button
-                  className="btn btn-ghost btn-sm btn-icon"
-                  style={{ color: '#ef4444' }}
+                  type="button"
+                  className="btn btn-ghost btn-icon"
+                  style={{ width: '28px', height: '28px', minHeight: '28px', color: 'var(--danger)' }}
                   onClick={() => setConfirmDelete(true)}
                   title="Delete Note"
                   aria-label="Delete Note"
@@ -127,9 +123,9 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
         <h3
           className="task-title"
           style={{
-            fontWeight: 700,
-            fontSize: '0.98rem',
-            margin: '0 0 0.5rem 0',
+            fontWeight: 600,
+            fontSize: 'var(--text-md)',
+            margin: '0 0 var(--space-1_5) 0',
             color: 'var(--text-primary)',
             overflowWrap: 'anywhere',
           }}
@@ -141,10 +137,10 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
         {note.content ? (
           <p
             style={{
-              fontSize: '0.84rem',
+              fontSize: 'var(--text-sm)',
               color: 'var(--text-secondary)',
-              lineHeight: 1.45,
-              margin: '0 0 0.75rem 0',
+              lineHeight: 'var(--leading-normal)',
+              margin: '0 0 var(--space-3) 0',
               display: '-webkit-box',
               WebkitLineClamp: 3,
               WebkitBoxOrient: 'vertical',
@@ -157,10 +153,10 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
         ) : (
           <p
             style={{
-              fontSize: '0.8rem',
+              fontSize: 'var(--text-sm)',
               color: 'var(--text-muted)',
               fontStyle: 'italic',
-              margin: '0 0 0.75rem 0',
+              margin: '0 0 var(--space-3) 0',
             }}
           >
             Empty note content…
@@ -170,14 +166,15 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
 
       {/* Date footer */}
       <div
+        className="tabular-nums"
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: '4px',
-          fontSize: '0.72rem',
+          fontSize: 'var(--text-xs)',
           color: 'var(--text-muted)',
-          borderTop: '1px solid var(--border)',
-          paddingTop: '0.5rem',
+          borderTop: '1px solid var(--border-subtle)',
+          paddingTop: 'var(--space-2)',
           marginTop: 'auto',
         }}
       >

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, X, Edit3, Calendar, Clock, Flag, Repeat } from 'lucide-react';
+import { Check, X, Edit3, Calendar, Clock, Flag, Repeat, FileText } from 'lucide-react';
 import type { ExtractedTaskData } from '../../services/novaOrchestrator';
 
 interface TaskPreviewCardProps {
@@ -34,25 +34,22 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
 
   return (
     <div
+      className="card"
       style={{
-        background: 'rgba(17, 24, 39, 0.9)',
-        border: `1px solid ${areaColor}55`,
-        borderRadius: '14px',
-        padding: '1rem',
-        marginTop: '0.5rem',
+        borderLeft: `3px solid ${areaColor}`,
+        padding: 'var(--space-4)',
+        marginTop: 'var(--space-2)',
         width: '100%',
-        boxShadow: `0 4px 20px rgba(0,0,0,0.3), 0 0 0 1px ${areaColor}22`,
       }}
     >
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
         <div
           style={{
-            width: '8px',
-            height: '8px',
+            width: '7px',
+            height: '7px',
             borderRadius: '50%',
             background: areaColor,
-            boxShadow: `0 0 6px ${areaColor}`,
             flexShrink: 0,
           }}
         />
@@ -62,19 +59,8 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
         <div style={{ flex: 1 }} />
         <button
           type="button"
+          className="btn btn-ghost btn-xs"
           onClick={() => setEditMode(!editMode)}
-          style={{
-            background: 'rgba(255,255,255,0.08)',
-            border: 'none',
-            color: '#94a3b8',
-            borderRadius: '6px',
-            padding: '3px 7px',
-            fontSize: '0.68rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '3px',
-          }}
           title="Edit task before saving"
         >
           <Edit3 size={11} />
@@ -85,24 +71,18 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
       {/* Task Title */}
       {editMode ? (
         <input
+          className="input"
           value={editedTask.title}
           onChange={(e) => setEditedTask((p: ExtractedTaskData) => ({ ...p, title: e.target.value }))}
           style={{
-            width: '100%',
-            background: 'rgba(255,255,255,0.07)',
-            border: '1px solid rgba(255,255,255,0.15)',
-            borderRadius: '8px',
-            color: '#f8fafc',
             fontSize: '0.9rem',
-            fontWeight: 700,
-            padding: '0.45rem 0.6rem',
-            outline: 'none',
-            marginBottom: '0.6rem',
-            boxSizing: 'border-box',
+            fontWeight: 600,
+            padding: '0.45rem 0.65rem',
+            marginBottom: 'var(--space-2-5)',
           }}
         />
       ) : (
-        <h4 style={{ margin: '0 0 0.65rem', fontSize: '0.92rem', fontWeight: 700, color: '#f8fafc', lineHeight: 1.3 }}>
+        <h4 style={{ margin: '0 0 var(--space-2-5)', fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>
           {editedTask.title}
         </h4>
       )}
@@ -155,16 +135,12 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
         {/* Recurring */}
         {editedTask.recurring && editedTask.recurring !== 'none' && (
           <span
+            className="badge badge-info"
             style={{
-              background: 'rgba(139, 92, 246, 0.15)',
-              color: '#a78bfa',
-              border: '1px solid rgba(139, 92, 246, 0.3)',
-              borderRadius: '6px',
-              padding: '2px 8px',
+              background: 'var(--accent-soft)',
+              color: 'var(--accent)',
+              border: '1px solid var(--accent-border)',
               fontSize: '0.68rem',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
               gap: '3px',
             }}
           >
@@ -175,49 +151,47 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
       </div>
 
       {/* Date/Time Row */}
-      <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.65rem', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: '#94a3b8' }}>
-          <Calendar size={12} color="#818cf8" />
+      <div style={{ display: 'flex', gap: 'var(--space-3)', marginBottom: 'var(--space-2-5)', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+          <Calendar size={12} style={{ color: 'var(--accent)' }} />
           {editMode ? (
             <input
               type="date"
+              className="input tabular-nums"
               value={editedTask.dueDate || ''}
               onChange={(e) => setEditedTask((p: ExtractedTaskData) => ({ ...p, dueDate: e.target.value }))}
               style={{
-                background: 'rgba(255,255,255,0.07)',
-                border: '1px solid rgba(255,255,255,0.15)',
-                borderRadius: '6px',
-                color: '#c7d2fe',
+                width: 'auto',
                 fontSize: '0.75rem',
-                padding: '2px 6px',
-                outline: 'none',
+                padding: '3px 8px',
               }}
             />
           ) : (
-            <span style={{ color: '#c7d2fe', fontWeight: 600 }}>{editedTask.dueDate || 'No due date'}</span>
+            <span className="tabular-nums" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+              {editedTask.dueDate || 'No due date'}
+            </span>
           )}
         </div>
 
         {editedTask.plannedStartTime && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: '#94a3b8' }}>
-            <Clock size={12} color="#818cf8" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            <Clock size={12} style={{ color: 'var(--accent)' }} />
             {editMode ? (
               <input
                 type="time"
+                className="input tabular-nums"
                 value={editedTask.plannedStartTime}
                 onChange={(e) => setEditedTask((p: ExtractedTaskData) => ({ ...p, plannedStartTime: e.target.value }))}
                 style={{
-                  background: 'rgba(255,255,255,0.07)',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  borderRadius: '6px',
-                  color: '#c7d2fe',
+                  width: 'auto',
                   fontSize: '0.75rem',
-                  padding: '2px 6px',
-                  outline: 'none',
+                  padding: '3px 8px',
                 }}
               />
             ) : (
-              <span style={{ color: '#c7d2fe', fontWeight: 600 }}>{editedTask.plannedStartTime}</span>
+              <span className="tabular-nums" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                {editedTask.plannedStartTime}
+              </span>
             )}
           </div>
         )}
@@ -225,27 +199,24 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
 
       {/* Description / Notes */}
       {(editedTask.description || editedTask.notes) && !editMode && (
-        <p style={{ margin: '0 0 0.65rem', fontSize: '0.78rem', color: '#94a3b8', lineHeight: 1.5 }}>
+        <p style={{ margin: '0 0 var(--space-2-5)', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
           {editedTask.description}
-          {editedTask.notes && <span style={{ color: '#818cf8' }}> 📍 {editedTask.notes}</span>}
+          {editedTask.notes && (
+            <span style={{ color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '4px', marginLeft: editedTask.description ? '6px' : 0 }}>
+              <FileText size={11} />
+              <span>{editedTask.notes}</span>
+            </span>
+          )}
         </p>
       )}
 
       {editMode && (
-        <div style={{ marginBottom: '0.65rem' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-3)', flexWrap: 'wrap' }}>
           <select
+            className="input select"
             value={editedTask.lifeArea || 'technical'}
             onChange={(e) => setEditedTask((p: ExtractedTaskData) => ({ ...p, lifeArea: e.target.value as any }))}
-            style={{
-              background: 'rgba(255,255,255,0.07)',
-              border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: '6px',
-              color: '#c7d2fe',
-              fontSize: '0.75rem',
-              padding: '4px 8px',
-              outline: 'none',
-              marginRight: '0.4rem',
-            }}
+            style={{ width: 'auto', fontSize: '0.75rem', padding: '4px 28px 4px 8px' }}
           >
             <option value="technical">Technical</option>
             <option value="communication">Communication</option>
@@ -254,17 +225,10 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
             <option value="health">Health</option>
           </select>
           <select
+            className="input select"
             value={editedTask.priority}
             onChange={(e) => setEditedTask((p: ExtractedTaskData) => ({ ...p, priority: e.target.value as any }))}
-            style={{
-              background: 'rgba(255,255,255,0.07)',
-              border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: '6px',
-              color: '#c7d2fe',
-              fontSize: '0.75rem',
-              padding: '4px 8px',
-              outline: 'none',
-            }}
+            style={{ width: 'auto', fontSize: '0.75rem', padding: '4px 28px 4px 8px' }}
           >
             <option value="low">Low</option>
             <option value="medium">Medium</option>
@@ -275,46 +239,21 @@ export default function TaskPreviewCard({ task, onConfirm, onCancel }: TaskPrevi
       )}
 
       {/* Action Buttons */}
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
         <button
           type="button"
+          className="btn btn-primary btn-sm"
           onClick={handleConfirm}
-          style={{
-            flex: 1,
-            background: 'linear-gradient(135deg, #2563eb, #7c3aed)',
-            border: 'none',
-            borderRadius: '8px',
-            color: '#fff',
-            padding: '0.5rem',
-            fontSize: '0.78rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.35rem',
-            boxShadow: '0 4px 15px rgba(124, 58, 237, 0.4)',
-          }}
+          style={{ flex: 1 }}
         >
           <Check size={14} />
           Save Task
         </button>
         <button
           type="button"
+          className="btn btn-secondary btn-sm"
           onClick={onCancel}
-          style={{
-            background: 'rgba(239, 68, 68, 0.12)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: '8px',
-            color: '#f87171',
-            padding: '0.5rem 0.75rem',
-            fontSize: '0.78rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.3rem',
-          }}
+          style={{ color: 'var(--danger)' }}
         >
           <X size={14} />
           Cancel

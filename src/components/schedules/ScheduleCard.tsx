@@ -22,26 +22,22 @@ export default function ScheduleCard({
       className="card"
       style={{
         display: 'flex',
-        gap: '0.875rem',
-        padding: '0.875rem 1rem',
-        background: 'var(--bg-surface-2)',
-        borderRadius: '12px',
-        border: '1px solid var(--border)',
+        gap: 'var(--space-3)',
         alignItems: 'flex-start',
-        transition: 'border-color 0.15s ease',
       }}
     >
       {/* Time block pill */}
       <div
+        className="tabular-nums"
         style={{
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '0.45rem 0.65rem',
-          borderRadius: '8px',
-          background: 'rgba(99, 102, 241, 0.12)',
-          border: '1px solid rgba(99, 102, 241, 0.25)',
+          padding: 'var(--space-2) var(--space-2_5)',
+          borderRadius: 'var(--radius-md)',
+          background: 'var(--accent-soft)',
+          border: '1px solid var(--accent-border)',
           minWidth: '5.2rem',
           flexShrink: 0,
         }}
@@ -50,17 +46,17 @@ export default function ScheduleCard({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '3px',
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            color: '#818cf8',
+            gap: '4px',
+            fontSize: 'var(--text-xs)',
+            fontWeight: 600,
+            color: 'var(--accent)',
           }}
         >
           <Clock size={11} /> {schedule.startTime}
         </span>
         <span
           style={{
-            fontSize: '0.68rem',
+            fontSize: 'var(--text-2xs)',
             color: 'var(--text-muted)',
             marginTop: '2px',
           }}
@@ -74,9 +70,9 @@ export default function ScheduleCard({
         <h3
           className="task-title"
           style={{
-            fontWeight: 700,
-            fontSize: '0.92rem',
-            margin: '0 0 0.25rem 0',
+            fontWeight: 600,
+            fontSize: 'var(--text-md)',
+            margin: '0 0 4px 0',
             color: 'var(--text-primary)',
             overflowWrap: 'anywhere',
           }}
@@ -87,10 +83,10 @@ export default function ScheduleCard({
         {schedule.description && (
           <p
             style={{
-              fontSize: '0.82rem',
+              fontSize: 'var(--text-sm)',
               color: 'var(--text-secondary)',
-              margin: '0 0 0.4rem 0',
-              lineHeight: 1.4,
+              margin: '0 0 var(--space-1_5) 0',
+              lineHeight: 'var(--leading-snug)',
               overflowWrap: 'anywhere',
             }}
           >
@@ -104,30 +100,32 @@ export default function ScheduleCard({
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '4px',
-              padding: '0.2rem 0.5rem',
-              borderRadius: '6px',
-              background: 'rgba(139, 92, 246, 0.12)',
-              border: '1px solid rgba(139, 92, 246, 0.25)',
-              fontSize: '0.72rem',
-              color: '#a78bfa',
-              marginTop: '0.2rem',
+              gap: '5px',
+              padding: '2px var(--space-2)',
+              borderRadius: 'var(--radius-chip)',
+              background: 'var(--bg-surface-2)',
+              border: '1px solid var(--border)',
+              fontSize: 'var(--text-xs)',
+              color: 'var(--text-secondary)',
+              marginTop: '2px',
             }}
           >
-            <Link2 size={11} />
+            <Link2 size={11} color="var(--accent)" />
             <span>Task: {linkedTask.title}</span>
-            {linkedTask.status === 'completed' && <CheckCircle2 size={11} color="#10b981" />}
+            {linkedTask.status === 'completed' && <CheckCircle2 size={11} color="var(--success)" />}
           </div>
         )}
       </div>
 
       {/* Action buttons */}
-      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexShrink: 0 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-1)', alignItems: 'center', flexShrink: 0 }}>
         <button
-          className="btn btn-ghost btn-sm btn-icon"
+          type="button"
+          className="btn btn-ghost btn-icon"
           onClick={() => onEdit(schedule)}
           title="Edit Schedule"
           aria-label="Edit Schedule"
+          style={{ width: '28px', height: '28px', minHeight: '28px' }}
         >
           <Edit3 size={14} />
         </button>
@@ -135,15 +133,15 @@ export default function ScheduleCard({
         {confirmDelete ? (
           <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
             <button
-              className="btn btn-sm btn-danger"
-              style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
+              type="button"
+              className="btn btn-xs btn-danger"
               onClick={() => onDelete(schedule.id)}
             >
               Delete
             </button>
             <button
-              className="btn btn-sm btn-ghost"
-              style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
+              type="button"
+              className="btn btn-xs btn-ghost"
               onClick={() => setConfirmDelete(false)}
             >
               Cancel
@@ -151,8 +149,9 @@ export default function ScheduleCard({
           </div>
         ) : (
           <button
-            className="btn btn-ghost btn-sm btn-icon"
-            style={{ color: '#ef4444' }}
+            type="button"
+            className="btn btn-ghost btn-icon"
+            style={{ width: '28px', height: '28px', minHeight: '28px', color: 'var(--danger)' }}
             onClick={() => setConfirmDelete(true)}
             title="Delete Schedule"
             aria-label="Delete Schedule"

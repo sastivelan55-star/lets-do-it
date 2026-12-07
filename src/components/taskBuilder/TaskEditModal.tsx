@@ -81,53 +81,35 @@ function TaskEditForm({ onClose, onSave, initialTask, parentTask }: FormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       {parentTask && !isEditing && (
-        <div
-          style={{
-            padding: '0.6rem 0.85rem',
-            background: 'rgba(99, 102, 241, 0.1)',
-            border: '1px solid rgba(99, 102, 241, 0.25)',
-            borderRadius: '8px',
-            fontSize: '0.8rem',
-            color: '#818cf8',
-          }}
-        >
-          Adding nested subtask under: <strong style={{ color: '#c7d2fe' }}>{parentTask.title}</strong>
+        <div className="alert alert-info">
+          <span>
+            Adding nested subtask under: <strong style={{ color: 'var(--text-primary)' }}>{parentTask.title}</strong>
+          </span>
         </div>
       )}
 
       {validationError && (
-        <div
-          role="alert"
-          style={{
-            padding: '0.6rem 0.85rem',
-            background: 'rgba(239, 68, 68, 0.1)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: '8px',
-            color: '#f87171',
-            fontSize: '0.82rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-          }}
-        >
-          <AlertCircle size={15} style={{ flexShrink: 0 }} />
+        <div role="alert" className="alert alert-error">
+          <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>{validationError}</span>
         </div>
       )}
 
       {/* Title */}
       <div>
-        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
-          Task Title <span style={{ color: '#ef4444' }}>*</span>
+        <label htmlFor="task-edit-title">
+          Task Title <span style={{ color: 'var(--danger)' }}>*</span>
         </label>
         <input
+          id="task-edit-title"
           type="text"
           className="input"
           placeholder={isSubtask ? 'e.g. Practise loops or finish exercises' : 'e.g. Learn Python or Build full-stack app'}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
+          aria-invalid={Boolean(validationError) && !title.trim()}
           autoFocus
           required
         />
@@ -135,10 +117,11 @@ function TaskEditForm({ onClose, onSave, initialTask, parentTask }: FormProps) {
 
       {/* Independent Notes at this level */}
       <div>
-        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
-          Notes & Details <span style={{ fontSize: '0.75rem', fontWeight: 400, color: 'var(--text-muted)' }}>(Independent at this level)</span>
+        <label htmlFor="task-edit-notes">
+          Notes & Details <span style={{ fontSize: 'var(--text-xs)', fontWeight: 400, color: 'var(--text-muted)' }}>(Independent at this level)</span>
         </label>
         <textarea
+          id="task-edit-notes"
           className="input"
           rows={3}
           placeholder="e.g. Practise strings, numbers, booleans, or specific action items…"
@@ -149,13 +132,12 @@ function TaskEditForm({ onClose, onSave, initialTask, parentTask }: FormProps) {
       </div>
 
       {/* Area and Priority */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+      <div className="form-grid-2">
         <div>
-          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
-            Life Area
-          </label>
+          <label htmlFor="task-edit-area">Life Area</label>
           <select
-            className="input"
+            id="task-edit-area"
+            className="input select"
             value={lifeArea}
             onChange={(e) => setLifeArea(e.target.value as LifeArea)}
           >
@@ -168,11 +150,10 @@ function TaskEditForm({ onClose, onSave, initialTask, parentTask }: FormProps) {
         </div>
 
         <div>
-          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
-            Priority
-          </label>
+          <label htmlFor="task-edit-priority">Priority</label>
           <select
-            className="input"
+            id="task-edit-priority"
+            className="input select"
             value={priority}
             onChange={(e) => setPriority(e.target.value as TaskPriority)}
           >
@@ -186,12 +167,11 @@ function TaskEditForm({ onClose, onSave, initialTask, parentTask }: FormProps) {
       </div>
 
       {/* Due Date and Estimated Minutes */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+      <div className="form-grid-2">
         <div>
-          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
-            Due Date
-          </label>
+          <label htmlFor="task-edit-due">Due Date</label>
           <input
+            id="task-edit-due"
             type="date"
             className="input"
             value={dueDate}
@@ -200,10 +180,9 @@ function TaskEditForm({ onClose, onSave, initialTask, parentTask }: FormProps) {
         </div>
 
         <div>
-          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
-            Est. Minutes
-          </label>
+          <label htmlFor="task-edit-minutes">Est. Minutes</label>
           <input
+            id="task-edit-minutes"
             type="number"
             className="input"
             placeholder="e.g. 45"
@@ -215,7 +194,7 @@ function TaskEditForm({ onClose, onSave, initialTask, parentTask }: FormProps) {
       </div>
 
       {/* Actions */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.75rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isSubmitting}>
           Cancel
         </button>

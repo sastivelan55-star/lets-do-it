@@ -1,4 +1,4 @@
-import { Download, ExternalLink, FileText, File } from 'lucide-react';
+import { Download, ExternalLink, FileText, File, Music } from 'lucide-react';
 import Modal from '../ui/Modal';
 import type { UserUpload } from '../../types';
 import { formatFileSize } from '../../services/uploadService';
@@ -98,17 +98,18 @@ export default function MediaPreviewModal({
             >
               <div
                 style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '50%',
-                  background: 'rgba(168, 85, 247, 0.2)',
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: 'var(--radius-lg)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#c084fc',
+                  color: 'var(--accent)',
                 }}
               >
-                🎵
+                <Music size={26} />
               </div>
               <p style={{ fontWeight: 600, color: 'var(--text-primary)', margin: 0, textAlign: 'center' }}>
                 {upload.fileName}
@@ -143,7 +144,7 @@ export default function MediaPreviewModal({
                 gap: '1rem',
               }}
             >
-              <FileText size={48} color="#10b981" />
+              <FileText size={48} style={{ color: 'var(--success)' }} />
               <div>
                 <p style={{ fontWeight: 700, margin: '0 0 4px 0', color: 'var(--text-primary)' }}>
                   Document: {upload.fileName}

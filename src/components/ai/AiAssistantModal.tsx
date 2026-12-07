@@ -167,9 +167,9 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Sparkles size={15} color="#818cf8" />
+            <Sparkles size={15} style={{ color: 'var(--accent)' }} />
             <span style={{ color: 'var(--text-secondary)' }}>Active Provider:</span>
-            <span style={{ fontWeight: 700, color: '#818cf8', textTransform: 'capitalize' }}>
+            <span style={{ fontWeight: 700, color: 'var(--accent)', textTransform: 'capitalize' }}>
               {activeProvider} ({activeModel})
             </span>
           </div>
@@ -181,16 +181,18 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
                 width: 7,
                 height: 7,
                 borderRadius: '50%',
-                background: isConfigured ? '#10b981' : '#f59e0b',
+                background: isConfigured ? 'var(--success)' : 'var(--warning)',
               }}
             />
-            <span style={{ fontSize: '0.75rem', color: isConfigured ? '#10b981' : '#f59e0b' }}>
+            <span style={{ fontSize: '0.75rem', color: isConfigured ? 'var(--success)' : 'var(--warning)' }}>
               {isConfigured ? 'Keys Configured' : 'No Server Keys Configured'}
             </span>
             <button
+              type="button"
               onClick={checkStatus}
               className="btn btn-ghost btn-icon btn-xs"
               title="Refresh connection status"
+              aria-label="Refresh connection status"
               disabled={isCheckingConfig}
               style={{ padding: '2px', width: '20px', height: '20px' }}
             >
@@ -201,19 +203,7 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
 
         {/* Unconfigured Warning Notice */}
         {!isConfigured && (
-          <div
-            style={{
-              background: 'rgba(245, 158, 11, 0.08)',
-              border: '1px solid rgba(245, 158, 11, 0.25)',
-              borderRadius: '8px',
-              padding: '0.75rem 0.9rem',
-              fontSize: '0.82rem',
-              color: '#f59e0b',
-              display: 'flex',
-              gap: '0.6rem',
-              alignItems: 'flex-start',
-            }}
-          >
+          <div className="alert alert-warning">
             <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
               <strong>Secure Server-Side Setup Required</strong>
@@ -307,10 +297,10 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: '#818cf8', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                 <Sparkles size={12} /> AI Action Interpretation
               </span>
-              <span className={`badge badge-info`} style={{ textTransform: 'uppercase', fontSize: '0.68rem' }}>
+              <span className="badge badge-info" style={{ textTransform: 'uppercase', fontSize: '0.68rem' }}>
                 {parsedAction.intent}
               </span>
             </div>
@@ -321,7 +311,7 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
 
             {/* Action Details preview */}
             {parsedAction.actionParams && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.8rem', background: 'var(--bg-surface)', padding: '0.6rem 0.8rem', borderRadius: '8px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.8rem', background: 'var(--bg-surface)', padding: '0.6rem 0.8rem', borderRadius: 'var(--radius-md)' }}>
                 {parsedAction.actionParams.taskTitle && (
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <span style={{ color: 'var(--text-muted)', width: '70px', flexShrink: 0 }}>Task:</span>
@@ -331,19 +321,19 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
                 {parsedAction.actionParams.lifeArea && (
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <span style={{ color: 'var(--text-muted)', width: '70px', flexShrink: 0 }}>Life Area:</span>
-                    <span style={{ color: '#818cf8', fontWeight: 600, textTransform: 'capitalize' }}>{parsedAction.actionParams.lifeArea}</span>
+                    <span style={{ color: 'var(--accent)', fontWeight: 600, textTransform: 'capitalize' }}>{parsedAction.actionParams.lifeArea}</span>
                   </div>
                 )}
                 {parsedAction.actionParams.dueDate && (
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <span style={{ color: 'var(--text-muted)', width: '70px', flexShrink: 0 }}>Due Date:</span>
-                    <span style={{ color: 'var(--text-secondary)' }}>{parsedAction.actionParams.dueDate}</span>
+                    <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>{parsedAction.actionParams.dueDate}</span>
                   </div>
                 )}
                 {parsedAction.actionParams.targetMonth && (
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <span style={{ color: 'var(--text-muted)', width: '70px', flexShrink: 0 }}>Roadmap:</span>
-                    <span style={{ color: '#38bdf8' }}>Month {parsedAction.actionParams.targetMonth}</span>
+                    <span style={{ color: 'var(--info)' }}>Month {parsedAction.actionParams.targetMonth}</span>
                   </div>
                 )}
                 {parsedAction.actionParams.subtasks && parsedAction.actionParams.subtasks.length > 0 && (
@@ -359,7 +349,7 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
 
             {/* Ambiguity or clarification needed */}
             {parsedAction.intent === 'clarify' && (
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', color: '#f59e0b', fontSize: '0.82rem' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', color: 'var(--warning)', fontSize: '0.82rem' }}>
                 <HelpCircle size={15} />
                 <span>{parsedAction.clarificationQuestion || 'Please provide more details to clarify the target task.'}</span>
               </div>
@@ -367,8 +357,11 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
 
             {/* Confirmation warning for bulk actions */}
             {parsedAction.needsConfirmation && (
-              <div style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: '6px', padding: '0.5rem 0.75rem', fontSize: '0.78rem', color: '#f59e0b' }}>
-                ⚠️ <strong>Confirmation Required:</strong> {parsedAction.confirmationMessage || 'This operation will affect multiple records. Please confirm to proceed.'}
+              <div className="alert alert-warning" style={{ padding: '0.55rem 0.75rem', fontSize: '0.78rem' }}>
+                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
+                <span>
+                  <strong>Confirmation Required:</strong> {parsedAction.confirmationMessage || 'This operation will affect multiple records. Please confirm to proceed.'}
+                </span>
               </div>
             )}
 
@@ -414,19 +407,10 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
         {/* Execution Feedback Banner */}
         {feedback && (
           <div
-            style={{
-              padding: '0.75rem 1rem',
-              borderRadius: '8px',
-              fontSize: '0.84rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.6rem',
-              background: feedback.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-              border: `1px solid ${feedback.type === 'success' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-              color: feedback.type === 'success' ? '#10b981' : '#f87171',
-            }}
+            className={`alert ${feedback.type === 'success' ? 'alert-success' : 'alert-error'}`}
+            role={feedback.type === 'error' ? 'alert' : 'status'}
           >
-            {feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+            {feedback.type === 'success' ? <CheckCircle2 size={16} style={{ flexShrink: 0 }} /> : <AlertCircle size={16} style={{ flexShrink: 0 }} />}
             <span>{feedback.message}</span>
           </div>
         )}

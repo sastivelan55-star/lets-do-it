@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AlertCircle } from 'lucide-react';
 import type { Task, LifeArea, TaskPriority } from '../../types';
 import { today } from '../../utils/dates';
 import { useApp } from '../../context/AppContext';
@@ -11,10 +12,10 @@ interface TaskFormProps {
 }
 
 const PRIORITIES: { value: TaskPriority; label: string }[] = [
-  { value: 'low',      label: '🔵 Low' },
-  { value: 'medium',   label: '🟡 Medium' },
-  { value: 'high',     label: '🟠 High' },
-  { value: 'critical', label: '🔴 Critical' },
+  { value: 'low',      label: 'Low' },
+  { value: 'medium',   label: 'Medium' },
+  { value: 'high',     label: 'High' },
+  { value: 'critical', label: 'Critical' },
 ];
 
 export default function TaskForm({ initial = {}, onSave, onSubmit, onCancel }: TaskFormProps) {
@@ -63,10 +64,11 @@ export default function TaskForm({ initial = {}, onSave, onSubmit, onCancel }: T
   };
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       {error && (
-        <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', padding: '0.6rem 0.9rem', color: '#f87171', fontSize: '0.85rem' }}>
-          {error}
+        <div role="alert" className="alert alert-error">
+          <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>{error}</span>
         </div>
       )}
 
@@ -78,6 +80,7 @@ export default function TaskForm({ initial = {}, onSave, onSubmit, onCancel }: T
           placeholder="What do you need to do?"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
+          aria-invalid={Boolean(error) && !title.trim()}
           autoFocus
         />
       </div>

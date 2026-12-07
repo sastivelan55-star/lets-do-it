@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Pin } from 'lucide-react';
+import { Pin, AlertCircle } from 'lucide-react';
 import type { Note } from '../../types';
 
 interface NoteFormProps {
@@ -57,19 +57,11 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
   };
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       {error && (
-        <div
-          style={{
-            background: 'rgba(239,68,68,0.1)',
-            border: '1px solid rgba(239,68,68,0.3)',
-            borderRadius: '8px',
-            padding: '0.6rem 0.9rem',
-            color: '#f87171',
-            fontSize: '0.85rem',
-          }}
-        >
-          {error}
+        <div role="alert" className="alert alert-error">
+          <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>{error}</span>
         </div>
       )}
 
@@ -82,6 +74,7 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
           placeholder="e.g. Dynamic Programming Memoization Patterns"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
+          aria-invalid={Boolean(error) && !title.trim()}
           autoFocus
           data-autofocus
         />
@@ -121,37 +114,38 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
           </div>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'center', marginTop: '1.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', marginTop: 'var(--space-5)' }}>
           <label
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.5rem',
+              gap: 'var(--space-2)',
               cursor: 'pointer',
-              fontSize: '0.85rem',
-              color: isPinned ? '#818cf8' : 'var(--text-secondary)',
-              fontWeight: isPinned ? 600 : 400,
+              fontSize: 'var(--text-sm)',
+              color: isPinned ? 'var(--accent)' : 'var(--text-secondary)',
+              fontWeight: isPinned ? 600 : 500,
+              marginBottom: 0,
             }}
           >
             <input
               type="checkbox"
               checked={isPinned}
               onChange={(e) => setIsPinned(e.target.checked)}
-              style={{ display: 'none' }}
+              className="sr-only"
             />
             <div
               style={{
                 width: 20,
                 height: 20,
-                borderRadius: '5px',
-                border: `1.5px solid ${isPinned ? '#818cf8' : 'var(--border)'}`,
-                background: isPinned ? 'rgba(129, 140, 248, 0.2)' : 'transparent',
+                borderRadius: 'var(--radius-xs)',
+                border: `1.5px solid ${isPinned ? 'var(--accent)' : 'var(--border-strong)'}`,
+                background: isPinned ? 'var(--accent-soft)' : 'transparent',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <Pin size={12} color={isPinned ? '#818cf8' : 'var(--text-muted)'} />
+              <Pin size={12} color={isPinned ? 'var(--accent)' : 'var(--text-muted)'} />
             </div>
             <span>Pin note to top</span>
           </label>

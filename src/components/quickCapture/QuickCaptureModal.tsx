@@ -222,98 +222,60 @@ export default function QuickCaptureModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="⚡ Universal Quick Capture" maxWidth="560px">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <Modal isOpen={isOpen} onClose={onClose} title="Universal Quick Capture" maxWidth="560px">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         {/* Type Selector Tabs */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '6px',
-            background: 'rgba(255, 255, 255, 0.04)',
-            padding: '4px',
-            borderRadius: '10px',
-            border: '1px solid var(--border)',
-          }}
-        >
+        <div className="section-tabs" role="tablist" aria-label="Capture type">
           {[
-            { id: 'task', label: 'Task', icon: <ListTree size={14} />, color: '#38bdf8' },
-            { id: 'note', label: 'Note', icon: <FileText size={14} />, color: '#c084fc' },
-            { id: 'project', label: 'Project', icon: <FolderOpen size={14} />, color: '#f97316' },
-            { id: 'idea', label: 'Idea', icon: <Lightbulb size={14} />, color: '#eab308' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                setActiveType(item.id as QuickCaptureType);
-                setErrorMessage(null);
-              }}
-              style={{
-                flex: 1,
-                fontSize: '0.8rem',
-                justifyContent: 'center',
-                gap: '6px',
-                background: activeType === item.id ? 'var(--bg-surface-3)' : 'transparent',
-                borderColor: activeType === item.id ? item.color : 'transparent',
-                color: activeType === item.id ? item.color : 'var(--text-secondary)',
-                fontWeight: activeType === item.id ? 700 : 500,
-              }}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
+            { id: 'task', label: 'Task', icon: <ListTree size={14} /> },
+            { id: 'note', label: 'Note', icon: <FileText size={14} /> },
+            { id: 'project', label: 'Project', icon: <FolderOpen size={14} /> },
+            { id: 'idea', label: 'Idea', icon: <Lightbulb size={14} /> },
+          ].map((item) => {
+            const isTabActive = activeType === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={isTabActive}
+                className={`section-tab${isTabActive ? ' active' : ''}`}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => {
+                  setActiveType(item.id as QuickCaptureType);
+                  setErrorMessage(null);
+                }}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Error message */}
         {errorMessage && (
-          <div
-            style={{
-              padding: '0.6rem 0.85rem',
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              borderRadius: '8px',
-              color: '#f87171',
-              fontSize: '0.82rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+          <div role="alert" className="alert alert-error">
+            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>{errorMessage}</span>
           </div>
         )}
 
         {/* Success toast */}
         {successBanner && (
-          <div
-            style={{
-              padding: '0.6rem 0.85rem',
-              background: 'rgba(16, 185, 129, 0.15)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              borderRadius: '8px',
-              color: '#34d399',
-              fontSize: '0.82rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+          <div role="status" className="alert alert-success">
+            <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>{successBanner}</span>
           </div>
         )}
 
         {/* Form: Task */}
         {activeType === 'task' && (
-          <form onSubmit={handleTaskSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <form onSubmit={handleTaskSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Task Title *
-              </label>
+              <label htmlFor="qc-task-title">Task Title *</label>
               <input
+                id="qc-task-title"
                 ref={taskInputRef}
                 type="text"
                 className="input"
@@ -326,13 +288,12 @@ export default function QuickCaptureModal({
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="form-grid-2">
               <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                  Life Area
-                </label>
+                <label htmlFor="qc-task-area">Life Area</label>
                 <select
-                  className="input"
+                  id="qc-task-area"
+                  className="input select"
                   value={taskArea}
                   onChange={(e) => setTaskArea(e.target.value as LifeArea)}
                 >
@@ -345,28 +306,26 @@ export default function QuickCaptureModal({
               </div>
 
               <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                  Priority
-                </label>
+                <label htmlFor="qc-task-priority">Priority</label>
                 <select
-                  className="input"
+                  id="qc-task-priority"
+                  className="input select"
                   value={taskPriority}
                   onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
                 >
-                  <option value="critical">🔴 Critical</option>
-                  <option value="high">🟠 High</option>
-                  <option value="medium">🟡 Medium</option>
-                  <option value="low">🔵 Low</option>
+                  <option value="critical">Critical</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
                 </select>
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="form-grid-2">
               <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                  Due Date
-                </label>
+                <label htmlFor="qc-task-due">Due Date</label>
                 <input
+                  id="qc-task-due"
                   type="date"
                   className="input"
                   value={taskDueDate}
@@ -375,10 +334,9 @@ export default function QuickCaptureModal({
               </div>
 
               <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                  Est. Minutes
-                </label>
+                <label htmlFor="qc-task-est">Est. Minutes</label>
                 <input
+                  id="qc-task-est"
                   type="number"
                   className="input"
                   placeholder="30"
@@ -389,7 +347,7 @@ export default function QuickCaptureModal({
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
               <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isSubmitting}>
                 Cancel
               </button>
@@ -402,12 +360,11 @@ export default function QuickCaptureModal({
 
         {/* Form: Note */}
         {activeType === 'note' && (
-          <form onSubmit={handleNoteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <form onSubmit={handleNoteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Note Title *
-              </label>
+              <label htmlFor="qc-note-title">Note Title *</label>
               <input
+                id="qc-note-title"
                 ref={noteInputRef}
                 type="text"
                 className="input"
@@ -421,11 +378,10 @@ export default function QuickCaptureModal({
             </div>
 
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Category
-              </label>
+              <label htmlFor="qc-note-category">Category</label>
               <select
-                className="input"
+                id="qc-note-category"
+                className="input select"
                 value={noteCategory}
                 onChange={(e) => setNoteCategory(e.target.value)}
               >
@@ -439,10 +395,9 @@ export default function QuickCaptureModal({
             </div>
 
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Content & Takeaways
-              </label>
+              <label htmlFor="qc-note-content">Content & Takeaways</label>
               <textarea
+                id="qc-note-content"
                 className="input"
                 rows={4}
                 placeholder="Write your notes, code snippets, or thoughts…"
@@ -452,7 +407,7 @@ export default function QuickCaptureModal({
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
               <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isSubmitting}>
                 Cancel
               </button>
@@ -465,12 +420,11 @@ export default function QuickCaptureModal({
 
         {/* Form: Project */}
         {activeType === 'project' && (
-          <form onSubmit={handleProjectSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <form onSubmit={handleProjectSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Project Name *
-              </label>
+              <label htmlFor="qc-proj-name">Project Name *</label>
               <input
+                id="qc-proj-name"
                 ref={projectInputRef}
                 type="text"
                 className="input"
@@ -484,11 +438,10 @@ export default function QuickCaptureModal({
             </div>
 
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Priority
-              </label>
+              <label htmlFor="qc-proj-priority">Priority</label>
               <select
-                className="input"
+                id="qc-proj-priority"
+                className="input select"
                 value={projectPriority}
                 onChange={(e) => setProjectPriority(e.target.value as TaskPriority)}
               >
@@ -500,10 +453,9 @@ export default function QuickCaptureModal({
             </div>
 
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Description & Vision
-              </label>
+              <label htmlFor="qc-proj-desc">Description & Vision</label>
               <textarea
+                id="qc-proj-desc"
                 className="input"
                 rows={3}
                 placeholder="High-level goal, architectural objectives, and deliverables…"
@@ -513,7 +465,7 @@ export default function QuickCaptureModal({
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
               <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isSubmitting}>
                 Cancel
               </button>
@@ -526,12 +478,11 @@ export default function QuickCaptureModal({
 
         {/* Form: Idea */}
         {activeType === 'idea' && (
-          <form onSubmit={handleIdeaSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <form onSubmit={handleIdeaSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Idea Concept *
-              </label>
+              <label htmlFor="qc-idea-title">Idea Concept *</label>
               <input
+                id="qc-idea-title"
                 ref={ideaInputRef}
                 type="text"
                 className="input"
@@ -545,10 +496,9 @@ export default function QuickCaptureModal({
             </div>
 
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Notes & Potential Angles
-              </label>
+              <label htmlFor="qc-idea-notes">Notes & Potential Angles</label>
               <textarea
+                id="qc-idea-notes"
                 className="input"
                 rows={4}
                 placeholder="Quick brain dump, references, links, or follow-up thoughts…"
@@ -558,7 +508,7 @@ export default function QuickCaptureModal({
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
               <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isSubmitting}>
                 Cancel
               </button>

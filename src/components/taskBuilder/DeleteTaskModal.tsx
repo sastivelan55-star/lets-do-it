@@ -36,15 +36,16 @@ export default function DeleteTaskModal({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Move to Recycle Bin">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
           <div
             style={{
               width: '40px',
               height: '40px',
-              borderRadius: '10px',
-              background: 'rgba(239, 68, 68, 0.15)',
-              color: '#ef4444',
+              borderRadius: 'var(--radius-lg)',
+              background: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
+              color: 'var(--danger)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -55,22 +56,22 @@ export default function DeleteTaskModal({
           </div>
 
           <div>
-            <h4 style={{ margin: '0 0 0.35rem', fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            <h4 style={{ margin: '0 0 var(--space-1)', fontSize: 'var(--text-md)', fontWeight: 600, color: 'var(--text-primary)' }}>
               Move &ldquo;{task.title}&rdquo; to Recycle Bin?
             </h4>
             {hasSubtasks ? (
-              <p style={{ margin: 0, fontSize: '0.85rem', color: '#fca5a5', lineHeight: 1.45 }}>
+              <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--danger)', lineHeight: 'var(--leading-normal)' }}>
                 This task contains <strong>{task.subtaskCount}</strong> nested {task.subtaskCount === 1 ? 'subtask' : 'subtasks'}. Moving it to the Recycle Bin will also move all nested subtasks. You can restore them anytime from the Recycle Bin.
               </p>
             ) : (
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--leading-normal)' }}>
                 This task will be moved to the Recycle Bin. You can restore it anytime or delete it permanently later.
               </p>
             )}
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
           <button
             type="button"
             className="btn btn-ghost"

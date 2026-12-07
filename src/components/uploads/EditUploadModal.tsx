@@ -56,16 +56,7 @@ export default function EditUploadModal({
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         {error && (
-          <div
-            style={{
-              padding: '0.6rem 0.85rem',
-              background: 'rgba(239,68,68,0.1)',
-              border: '1px solid rgba(239,68,68,0.25)',
-              borderRadius: '8px',
-              color: '#f87171',
-              fontSize: '0.82rem',
-            }}
-          >
+          <div className="alert alert-error" role="alert">
             {error}
           </div>
         )}

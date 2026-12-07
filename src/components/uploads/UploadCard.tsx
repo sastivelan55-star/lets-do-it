@@ -24,19 +24,19 @@ interface UploadCardProps {
 }
 
 const CATEGORY_ICONS: Record<UploadCategory, React.ReactNode> = {
-  image: <Image size={20} color="#38bdf8" />,
-  video: <Video size={20} color="#f43f5e" />,
-  audio: <Music size={20} color="#a855f7" />,
-  document: <FileText size={20} color="#10b981" />,
-  other: <File size={20} color="#94a3b8" />,
+  image: <Image size={20} color="var(--info)" />,
+  video: <Video size={20} color="var(--danger)" />,
+  audio: <Music size={20} color="var(--accent)" />,
+  document: <FileText size={20} color="var(--success)" />,
+  other: <File size={20} color="var(--text-muted)" />,
 };
 
-const CATEGORY_COLORS: Record<UploadCategory, string> = {
-  image: '#38bdf8',
-  video: '#f43f5e',
-  audio: '#a855f7',
-  document: '#10b981',
-  other: '#94a3b8',
+const CATEGORY_TOKENS: Record<UploadCategory, { fg: string; bg: string; border: string }> = {
+  image: { fg: 'var(--info)', bg: 'var(--info-soft)', border: 'var(--info-border)' },
+  video: { fg: 'var(--danger)', bg: 'var(--danger-soft)', border: 'var(--danger-border)' },
+  audio: { fg: 'var(--accent)', bg: 'var(--accent-soft)', border: 'var(--accent-border)' },
+  document: { fg: 'var(--success)', bg: 'var(--success-soft)', border: 'var(--success-border)' },
+  other: { fg: 'var(--text-secondary)', bg: 'var(--bg-surface)', border: 'var(--border)' },
 };
 
 export default function UploadCard({
@@ -116,11 +116,9 @@ export default function UploadCard({
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        padding: '0.875rem',
-        gap: '0.75rem',
+        padding: 'var(--space-3)',
+        gap: 'var(--space-2_5)',
         minWidth: 0,
-        position: 'relative',
-        transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
       }}
     >
       {/* Top Media / Thumbnail Area */}
@@ -129,7 +127,7 @@ export default function UploadCard({
         style={{
           width: '100%',
           height: '130px',
-          borderRadius: '10px',
+          borderRadius: 'var(--radius-md)',
           background: 'var(--bg-surface-2)',
           display: 'flex',
           alignItems: 'center',
@@ -137,7 +135,7 @@ export default function UploadCard({
           overflow: 'hidden',
           cursor: 'pointer',
           position: 'relative',
-          border: '1px solid var(--border)',
+          border: '1px solid var(--border-subtle)',
         }}
       >
         {upload.category === 'image' && signedUrl ? (
@@ -149,23 +147,16 @@ export default function UploadCard({
               width: '100%',
               height: '100%',
               objectFit: 'cover',
-              transition: 'transform 0.3s ease',
             }}
           />
         ) : (
           <div
             style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '12px',
-              background: `rgba(${upload.category === 'video'
-                  ? '244, 63, 94, 0.15'
-                  : upload.category === 'audio'
-                    ? '168, 85, 247, 0.15'
-                    : upload.category === 'document'
-                      ? '16, 185, 129, 0.15'
-                      : '56, 189, 248, 0.15'
-                })`,
+              width: '44px',
+              height: '44px',
+              borderRadius: 'var(--radius-lg)',
+              background: CATEGORY_TOKENS[upload.category].bg,
+              border: `1px solid ${CATEGORY_TOKENS[upload.category].border}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -177,20 +168,17 @@ export default function UploadCard({
 
         {/* Category Pill Tag */}
         <span
+          className="badge"
           style={{
             position: 'absolute',
             top: '8px',
             right: '8px',
-            background: 'rgba(11, 15, 30, 0.85)',
-            backdropFilter: 'blur(4px)',
-            border: `1px solid ${CATEGORY_COLORS[upload.category]}40`,
-            color: CATEGORY_COLORS[upload.category],
-            fontSize: '0.68rem',
-            fontWeight: 700,
+            background: 'var(--bg-elevated)',
+            borderColor: CATEGORY_TOKENS[upload.category].border,
+            color: CATEGORY_TOKENS[upload.category].fg,
+            fontSize: 'var(--text-2xs)',
             textTransform: 'uppercase',
-            padding: '2px 8px',
-            borderRadius: '999px',
-            letterSpacing: '0.04em',
+            letterSpacing: 'var(--tracking-wide)',
           }}
         >
           {upload.category}
@@ -203,7 +191,7 @@ export default function UploadCard({
           title={upload.fileName}
           style={{
             fontWeight: 600,
-            fontSize: '0.88rem',
+            fontSize: 'var(--text-base)',
             color: 'var(--text-primary)',
             margin: '0 0 4px 0',
             whiteSpace: 'nowrap',
@@ -218,7 +206,7 @@ export default function UploadCard({
           <p
             title={upload.description}
             style={{
-              fontSize: '0.78rem',
+              fontSize: 'var(--text-xs)',
               color: 'var(--text-secondary)',
               margin: '0 0 6px 0',
               overflow: 'hidden',
@@ -232,7 +220,7 @@ export default function UploadCard({
           </p>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+        <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
           <span>{formatFileSize(upload.fileSize)}</span>
           <span>{formattedDate}</span>
         </div>
@@ -244,56 +232,52 @@ export default function UploadCard({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          borderTop: '1px solid var(--border)',
-          paddingTop: '0.6rem',
-          gap: '0.25rem',
+          borderTop: '1px solid var(--border-subtle)',
+          paddingTop: 'var(--space-2)',
+          gap: '4px',
         }}
       >
         <button
+          type="button"
           className="btn btn-secondary btn-sm"
           onClick={handlePreviewClick}
           disabled={isLoadingUrl}
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '4px',
-            fontSize: '0.75rem',
-            padding: '0.3rem 0.5rem',
-          }}
+          style={{ flex: 1 }}
         >
           {isLoadingUrl ? <Loader2 size={13} className="animate-spin" /> : <Eye size={13} />}
-          Preview
+          <span>Preview</span>
         </button>
 
         <button
+          type="button"
           className="btn btn-ghost btn-icon"
           onClick={handleDownloadClick}
           disabled={isDownloading}
           title="Download file"
           aria-label="Download file"
-          style={{ width: '28px', height: '28px' }}
+          style={{ width: '30px', height: '30px', minHeight: '30px' }}
         >
           {isDownloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
         </button>
 
         <button
+          type="button"
           className="btn btn-ghost btn-icon"
           onClick={() => onEdit(upload)}
           title="Edit description or name"
           aria-label="Edit file metadata"
-          style={{ width: '28px', height: '28px' }}
+          style={{ width: '30px', height: '30px', minHeight: '30px' }}
         >
           <Edit2 size={14} />
         </button>
 
         <button
+          type="button"
           className="btn btn-ghost btn-icon"
           onClick={() => onDelete(upload)}
           title="Delete file"
           aria-label="Delete file"
-          style={{ width: '28px', height: '28px', color: '#f87171' }}
+          style={{ width: '30px', height: '30px', minHeight: '30px', color: 'var(--danger)' }}
         >
           <Trash2 size={14} />
         </button>

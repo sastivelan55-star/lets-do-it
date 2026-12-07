@@ -1,5 +1,19 @@
 import { useState } from 'react';
-import { Check, Clock, Edit3, Trash2, CalendarClock, ChevronDown, ChevronUp, Play, ListTree, ArrowRightLeft } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  Edit3,
+  Trash2,
+  CalendarClock,
+  ChevronDown,
+  ChevronUp,
+  Play,
+  ListTree,
+  ArrowRightLeft,
+  AlertCircle,
+  FileText,
+  X,
+} from 'lucide-react';
 import type { Task } from '../../types';
 import { formatTime, today } from '../../utils/dates';
 import { useApp } from '../../context/AppContext';
@@ -146,24 +160,25 @@ export default function TaskCard({ task, onComplete, onEdit, onDelete, onResched
             }}
             title="Assign or move task to another life area, roadmap month, or project"
             style={{
-              padding: '2px 6px',
-              fontSize: '0.7rem',
+              padding: '2px 7px',
+              fontSize: 'var(--text-2xs)',
+              minHeight: '22px',
               height: 'auto',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '3px',
-              color: 'var(--text-muted)',
-              borderRadius: '4px',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              background: 'rgba(255, 255, 255, 0.02)',
+              gap: '4px',
+              color: 'var(--text-secondary)',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--border)',
+              background: 'var(--bg-surface-2)',
             }}
           >
-            <ArrowRightLeft size={10} color="#818cf8" />
+            <ArrowRightLeft size={10} color="var(--accent)" />
             <span>Move</span>
           </button>
 
           {task.plannedStartTime && (
-            <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: 'var(--text-muted)', fontSize: '0.75rem' }}>
+            <span className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '3px', color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}>
               <Clock size={11} />
               {formatTime(task.plannedStartTime)}
               {task.estimatedMinutes && ` · ${task.estimatedMinutes}m`}
@@ -171,31 +186,26 @@ export default function TaskCard({ task, onComplete, onEdit, onDelete, onResched
           )}
 
           {isOverdue && (
-            <span className="badge status-rescheduled" style={{ fontSize: '0.7rem' }}>
-              ⚠ Overdue
+            <span className="badge badge-warning" style={{ fontSize: 'var(--text-2xs)' }}>
+              <AlertCircle size={10} />
+              <span>Overdue</span>
             </span>
           )}
 
           {task.status === 'in-progress' && (
-            <span className="badge status-in-progress" style={{ fontSize: '0.7rem' }}>
-              ▶ In Progress
+            <span className="badge badge-info" style={{ fontSize: 'var(--text-2xs)' }}>
+              <Play size={10} />
+              <span>In Progress</span>
             </span>
           )}
 
           {hasSubtasks && (
             <span
-              className="badge"
-              style={{
-                background: 'rgba(56, 189, 248, 0.15)',
-                color: '#38bdf8',
-                fontSize: '0.7rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '3px',
-              }}
+              className="badge badge-info tabular-nums"
+              style={{ fontSize: 'var(--text-2xs)' }}
               title={`${completedSubtasksCount} of ${directSubtasks.length} subtasks completed (${subtaskPercent}%)`}
             >
-              <ListTree size={11} />
+              <ListTree size={10} />
               {completedSubtasksCount}/{directSubtasks.length} ({subtaskPercent}%)
             </span>
           )}
@@ -203,18 +213,21 @@ export default function TaskCard({ task, onComplete, onEdit, onDelete, onResched
 
         {/* Expanded details */}
         {expanded && (
-          <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div style={{ marginTop: 'var(--space-3)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
             {task.description && (
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{task.description}</p>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--leading-normal)' }}>{task.description}</p>
             )}
             {task.notes && (
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>📝 {task.notes}</p>
+              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                <FileText size={12} style={{ flexShrink: 0 }} />
+                <span>{task.notes}</span>
+              </p>
             )}
 
             {/* Actions */}
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-1_5)', flexWrap: 'wrap', marginTop: 'var(--space-1)' }}>
               {!isCompleted && onStart && task.status !== 'in-progress' && (
-                <button className="btn btn-sm btn-primary" onClick={() => onStart(task.id)}>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => onStart(task.id)}>
                   <Play size={12} /> Start
                 </button>
               )}
@@ -225,28 +238,28 @@ export default function TaskCard({ task, onComplete, onEdit, onDelete, onResched
                   setTimeAnchor(e.currentTarget);
                   setIsTimePickerOpen(true);
                 }}
-                title="Set Scheduled Time (Floating Popover)"
+                title="Set Scheduled Time"
               >
                 <Clock size={12} /> {task.startTime || task.plannedStartTime ? (task.startTime || task.plannedStartTime) : 'Set Time'}
               </button>
-              <button className="btn btn-sm btn-secondary" onClick={() => setShowAssignModal(true)}>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowAssignModal(true)}>
                 <ArrowRightLeft size={12} /> Assign / Move
               </button>
-              <button className="btn btn-sm btn-secondary" onClick={() => onEdit(task)}>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={() => onEdit(task)}>
                 <Edit3 size={12} /> Edit
               </button>
               {!isCompleted && (
-                <button className="btn btn-sm btn-secondary" onClick={() => setShowReschedule((v) => !v)}>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowReschedule((v) => !v)}>
                   <CalendarClock size={12} /> Reschedule
                 </button>
               )}
               {confirmDelete ? (
                 <>
-                  <button className="btn btn-sm btn-danger" onClick={() => onDelete(task.id)}>Confirm Delete</button>
-                  <button className="btn btn-sm btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => onDelete(task.id)}>Confirm Delete</button>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
                 </>
               ) : (
-                <button className="btn btn-sm btn-ghost" onClick={() => setConfirmDelete(true)} style={{ color: '#ef4444' }}>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmDelete(true)} style={{ color: 'var(--danger)' }} aria-label="Delete task">
                   <Trash2 size={12} />
                 </button>
               )}
@@ -254,17 +267,19 @@ export default function TaskCard({ task, onComplete, onEdit, onDelete, onResched
 
             {/* Reschedule picker */}
             {showReschedule && (
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.25rem' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', marginTop: 'var(--space-1)' }}>
                 <input
                   type="date"
                   className="input"
-                  style={{ flex: 1, fontSize: '0.8rem', padding: '0.4rem 0.6rem' }}
+                  style={{ flex: 1, fontSize: 'var(--text-xs)', minHeight: '32px', padding: '0.25rem 0.6rem' }}
                   value={rescheduleDate}
                   min={today()}
                   onChange={(e) => setRescheduleDate(e.target.value)}
                 />
-                <button className="btn btn-sm btn-primary" onClick={handleReschedule}>Move</button>
-                <button className="btn btn-sm btn-ghost" onClick={() => setShowReschedule(false)}>✕</button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={handleReschedule}>Move</button>
+                <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => setShowReschedule(false)} aria-label="Cancel reschedule">
+                  <X size={13} />
+                </button>
               </div>
             )}
           </div>
@@ -273,6 +288,7 @@ export default function TaskCard({ task, onComplete, onEdit, onDelete, onResched
 
       {/* Expand toggle */}
       <button
+        type="button"
         className="btn btn-ghost btn-icon"
         onClick={() => setExpanded((v) => !v)}
         aria-label={expanded ? 'Collapse task' : 'Expand task'}
