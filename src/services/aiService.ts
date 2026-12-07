@@ -23,6 +23,44 @@ export interface AiTaskAction {
   };
 }
 
+export const GEMINI_MODEL_OPTIONS = [
+  { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest, active default)' },
+  { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Balanced reasoning & speed)' },
+  { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Everyday coding & agentic tasks)' },
+  { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Compatibility fallback)' },
+] as const;
+
+export const OPENAI_MODEL_OPTIONS = [
+  { value: 'gpt-4.1-mini', label: 'GPT-4.1 mini (Fast, economical — recommended)' },
+  { value: 'gpt-4.1', label: 'GPT-4.1 (High precision)' },
+  { value: 'gpt-4o-mini', label: 'GPT-4o mini (Lightweight fallback)' },
+] as const;
+
+const GEMINI_LEGACY_MODEL_MAP: Record<string, string> = {
+  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-4-hydrogen',
+  'gemini-1.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-1.5-flash-latest': 'gemini-3.5-flash-lite',
+  'gemini-1.5-pro': 'gemini-4-hydrogen',
+};
+
+export function normalizeModelForProvider(provider: 'openai' | 'gemini', model?: string): string {
+  const cleaned = model?.trim();
+  if (provider === 'gemini') {
+    if (!cleaned || !cleaned.startsWith('gemini-')) return 'gemini-3.5-flash-lite';
+    return GEMINI_LEGACY_MODEL_MAP[cleaned] || cleaned;
+  }
+  if (!cleaned || cleaned.startsWith('gemini-')) return 'gpt-4.1-mini';
+  return cleaned;
+}
+
+export function formatProviderDisplayName(provider?: string): string {
+  if (provider === 'openai') return 'OpenAI';
+  if (provider === 'gemini') return 'Google Gemini';
+  return provider || 'AI Provider';
+}
+
 export interface AiStatusResult {
   success: boolean;
   providerConfigured: {
@@ -30,6 +68,21 @@ export interface AiStatusResult {
     gemini: boolean;
   };
   error?: string;
+}
+
+export interface AiConnectionTestResult {
+  success: boolean;
+  provider?: 'openai' | 'gemini';
+  model?: string;
+  requestedProvider?: 'openai' | 'gemini';
+  fallbackUsed?: boolean;
+  latencyMs?: number;
+  errorCode?: string;
+  error?: string;
+  providerConfigured?: {
+    openai: boolean;
+    gemini: boolean;
+  };
 }
 
 export interface ChatMessage {
@@ -104,7 +157,10 @@ export async function checkAiConfig(): Promise<AiStatusResult> {
     const openaiConfigured = Boolean(data.providerConfigured?.openai);
     return {
       success: true,
-      error: !geminiConfigured && !openaiConfigured ? 'Missing API Key in Vercel Env' : undefined,
+      error:
+        !geminiConfigured && !openaiConfigured
+          ? 'No AI provider keys configured on server (GEMINI_API_KEY / OPENAI_API_KEY).'
+          : undefined,
       providerConfigured: {
         openai: openaiConfigured,
         gemini: geminiConfigured,
@@ -122,6 +178,76 @@ export async function checkAiConfig(): Promise<AiStatusResult> {
   }
 }
 
+/**
+ * Tests live connectivity to the specified AI provider & model via `/api/ai`.
+ */
+export async function testAiConnection(
+  provider: 'openai' | 'gemini',
+  model?: string
+): Promise<AiConnectionTestResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const headers = await getAiAuthHeaders(true);
+    const res = await fetch('/api/ai', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'test',
+        provider,
+        model: normalizeModelForProvider(provider, model),
+        allowFallback: false,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.success) {
+      return {
+        success: true,
+        provider: data.provider || provider,
+        model: data.model || normalizeModelForProvider(provider, model),
+        requestedProvider: data.requestedProvider || provider,
+        fallbackUsed: Boolean(data.fallbackUsed),
+        latencyMs: typeof data.latencyMs === 'number' ? data.latencyMs : undefined,
+        providerConfigured: data.providerConfigured,
+      };
+    }
+
+    return {
+      success: false,
+      provider,
+      requestedProvider: provider,
+      errorCode: data?.errorCode,
+      providerConfigured: data?.providerConfigured,
+      error:
+        data?.error ||
+        (res.status === 401
+          ? 'Sign in with a valid account to test live cloud AI connectivity.'
+          : res.status === 429
+            ? 'Rate limit exceeded (20 requests/minute). Wait briefly and try again.'
+            : `Connection test failed (HTTP ${res.status}).`),
+    };
+  } catch (err: unknown) {
+    clearTimeout(timeoutId);
+    if (err instanceof Error && err.name === 'AbortError') {
+      return {
+        success: false,
+        provider,
+        errorCode: 'timeout',
+        error: 'Connection test timed out waiting for the provider.',
+      };
+    }
+    return {
+      success: false,
+      provider,
+      errorCode: 'network_error',
+      error: err instanceof Error ? err.message : 'Unable to reach /api/ai.',
+    };
+  }
+}
+
 export async function parseNaturalLanguageTask(
   instruction: string,
   context: {
@@ -132,9 +258,20 @@ export async function parseNaturalLanguageTask(
   },
   provider?: 'openai' | 'gemini',
   model?: string
-): Promise<{ success: boolean; action?: AiTaskAction; error?: string }> {
+): Promise<{
+  success: boolean;
+  action?: AiTaskAction;
+  error?: string;
+  provider?: string;
+  model?: string;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
+}> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 22_000);
   try {
     const headers = await getAiAuthHeaders(true);
+    const activeTasks = context.tasks.filter((t) => !t.isDeleted);
     const res = await fetch('/api/ai', {
       method: 'POST',
       headers,
@@ -145,7 +282,7 @@ export async function parseNaturalLanguageTask(
         model,
         context: {
           today: context.today,
-          tasks: context.tasks.slice(0, 20).map((t) => ({
+          tasks: activeTasks.slice(0, 20).map((t) => ({
             id: t.id,
             title: t.title,
             lifeArea: t.lifeArea,
@@ -158,21 +295,40 @@ export async function parseNaturalLanguageTask(
           projects: context.projects,
         },
       }),
+      signal: controller.signal,
     });
+    clearTimeout(timeoutId);
 
-    const data = await res.json();
-    if (!res.ok || !data.success) {
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) {
       return {
         success: false,
-        error: data.error || 'Failed to process instruction with AI model.',
+        error:
+          data?.error ||
+          (res.status === 429
+            ? 'Rate limit exceeded (20 requests/minute). Wait briefly and try again.'
+            : res.status === 401
+              ? 'Unauthorized: sign in with a valid account session to run AI task parsing.'
+              : 'Failed to process instruction with AI model.'),
       };
     }
 
     return {
       success: true,
       action: data.result,
+      provider: formatProviderDisplayName(data.provider || provider),
+      model: data.model || model,
+      fallbackUsed: Boolean(data.fallbackUsed),
+      fallbackReason: data.fallbackReason,
     };
   } catch (err: unknown) {
+    clearTimeout(timeoutId);
+    if (err instanceof Error && err.name === 'AbortError') {
+      return {
+        success: false,
+        error: 'AI instruction request timed out. Please try again.',
+      };
+    }
     const msg = err instanceof Error ? err.message : String(err);
     return {
       success: false,
@@ -334,7 +490,16 @@ export async function runAiPrompt(
     newsContext?: NewsContextItem[];
     signal?: AbortSignal;
   }
-): Promise<{ success: boolean; text?: string; error?: string; provider?: string; model?: string }> {
+): Promise<{
+  success: boolean;
+  text?: string;
+  error?: string;
+  errorCode?: string;
+  provider?: string;
+  model?: string;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
+}> {
   const fullPrompt = systemInstruction
     ? `${options?.allowSearch ? '' : '[NO_SEARCH]\n'}SYSTEM INSTRUCTIONS:\n${systemInstruction}\n\nUSER REQUEST:\n${prompt}`
     : `${options?.allowSearch ? '' : '[NO_SEARCH]\n'}${prompt}`;
@@ -369,29 +534,33 @@ export async function runAiPrompt(
       return {
         success: true,
         text: data.reply,
-        provider: data.provider || (options?.provider === 'openai' ? 'OpenAI' : 'Google Gemini'),
+        provider: formatProviderDisplayName(data.provider || options?.provider || 'gemini'),
         model: data.model || options?.model || 'gemini-3.5-flash-lite',
+        fallbackUsed: Boolean(data.fallbackUsed),
+        fallbackReason: data.fallbackReason,
       };
     }
 
     return {
       success: false,
+      errorCode: data?.errorCode,
       error:
         data?.error ||
         (res.status === 429
           ? 'Rate limit exceeded (20 requests/minute). Please wait a moment and try again.'
           : res.status === 401
-          ? 'Unauthorized: sign in with a valid account session to use AI execution.'
-          : `AI request failed (HTTP ${res.status}). Check your API key in Settings -> AI Execution.`),
+          ? 'Unauthorized: sign in with a valid account session to use cloud AI execution.'
+          : `AI request failed (HTTP ${res.status}). Check your provider configuration in Settings -> AI Execution.`),
     };
   } catch (err: unknown) {
     clearTimeout(timeoutId);
     if (err instanceof Error && err.name === 'AbortError') {
-      return { success: false, error: 'AI request timed out or was cancelled.' };
+      return { success: false, errorCode: 'timeout', error: 'AI request timed out or was cancelled.' };
     }
     const msg = err instanceof Error ? err.message : String(err);
     return {
       success: false,
+      errorCode: 'network_error',
       error: `Unable to reach AI endpoint (/api/ai): ${msg}`,
     };
   }
@@ -411,7 +580,16 @@ export async function sendLiveAiChat(
   provider: 'openai' | 'gemini' = 'gemini',
   model?: string,
   signal?: AbortSignal
-): Promise<{ success: boolean; reply: string; provider: string; model: string; error?: string }> {
+): Promise<{
+  success: boolean;
+  reply: string;
+  provider: string;
+  model: string;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
+  errorCode?: string;
+  error?: string;
+}> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 22_000);
   if (signal) {
@@ -477,8 +655,10 @@ export async function sendLiveAiChat(
       return {
         success: true,
         reply: data.reply,
-        provider: data.provider || (provider === 'openai' ? 'OpenAI' : 'Google Gemini'),
-        model: data.model || model || (provider === 'openai' ? 'gpt-4.1-mini' : 'gemini-3.5-flash-lite'),
+        provider: formatProviderDisplayName(data.provider || provider),
+        model: data.model || normalizeModelForProvider(provider, model),
+        fallbackUsed: Boolean(data.fallbackUsed),
+        fallbackReason: data.fallbackReason,
       };
     }
 
@@ -487,14 +667,15 @@ export async function sendLiveAiChat(
       (res.status === 429
         ? 'Too Many Requests: rate limit of 20 requests/minute exceeded. Please wait briefly before retrying.'
         : res.status === 401
-        ? 'Unauthorized: sign in with a valid Supabase session to use AI.'
+        ? 'Unauthorized: sign in with a valid account session to use cloud AI (Guest mode runs offline).'
         : `Server returned HTTP ${res.status}.`);
 
     return {
       success: false,
-      reply: `⚠️ **AI Execution Error:** ${errMsg}\n\nVerify \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` in **Settings → AI Execution** or your Vercel environment variables.`,
-      provider: provider === 'openai' ? 'OpenAI' : 'Google Gemini',
+      reply: `⚠️ **AI Execution Error:** ${errMsg}\n\nOpen **Settings → AI Execution** to verify provider configuration or test your connection.`,
+      provider: formatProviderDisplayName(provider),
       model: model || 'unconfigured',
+      errorCode: data?.errorCode,
       error: errMsg,
     };
   } catch (err: unknown) {
@@ -661,7 +842,7 @@ export async function sendAiChatMessage(
   if (typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2_500);
+      const timeoutId = setTimeout(() => controller.abort(), 15_000);
       const headers = await getAiAuthHeaders(true);
       const res = await fetch('/api/ai', {
         method: 'POST',
@@ -682,8 +863,8 @@ export async function sendAiChatMessage(
           return {
             success: true,
             reply: data.reply || data.message?.content,
-            provider: provider === 'openai' ? 'OpenAI ChatGPT' : 'Google Gemini',
-            model: provider === 'openai' ? 'gpt-4.1-mini' : 'gemini-3.5-flash-lite',
+            provider: formatProviderDisplayName(data.provider || provider),
+            model: data.model || normalizeModelForProvider(provider),
           };
         }
       }

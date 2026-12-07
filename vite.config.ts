@@ -1,40 +1,74 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { handleHttpAiRequest } from './api/ai.ts'
+
+const SERVER_ENV_KEYS = [
+  'GEMINI_API_KEY',
+  'OPENAI_API_KEY',
+  'VITE_GEMINI_API_KEY',
+  'VITE_OPENAI_API_KEY',
+  'SUPABASE_URL',
+  'VITE_SUPABASE_URL',
+  'SUPABASE_ANON_KEY',
+  'VITE_SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+] as const;
+
+function hydrateServerProcessEnv(mode: string, rootDir: string): void {
+  const loaded = loadEnv(mode, rootDir, '');
+  const envTarget = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  if (!envTarget) return;
+  for (const key of SERVER_ENV_KEYS) {
+    if (!envTarget[key] && loaded[key]) {
+      envTarget[key] = loaded[key];
+    }
+  }
+}
+
+function attachAiMiddleware(
+  middlewares: { use: (path: string, handler: (req: any, res: any) => Promise<void> | void) => void }
+): void {
+  middlewares.use('/api/ai', async (req, res) => {
+    if (req.method === 'GET') {
+      const response = await handleHttpAiRequest('GET', req.headers, req.socket?.remoteAddress, undefined);
+      for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
+      res.statusCode = response.status;
+      res.end(JSON.stringify(response.body));
+      return;
+    }
+    if (req.method === 'POST') {
+      let body = '';
+      req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
+      req.on('end', async () => {
+        try {
+          const response = await handleHttpAiRequest('POST', req.headers, req.socket?.remoteAddress, body);
+          for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
+          res.statusCode = response.status;
+          res.end(JSON.stringify(response.body));
+        } catch {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Internal server error.' }));
+        }
+      });
+      return;
+    }
+    res.statusCode = 405;
+    res.end();
+  });
+}
 
 function aiApiPlugin(): Plugin {
   return {
     name: 'ai-api-middleware',
     configureServer(server) {
-      server.middlewares.use('/api/ai', async (req, res) => {
-        if (req.method === 'GET') {
-          const response = await handleHttpAiRequest('GET', req.headers, req.socket?.remoteAddress, undefined);
-          for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
-          res.statusCode = response.status;
-          res.end(JSON.stringify(response.body));
-          return;
-        }
-        if (req.method === 'POST') {
-          let body = '';
-          req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-          req.on('end', async () => {
-            try {
-              const response = await handleHttpAiRequest('POST', req.headers, req.socket?.remoteAddress, body);
-              for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
-              res.statusCode = response.status;
-              res.end(JSON.stringify(response.body));
-            } catch {
-              res.statusCode = 500;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ success: false, error: 'Internal server error.' }));
-            }
-          });
-          return;
-        }
-        res.statusCode = 405;
-        res.end();
-      });
+      hydrateServerProcessEnv(server.config.mode, server.config.root || process.cwd());
+      attachAiMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      hydrateServerProcessEnv(server.config.mode, server.config.root || process.cwd());
+      attachAiMiddleware(server.middlewares);
     },
   };
 }

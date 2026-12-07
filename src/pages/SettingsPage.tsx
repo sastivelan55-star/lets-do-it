@@ -40,7 +40,16 @@ import { useAuth } from '../context/AuthContext';
 import Modal from '../components/ui/Modal';
 import EmptyStateCard from '../components/common/EmptyStateCard';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
-import { checkAiConfig, type AiStatusResult } from '../services/aiService';
+import {
+  checkAiConfig,
+  testAiConnection,
+  normalizeModelForProvider,
+  formatProviderDisplayName,
+  GEMINI_MODEL_OPTIONS,
+  OPENAI_MODEL_OPTIONS,
+  type AiStatusResult,
+  type AiConnectionTestResult,
+} from '../services/aiService';
 import type {
   CustomLifeArea,
   AppearanceSettings,
@@ -1349,23 +1358,25 @@ function AiProvidersSettings({
   settings: AiSettings;
   onSave: (ai: AiSettings) => Promise<void>;
 }) {
-  const [provider, setProvider] = useState<'openai' | 'gemini'>(settings.provider || 'gemini');
-  const [model, setModel] = useState(
-    settings.model && !settings.model.startsWith('gemini-1.5')
-      ? settings.model
-      : provider === 'gemini'
-        ? 'gemini-3.5-flash-lite'
-        : 'gpt-4.1-mini'
+  const initialProvider: 'openai' | 'gemini' = settings.provider === 'openai' ? 'openai' : 'gemini';
+  const [provider, setProvider] = useState<'openai' | 'gemini'>(initialProvider);
+  const [model, setModel] = useState(() =>
+    normalizeModelForProvider(initialProvider, settings.model)
   );
   const [status, setStatus] = useState<AiStatusResult | null>(null);
-  const [isTesting, setIsTesting] = useState(false);
+  const [testResult, setTestResult] = useState<AiConnectionTestResult | null>(null);
+  const [isCheckingConfig, setIsCheckingConfig] = useState(false);
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
 
+  // Sync local form state when cloud/IndexedDB settings finish hydrating
   useEffect(() => {
-    runCheck();
-  }, []);
+    const nextProvider: 'openai' | 'gemini' = settings.provider === 'openai' ? 'openai' : 'gemini';
+    setProvider(nextProvider);
+    setModel(normalizeModelForProvider(nextProvider, settings.model));
+  }, [settings.provider, settings.model]);
 
-  const runCheck = async () => {
-    setIsTesting(true);
+  const runConfigCheck = async () => {
+    setIsCheckingConfig(true);
     try {
       const res = await checkAiConfig();
       setStatus(res);
@@ -1379,31 +1390,128 @@ function AiProvidersSettings({
         }
       }
     } finally {
-      setIsTesting(false);
+      setIsCheckingConfig(false);
     }
   };
+
+  useEffect(() => {
+    void runConfigCheck();
+  }, []);
 
   const handleProviderChange = (p: 'openai' | 'gemini') => {
     setProvider(p);
     setModel(p === 'gemini' ? 'gemini-3.5-flash-lite' : 'gpt-4.1-mini');
+    setTestResult(null);
+  };
+
+  const handleTestConnection = async () => {
+    setIsTestingConnection(true);
+    setTestResult(null);
+    try {
+      await runConfigCheck();
+      const res = await testAiConnection(provider, model);
+      setTestResult(res);
+      if (res.providerConfigured) {
+        setStatus({
+          success: true,
+          providerConfigured: res.providerConfigured,
+        });
+      }
+    } finally {
+      setIsTestingConnection(false);
+    }
   };
 
   const handleSave = async () => {
     await onSave({
       provider,
-      model,
+      model: normalizeModelForProvider(provider, model),
     });
   };
+
+  const isSelectedConfigured = Boolean(status?.providerConfigured?.[provider]);
+  const secondaryProvider: 'openai' | 'gemini' = provider === 'gemini' ? 'openai' : 'gemini';
+  const isFallbackReady = Boolean(status?.providerConfigured?.[secondaryProvider]);
+  const modelOptions = provider === 'gemini' ? GEMINI_MODEL_OPTIONS : OPENAI_MODEL_OPTIONS;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <div className="card">
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Bot size={18} color="#818cf8" /> AI Providers & Execution System
-        </h2>
-        <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 0 1.25rem 0' }}>
-          Life OS connects to official AI APIs through a secure serverless architecture. API keys are kept safe on the server and are never bundled in browser code.
-        </p>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <div>
+            <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Bot size={18} color="#818cf8" /> AI Providers & Execution System
+            </h2>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
+              Secret AI API keys stay strictly on the server (`/api/ai`) and are never exposed or sent to the browser.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={runConfigCheck}
+            disabled={isCheckingConfig}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <RefreshCw size={13} className={isCheckingConfig ? 'animate-spin' : ''} />
+            <span>{isCheckingConfig ? 'Checking…' : 'Refresh Availability'}</span>
+          </button>
+        </div>
+
+        {/* Active Configuration Overview */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+            gap: '0.75rem',
+            padding: '0.9rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--bg-surface-2)',
+            border: '1px solid var(--border)',
+            marginBottom: '1.25rem',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Active Provider
+            </div>
+            <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
+              {formatProviderDisplayName(provider)}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Active Model
+            </div>
+            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--accent)', fontFamily: 'var(--font-mono)', marginTop: '2px', wordBreak: 'break-word' }}>
+              {model}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Credential Status
+            </div>
+            <div style={{ marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <span className={`badge ${isSelectedConfigured ? 'badge-success' : 'badge-warning'}`}>
+                {status ? (isSelectedConfigured ? 'Configured on Server' : 'Key Missing') : 'Checking…'}
+              </span>
+              {isFallbackReady && (
+                <span className="badge badge-info" title="Automatic secondary failover is ready">
+                  {formatProviderDisplayName(secondaryProvider)} Fallback Ready
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* Provider Switcher */}
         <div className="form-grid-2" style={{ marginBottom: '1.25rem' }}>
@@ -1411,6 +1519,7 @@ function AiProvidersSettings({
             onClick={() => handleProviderChange('gemini')}
             role="button"
             tabIndex={0}
+            aria-pressed={provider === 'gemini'}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleProviderChange('gemini'); } }}
             style={{
               cursor: 'pointer',
@@ -1423,13 +1532,9 @@ function AiProvidersSettings({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '8px' }}>
               <strong style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>Google Gemini</strong>
               {status?.providerConfigured?.gemini ? (
-                <span className="badge badge-success">
-                  Connected
-                </span>
+                <span className="badge badge-success">Available</span>
               ) : (
-                <span className="badge badge-warning">
-                  Unconfigured
-                </span>
+                <span className="badge badge-warning">Key Missing</span>
               )}
             </div>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
@@ -1441,6 +1546,7 @@ function AiProvidersSettings({
             onClick={() => handleProviderChange('openai')}
             role="button"
             tabIndex={0}
+            aria-pressed={provider === 'openai'}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleProviderChange('openai'); } }}
             style={{
               cursor: 'pointer',
@@ -1453,13 +1559,9 @@ function AiProvidersSettings({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '8px' }}>
               <strong style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>OpenAI</strong>
               {status?.providerConfigured?.openai ? (
-                <span className="badge badge-success">
-                  Connected
-                </span>
+                <span className="badge badge-success">Available</span>
               ) : (
-                <span className="badge badge-warning">
-                  Unconfigured
-                </span>
+                <span className="badge badge-warning">Key Missing</span>
               )}
             </div>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
@@ -1470,31 +1572,30 @@ function AiProvidersSettings({
 
         {/* Model Selection */}
         <div style={{ marginBottom: '1.25rem' }}>
-          <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+          <label
+            htmlFor="ai-model-select"
+            style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.4rem' }}
+          >
             Model Selection
           </label>
           <select
+            id="ai-model-select"
             className="input select"
             value={model}
-            onChange={(e) => setModel(e.target.value)}
+            onChange={(e) => {
+              setModel(e.target.value);
+              setTestResult(null);
+            }}
           >
-            {provider === 'gemini' ? (
-              <>
-                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fastest, low-cost — default)</option>
-                <option value="gemini-3.8-flash">Gemini 3.8 Flash (Balanced reasoning &amp; speed)</option>
-                <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Everyday coding &amp; agentic tasks)</option>
-              </>
-            ) : (
-              <>
-                <option value="gpt-4.1-mini">GPT-4.1 mini (Fast, economical, recommended)</option>
-                <option value="gpt-4.1">GPT-4.1 (High precision)</option>
-                <option value="gpt-4o-mini">GPT-4o mini (Legacy lightweight)</option>
-              </>
-            )}
+            {modelOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
         </div>
 
-        {/* Setup instructions for Vercel */}
+        {/* Live Connection Test Panel */}
         <div
           style={{
             background: 'var(--bg-surface-2)',
@@ -1505,45 +1606,71 @@ function AiProvidersSettings({
             fontSize: '0.82rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <strong style={{ color: 'var(--text-primary)' }}>Vercel Deployment Environment Setup</strong>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              {status && (
-                <span
-                  className="badge"
-                  style={{
-                    fontSize: '0.72rem',
-                    background: status.providerConfigured?.[provider]
-                      ? 'rgba(16, 185, 129, 0.15)'
-                      : 'rgba(245, 158, 11, 0.15)',
-                    color: status.providerConfigured?.[provider] ? '#10b981' : '#f59e0b',
-                  }}
-                >
-                  {status.providerConfigured?.[provider]
-                    ? '✓ Connected'
-                    : status.error || 'Missing API Key in Vercel Env'}
-                </span>
-              )}
-              <button
-                className="btn btn-ghost btn-xs"
-                onClick={runCheck}
-                disabled={isTesting}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-              >
-                <RefreshCw size={12} className={isTesting ? 'animate-spin' : ''} /> Test Connection
-              </button>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.65rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div>
+              <strong style={{ color: 'var(--text-primary)', display: 'block' }}>Provider Connection Test & Server Setup</strong>
+              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                Runs an authenticated request through <code>/api/ai</code> using server-held credentials.
+              </span>
             </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleTestConnection}
+              disabled={isTestingConnection}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <RefreshCw size={13} className={isTestingConnection ? 'animate-spin' : ''} />
+              <span>{isTestingConnection ? 'Testing Provider…' : `Test ${formatProviderDisplayName(provider)}`}</span>
+            </button>
           </div>
+
+          {testResult && (
+            <div
+              className={`alert ${testResult.success ? 'alert-success' : 'alert-error'}`}
+              role={testResult.success ? 'status' : 'alert'}
+              style={{ marginBottom: '0.85rem', flexDirection: 'column', gap: '0.25rem' }}
+            >
+              <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>
+                {testResult.success
+                  ? `✓ ${formatProviderDisplayName(testResult.provider)} Connected`
+                  : `✗ ${formatProviderDisplayName(provider)} Connection Failed`}
+              </div>
+              <div style={{ fontSize: '0.78rem' }}>
+                {testResult.success
+                  ? `Verified model ${testResult.model}${typeof testResult.latencyMs === 'number' ? ` (${testResult.latencyMs}ms)` : ''}.`
+                  : testResult.error}
+              </div>
+            </div>
+          )}
+
+          {!testResult && status && !isSelectedConfigured && (
+            <div className="alert alert-warning" role="status" style={{ marginBottom: '0.85rem' }}>
+              <span>
+                <strong>{formatProviderDisplayName(provider)} is not configured.</strong>{' '}
+                Add <code>{provider === 'gemini' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY'}</code> to your server environment
+                {isFallbackReady
+                  ? `, or switch to ${formatProviderDisplayName(secondaryProvider)} above.`
+                  : ' and restart/redeploy.'}
+              </span>
+            </div>
+          )}
+
           <ol style={{ paddingLeft: '1.25rem', margin: 0, color: 'var(--text-secondary)', lineHeight: 1.7 }}>
-            <li>Go to your project in the <strong>Vercel Dashboard</strong>.</li>
-            <li>Navigate to <strong>Settings → Environment Variables</strong>.</li>
-            <li>Add <code>GEMINI_API_KEY</code> or <code>OPENAI_API_KEY</code> with your secret key from Google AI Studio or OpenAI.</li>
-            <li>Redeploy or promote changes. Your serverless <code>/api/ai</code> endpoint will automatically authenticate.</li>
+            <li>
+              <strong>Local Development:</strong> Add <code>GEMINI_API_KEY</code> and/or <code>OPENAI_API_KEY</code> to <code>.env.local</code> in the project root and restart <code>npm run dev</code>.
+            </li>
+            <li>
+              <strong>Vercel Production:</strong> Open <strong>Vercel Dashboard → Project → Settings → Environment Variables</strong> and add <code>GEMINI_API_KEY</code> / <code>OPENAI_API_KEY</code>, then redeploy.
+            </li>
+            <li>
+              Keep secret AI keys strictly server-side (never prefix secret AI keys with <code>VITE_</code>). Fallback only triggers if a secondary provider key is also configured.
+            </li>
           </ol>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button className="btn btn-primary" onClick={handleSave}>
+          <button type="button" className="btn btn-primary" onClick={handleSave}>
             Save AI Settings
           </button>
         </div>

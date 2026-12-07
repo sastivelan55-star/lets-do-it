@@ -19,6 +19,9 @@ export interface ChatMessage {
     label: string;
     section: string;
   };
+  provider?: string;
+  model?: string;
+  fallbackNotice?: string;
   isError?: boolean;
 }
 

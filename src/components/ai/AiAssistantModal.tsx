@@ -14,6 +14,7 @@ import {
   checkAiConfig,
   parseNaturalLanguageTask,
   executeAiAction,
+  normalizeModelForProvider,
   type AiTaskAction,
   type AiStatusResult
 } from '../../services/aiService';
@@ -71,7 +72,7 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
   if (!isOpen) return null;
 
   const activeProvider = settings.aiSettings?.provider || (configStatus?.providerConfigured?.gemini ? 'gemini' : 'openai');
-  const activeModel = settings.aiSettings?.model || (activeProvider === 'gemini' ? 'gemini-1.5-flash' : 'gpt-4o-mini');
+  const activeModel = normalizeModelForProvider(activeProvider, settings.aiSettings?.model);
   const isConfigured = Boolean(
     configStatus?.providerConfigured?.openai || configStatus?.providerConfigured?.gemini
   );

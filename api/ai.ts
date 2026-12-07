@@ -39,10 +39,22 @@ export interface NewsContextItem {
   url?: string;
 }
 
+export type AiProviderName = 'openai' | 'gemini';
+export type AiProviderErrorCode =
+  | 'missing_key'
+  | 'invalid_key'
+  | 'rate_limit'
+  | 'timeout'
+  | 'model_not_found'
+  | 'provider_error'
+  | 'network_error'
+  | 'parse_error';
+
 export interface AiApiRequest {
-  action: 'status' | 'parse_instruction' | 'summarize' | 'chat';
-  provider?: 'openai' | 'gemini';
+  action: 'status' | 'test' | 'parse_instruction' | 'summarize' | 'chat';
+  provider?: AiProviderName;
   model?: string;
+  allowFallback?: boolean;
   prompt?: string;
   messages?: ChatMessage[];
   newsContext?: NewsContextItem[];
@@ -56,6 +68,13 @@ export interface AiApiRequest {
 
 export interface AiApiResponse {
   success: boolean;
+  provider?: AiProviderName;
+  model?: string;
+  requestedProvider?: AiProviderName;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
+  latencyMs?: number;
+  errorCode?: AiProviderErrorCode;
   providerConfigured?: {
     openai: boolean;
     gemini: boolean;
@@ -109,23 +128,124 @@ Rules:
 5. Match the closest lifeArea from the available areas. Default to "technical" if coding/DSA related.
 6. Calculate dates accurately relative to {TODAY}.`;
 
-// Helper to execute Gemini generateContent with fallback models
+export const AI_PROVIDER_TIMEOUT_MS = 18_000;
+export const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+export const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-4-hydrogen',
+  'gemini-2.5-flash-lite',
+] as const;
+
+export const OPENAI_DEFAULT_MODEL = 'gpt-4.1-mini';
+export const OPENAI_FALLBACK_MODELS = ['gpt-4.1-mini', 'gpt-4o-mini'] as const;
+
+const GEMINI_MODEL_ALIASES: Record<string, string> = {
+  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-4-hydrogen',
+  'gemini-1.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-1.5-flash-latest': 'gemini-3.5-flash-lite',
+  'gemini-1.5-pro': 'gemini-4-hydrogen',
+};
+
+const PLACEHOLDER_KEY_PATTERNS = [
+  'your-gemini-api-key',
+  'your-openai-api-key',
+  'your-api-key',
+  'example-api-key',
+  'replace-with',
+  'changeme',
+];
+
+export function isValidConfiguredKey(value: string | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return !PLACEHOLDER_KEY_PATTERNS.some((pattern) => lower.includes(pattern));
+}
+
+export function resolveGeminiModel(requestedModel?: string): string {
+  const cleaned = requestedModel?.trim();
+  if (!cleaned || !cleaned.startsWith('gemini-')) {
+    return GEMINI_DEFAULT_MODEL;
+  }
+  return GEMINI_MODEL_ALIASES[cleaned] || cleaned;
+}
+
+export function resolveOpenAiModel(requestedModel?: string): string {
+  const cleaned = requestedModel?.trim();
+  if (!cleaned || cleaned.startsWith('gemini-')) {
+    return OPENAI_DEFAULT_MODEL;
+  }
+  return cleaned;
+}
+
+interface ProviderCallResult {
+  success: boolean;
+  text?: string;
+  model?: string;
+  errorCode?: AiProviderErrorCode;
+  error?: string;
+}
+
+function logServerAiDiagnostic(
+  provider: AiProviderName,
+  model: string,
+  errorCode: AiProviderErrorCode,
+  httpStatus?: number
+): void {
+  try {
+    console.error(
+      `[api/ai] provider=${provider} model=${model} category=${errorCode}${httpStatus ? ` status=${httpStatus}` : ''}`
+    );
+  } catch {
+    // Logging must never throw
+  }
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Helper to execute Gemini generateContent with valid fallback models & explicit error classification
 async function callGeminiApi(
   geminiKey: string,
   systemInstruction: string,
   userPrompt: string,
-  preferredModel?: string
-): Promise<{ success: boolean; text?: string; error?: string }> {
-  const modelsToTry = [
-    preferredModel,
-    'gemini-3.5-flash-lite',
-    'gemini-3.8-flash',
-    'gemini-4-hydrogen',
-  ].filter(Boolean) as string[];
+  preferredModel?: string,
+  options?: { maxOutputTokens?: number; timeoutMs?: number; allowModelFallback?: boolean }
+): Promise<ProviderCallResult> {
+  const primaryModel = resolveGeminiModel(preferredModel);
+  const candidateList =
+    options?.allowModelFallback === false
+      ? [primaryModel]
+      : [primaryModel, ...GEMINI_FALLBACK_MODELS].filter(
+          (model, idx, arr) => arr.indexOf(model) === idx
+        );
 
-  let lastError = 'AI service is temporarily unavailable. Please try again.';
+  const timeoutMs = options?.timeoutMs ?? AI_PROVIDER_TIMEOUT_MS;
+  const maxOutputTokens = options?.maxOutputTokens ?? 2000;
 
-  for (const model of modelsToTry) {
+  let lastErrorCode: AiProviderErrorCode = 'provider_error';
+  let lastError = 'Gemini service is temporarily unavailable. Please try again.';
+
+  for (const model of candidateList) {
     try {
       const safeModel = encodeURIComponent(model);
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${safeModel}:generateContent?key=${geminiKey}`;
@@ -134,51 +254,241 @@ async function callGeminiApi(
         contents: [{ parts: [{ text: userPrompt }] }],
         generationConfig: {
           temperature: 0.7,
-          maxOutputTokens: 2000,
+          maxOutputTokens,
         },
       };
-      const useGrounding = systemInstruction.includes('LIVE DATE & REAL-TIME GROUNDING');
+      const useGrounding =
+        systemInstruction.includes('LIVE DATE & REAL-TIME GROUNDING') &&
+        !model.startsWith('gemini-1.');
       const requestBody = useGrounding
         ? { ...basePayload, tools: [{ google_search: {} }] }
         : basePayload;
 
-      let res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-      });
+      let res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
+        },
+        timeoutMs
+      );
 
-      // Retry cleanly without search tool if a specific model version rejects tools
+      let errBodyText = '';
       if (!res.ok && useGrounding) {
-        const errPreview = await res.text().catch(() => '');
-        if (res.status === 400 || errPreview.toLowerCase().includes('tool') || errPreview.toLowerCase().includes('search')) {
-          res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(basePayload),
-          });
-        } else {
-          lastError = 'AI service is temporarily unavailable. Please try again.';
-          continue;
+        errBodyText = await res.text().catch(() => '');
+        const lowerErr = errBodyText.toLowerCase();
+        if (res.status === 400 && (lowerErr.includes('tool') || lowerErr.includes('search'))) {
+          res = await fetchWithTimeout(
+            endpoint,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(basePayload),
+            },
+            timeoutMs
+          );
+          errBodyText = '';
         }
       }
 
       if (res.ok) {
-        const data = (await res.json()) as any;
-        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const data = (await res.json().catch(() => null)) as any;
+        if (!data) {
+          logServerAiDiagnostic('gemini', model, 'parse_error', res.status);
+          lastErrorCode = 'parse_error';
+          lastError = 'Gemini returned an unreadable response. Please try again.';
+          continue;
+        }
+        const candidate = data?.candidates?.[0];
+        const parts = candidate?.content?.parts || [];
         const text = parts.map((p: any) => p?.text || '').join('').trim();
         if (text) {
-          return { success: true, text };
+          return { success: true, text, model };
         }
-      } else {
-        lastError = 'AI service returned an error response. Please try again.';
+        const finishReason = String(candidate?.finishReason || '');
+        logServerAiDiagnostic('gemini', model, 'provider_error', res.status);
+        lastErrorCode = 'provider_error';
+        lastError =
+          finishReason === 'SAFETY' || finishReason === 'RECITATION'
+            ? 'Gemini filtered this response for safety policy reasons. Please rephrase your prompt.'
+            : 'Gemini returned an empty response. Please try again.';
+        continue;
       }
-    } catch {
-      lastError = 'AI service is temporarily unavailable. Please try again.';
+
+      const rawError = errBodyText || (await res.text().catch(() => ''));
+      const lowerMsg = rawError.toLowerCase();
+
+      if (
+        res.status === 401 ||
+        res.status === 403 ||
+        lowerMsg.includes('api_key_invalid') ||
+        lowerMsg.includes('api key not valid') ||
+        lowerMsg.includes('permission_denied')
+      ) {
+        logServerAiDiagnostic('gemini', model, 'invalid_key', res.status);
+        return {
+          success: false,
+          model,
+          errorCode: 'invalid_key',
+          error: 'Gemini API key is invalid or unauthorized. Verify GEMINI_API_KEY in AI Settings or server configuration.',
+        };
+      }
+
+      if (
+        res.status === 429 ||
+        lowerMsg.includes('quota') ||
+        lowerMsg.includes('resource_exhausted') ||
+        lowerMsg.includes('rate limit')
+      ) {
+        logServerAiDiagnostic('gemini', model, 'rate_limit', res.status);
+        return {
+          success: false,
+          model,
+          errorCode: 'rate_limit',
+          error: 'Gemini rate limit or quota exceeded. Please try again shortly or switch to OpenAI in AI Settings.',
+        };
+      }
+
+      if (res.status === 404 || lowerMsg.includes('not found') || lowerMsg.includes('is not supported for')) {
+        logServerAiDiagnostic('gemini', model, 'model_not_found', res.status);
+        lastErrorCode = 'model_not_found';
+        lastError = 'Configured Gemini model is unavailable. Select a supported Gemini model in AI Settings.';
+        continue;
+      }
+
+      logServerAiDiagnostic('gemini', model, 'provider_error', res.status);
+      lastErrorCode = 'provider_error';
+      lastError = 'Gemini service returned an error response. Please try again.';
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        logServerAiDiagnostic('gemini', model, 'timeout');
+        return {
+          success: false,
+          model,
+          errorCode: 'timeout',
+          error: 'Gemini request timed out. Please try again.',
+        };
+      }
+      logServerAiDiagnostic('gemini', model, 'network_error');
+      lastErrorCode = 'network_error';
+      lastError = 'Unable to reach Gemini right now. Please try again.';
     }
   }
 
-  return { success: false, error: lastError };
+  return { success: false, errorCode: lastErrorCode, error: lastError };
+}
+
+async function callOpenAiApi(
+  openaiKey: string,
+  systemInstruction: string,
+  messages: ChatMessage[],
+  preferredModel?: string,
+  options?: { maxTokens?: number; timeoutMs?: number; allowModelFallback?: boolean }
+): Promise<ProviderCallResult> {
+  const primaryModel = resolveOpenAiModel(preferredModel);
+  const candidateList =
+    options?.allowModelFallback === false
+      ? [primaryModel]
+      : [primaryModel, ...OPENAI_FALLBACK_MODELS].filter(
+          (model, idx, arr) => arr.indexOf(model) === idx
+        );
+
+  const timeoutMs = options?.timeoutMs ?? AI_PROVIDER_TIMEOUT_MS;
+  const maxTokens = options?.maxTokens ?? 1500;
+
+  let lastErrorCode: AiProviderErrorCode = 'provider_error';
+  let lastError = 'OpenAI service is temporarily unavailable. Please try again.';
+
+  for (const model of candidateList) {
+    try {
+      const res = await fetchWithTimeout(
+        'https://api.openai.com/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: systemInstruction },
+              ...messages.map((m) => ({ role: m.role, content: m.content })),
+            ],
+            temperature: 0.7,
+            max_tokens: maxTokens,
+          }),
+        },
+        timeoutMs
+      );
+
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as any;
+        const text = String(data?.choices?.[0]?.message?.content || '').trim();
+        if (text) {
+          return { success: true, text, model };
+        }
+        logServerAiDiagnostic('openai', model, 'provider_error', res.status);
+        lastErrorCode = 'provider_error';
+        lastError = 'OpenAI returned an empty response. Please try again.';
+        continue;
+      }
+
+      const rawError = await res.text().catch(() => '');
+      const lowerMsg = rawError.toLowerCase();
+
+      if (res.status === 401 || res.status === 403 || lowerMsg.includes('invalid_api_key')) {
+        logServerAiDiagnostic('openai', model, 'invalid_key', res.status);
+        return {
+          success: false,
+          model,
+          errorCode: 'invalid_key',
+          error: 'OpenAI API key is invalid or unauthorized. Verify OPENAI_API_KEY in AI Settings or server configuration.',
+        };
+      }
+
+      if (
+        res.status === 429 ||
+        lowerMsg.includes('insufficient_quota') ||
+        lowerMsg.includes('rate_limit')
+      ) {
+        logServerAiDiagnostic('openai', model, 'rate_limit', res.status);
+        return {
+          success: false,
+          model,
+          errorCode: 'rate_limit',
+          error: 'OpenAI rate limit or quota exceeded. Please try again shortly or switch to Gemini in AI Settings.',
+        };
+      }
+
+      if (res.status === 404 || lowerMsg.includes('model_not_found')) {
+        logServerAiDiagnostic('openai', model, 'model_not_found', res.status);
+        lastErrorCode = 'model_not_found';
+        lastError = 'Configured OpenAI model is unavailable. Select another OpenAI model in AI Settings.';
+        continue;
+      }
+
+      logServerAiDiagnostic('openai', model, 'provider_error', res.status);
+      lastErrorCode = 'provider_error';
+      lastError = 'OpenAI service returned an error response. Please try again.';
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        logServerAiDiagnostic('openai', model, 'timeout');
+        return {
+          success: false,
+          model,
+          errorCode: 'timeout',
+          error: 'OpenAI request timed out. Please try again.',
+        };
+      }
+      logServerAiDiagnostic('openai', model, 'network_error');
+      lastErrorCode = 'network_error';
+      lastError = 'Unable to reach OpenAI right now. Please try again.';
+    }
+  }
+
+  return { success: false, errorCode: lastErrorCode, error: lastError };
 }
 
 // ─── Strict Input Validation ─────────────────────────────────────────────────
@@ -188,7 +498,7 @@ export const MAX_AI_MESSAGES_COUNT = 50;
 export const MAX_AI_TOTAL_MESSAGES_CHARS = 50_000;
 export const MAX_AI_NEWS_CONTEXT_ITEMS = 30;
 
-const ALLOWED_AI_ACTIONS = new Set(['status', 'parse_instruction', 'summarize', 'chat']);
+const ALLOWED_AI_ACTIONS = new Set(['status', 'test', 'parse_instruction', 'summarize', 'chat']);
 const ALLOWED_AI_PROVIDERS = new Set(['openai', 'gemini']);
 const ALLOWED_MESSAGE_ROLES = new Set(['user', 'assistant', 'system']);
 const SAFE_MODEL_NAME_REGEX = /^[a-zA-Z0-9._-]{1,80}$/;
@@ -313,6 +623,10 @@ export function validateAiRequestPayload(
     if (typeof candidate.model !== 'string' || !SAFE_MODEL_NAME_REGEX.test(candidate.model)) {
       return { valid: false, status: 400, error: 'Invalid AI model identifier.' };
     }
+  }
+
+  if (candidate.allowFallback !== undefined && typeof candidate.allowFallback !== 'boolean') {
+    return { valid: false, status: 400, error: 'Invalid allowFallback flag: expected boolean.' };
   }
 
   if (candidate.newsContext !== undefined) {
@@ -524,36 +838,226 @@ export async function verifySupabaseSessionToken(
   }
 }
 
-export async function handleAiRequest(rawRequest: AiApiRequest): Promise<AiApiResponse> {
+interface ExecuteWithFallbackParams {
+  requestedProvider: AiProviderName;
+  requestedModel?: string;
+  geminiKey: string;
+  openaiKey: string;
+  systemInstruction: string;
+  userPrompt: string;
+  openAiMessages: ChatMessage[];
+  allowFallback: boolean;
+  allowModelFallback: boolean;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+}
+
+async function executeWithProviderFallback(
+  params: ExecuteWithFallbackParams
+): Promise<
+  | {
+      success: true;
+      text: string;
+      provider: AiProviderName;
+      model: string;
+      requestedProvider: AiProviderName;
+      fallbackUsed: boolean;
+      fallbackReason?: string;
+    }
+  | {
+      success: false;
+      provider: AiProviderName;
+      requestedProvider: AiProviderName;
+      errorCode: AiProviderErrorCode;
+      error: string;
+    }
+> {
+  const {
+    requestedProvider,
+    requestedModel,
+    geminiKey,
+    openaiKey,
+    systemInstruction,
+    userPrompt,
+    openAiMessages,
+    allowFallback,
+    allowModelFallback,
+    maxOutputTokens,
+    timeoutMs,
+  } = params;
+
+  const secondaryProvider: AiProviderName = requestedProvider === 'gemini' ? 'openai' : 'gemini';
+  const secondaryKey = secondaryProvider === 'gemini' ? geminiKey : openaiKey;
+
+  const invokeProvider = (target: AiProviderName, modelOverride?: string): Promise<ProviderCallResult> => {
+    if (target === 'gemini') {
+      return callGeminiApi(geminiKey, systemInstruction, userPrompt, modelOverride, {
+        maxOutputTokens,
+        timeoutMs,
+        allowModelFallback,
+      });
+    }
+    return callOpenAiApi(openaiKey, systemInstruction, openAiMessages, modelOverride, {
+      maxTokens: maxOutputTokens,
+      timeoutMs,
+      allowModelFallback,
+    });
+  };
+
+  const primaryRes = await invokeProvider(requestedProvider, requestedModel);
+  if (primaryRes.success && primaryRes.text) {
+    return {
+      success: true,
+      text: primaryRes.text,
+      provider: requestedProvider,
+      model: primaryRes.model || (requestedProvider === 'gemini' ? GEMINI_DEFAULT_MODEL : OPENAI_DEFAULT_MODEL),
+      requestedProvider,
+      fallbackUsed: false,
+    };
+  }
+
+  const primaryError = primaryRes.error || 'AI provider request failed.';
+  const primaryErrorCode = primaryRes.errorCode || 'provider_error';
+
+  if (allowFallback && secondaryKey) {
+    logServerAiDiagnostic(
+      requestedProvider,
+      primaryRes.model || requestedModel || 'default',
+      primaryErrorCode
+    );
+    const secondaryRes = await invokeProvider(secondaryProvider, undefined);
+    if (secondaryRes.success && secondaryRes.text) {
+      return {
+        success: true,
+        text: secondaryRes.text,
+        provider: secondaryProvider,
+        model: secondaryRes.model || (secondaryProvider === 'gemini' ? GEMINI_DEFAULT_MODEL : OPENAI_DEFAULT_MODEL),
+        requestedProvider,
+        fallbackUsed: true,
+        fallbackReason: primaryError,
+      };
+    }
+
+    return {
+      success: false,
+      provider: requestedProvider,
+      requestedProvider,
+      errorCode: secondaryRes.errorCode || primaryErrorCode,
+      error: `${primaryError} Fallback provider (${secondaryProvider === 'openai' ? 'OpenAI' : 'Gemini'}) also failed: ${secondaryRes.error || 'Request failed.'}`,
+    };
+  }
+
+  return {
+    success: false,
+    provider: requestedProvider,
+    requestedProvider,
+    errorCode: primaryErrorCode,
+    error: primaryError,
+  };
+}
+
+export async function handleAiRequest(
+  rawRequest: AiApiRequest,
+  runtimeOptions?: { timeoutMs?: number }
+): Promise<AiApiResponse> {
+  const startTime = Date.now();
   const validation = validateAiRequestPayload(rawRequest);
   if (!validation.valid) {
     return { success: false, error: validation.error };
   }
   const body = validation.request;
-  const openaiKey = getServerEnv('OPENAI_API_KEY') || getServerEnv('VITE_OPENAI_API_KEY');
-  const geminiKey = getServerEnv('GEMINI_API_KEY') || getServerEnv('VITE_GEMINI_API_KEY');
+  const rawOpenaiKey = getServerEnv('OPENAI_API_KEY') || getServerEnv('VITE_OPENAI_API_KEY');
+  const rawGeminiKey = getServerEnv('GEMINI_API_KEY') || getServerEnv('VITE_GEMINI_API_KEY');
+  const openaiKey = isValidConfiguredKey(rawOpenaiKey) ? rawOpenaiKey : '';
+  const geminiKey = isValidConfiguredKey(rawGeminiKey) ? rawGeminiKey : '';
+
+  const providerConfigured = {
+    openai: Boolean(openaiKey),
+    gemini: Boolean(geminiKey),
+  };
 
   if (body.action === 'status') {
     return {
       success: true,
-      providerConfigured: {
-        openai: Boolean(openaiKey),
-        gemini: Boolean(geminiKey),
-      },
+      providerConfigured,
     };
   }
 
-  // Prioritize Gemini since it has active quota
   const preferredProvider = body.provider || (geminiKey ? 'gemini' : openaiKey ? 'openai' : null);
 
-  if (!preferredProvider || (preferredProvider === 'openai' && !openaiKey) || (preferredProvider === 'gemini' && !geminiKey)) {
+  if (!preferredProvider) {
     return {
       success: false,
-      error: `AI Provider (${body.provider || 'default'}) is not configured.`,
-      providerConfigured: {
-        openai: Boolean(openaiKey),
-        gemini: Boolean(geminiKey),
-      },
+      errorCode: 'missing_key',
+      error: 'No AI provider is configured. Add GEMINI_API_KEY or OPENAI_API_KEY in your server environment.',
+      providerConfigured,
+      latencyMs: Date.now() - startTime,
+    };
+  }
+
+  if (preferredProvider === 'gemini' && !geminiKey) {
+    return {
+      success: false,
+      provider: 'gemini',
+      requestedProvider: 'gemini',
+      errorCode: 'missing_key',
+      error: 'Gemini is not configured. Add GEMINI_API_KEY in your server environment (or switch to OpenAI in AI Settings).',
+      providerConfigured,
+      latencyMs: Date.now() - startTime,
+    };
+  }
+
+  if (preferredProvider === 'openai' && !openaiKey) {
+    return {
+      success: false,
+      provider: 'openai',
+      requestedProvider: 'openai',
+      errorCode: 'missing_key',
+      error: 'OpenAI is not configured. Add OPENAI_API_KEY in your server environment (or switch to Gemini in AI Settings).',
+      providerConfigured,
+      latencyMs: Date.now() - startTime,
+    };
+  }
+
+  // ── ACTION: CONNECTION HEALTH PROBE ────────────────────────────────────────
+  if (body.action === 'test') {
+    const testResult = await executeWithProviderFallback({
+      requestedProvider: preferredProvider,
+      requestedModel: body.model,
+      geminiKey,
+      openaiKey,
+      systemInstruction: 'Respond concisely with "OK" to confirm API connectivity.',
+      userPrompt: 'Connection health check. Reply with OK.',
+      openAiMessages: [{ role: 'user', content: 'Connection health check. Reply with OK.' }],
+      allowFallback: body.allowFallback === true,
+      allowModelFallback: body.allowFallback !== false,
+      maxOutputTokens: 24,
+      timeoutMs: runtimeOptions?.timeoutMs,
+    });
+
+    const latencyMs = Date.now() - startTime;
+    if (!testResult.success) {
+      return {
+        success: false,
+        provider: testResult.provider,
+        requestedProvider: testResult.requestedProvider,
+        errorCode: testResult.errorCode,
+        error: testResult.error,
+        providerConfigured,
+        latencyMs,
+      };
+    }
+
+    return {
+      success: true,
+      provider: testResult.provider,
+      model: testResult.model,
+      requestedProvider: testResult.requestedProvider,
+      fallbackUsed: testResult.fallbackUsed,
+      fallbackReason: testResult.fallbackReason,
+      reply: testResult.text,
+      providerConfigured,
+      latencyMs,
     };
   }
 
@@ -591,125 +1095,104 @@ Key Capabilities and Knowledge:
 4. Life OS Productivity: Assist the user with time management, routines, tasks, projects, notes, grocery planning, roadmap milestones, and daily execution using the Life OS workspace context provided in the conversation.
 5. Formatting: Format all answers with clean GitHub-flavored markdown (bullet points, bold highlights, concise headers), unless the prompt explicitly asks for raw JSON—in which case output valid JSON only. Never invent facts or citations. Be friendly, direct, and helpful.${newsPromptSection}`;
 
-    // 1. Try Gemini first (or as requested)
-    if (preferredProvider === 'gemini' || !openaiKey) {
-      const geminiResult = await callGeminiApi(
-        geminiKey,
-        systemPromptChat,
-        conversationPrompt,
-        body.model || 'gemini-3.5-flash-lite'
-      );
+    const chatResult = await executeWithProviderFallback({
+      requestedProvider: preferredProvider,
+      requestedModel: body.model,
+      geminiKey,
+      openaiKey,
+      systemInstruction: systemPromptChat,
+      userPrompt: conversationPrompt,
+      openAiMessages: rawMessages.map((m) => ({
+        role: m.role,
+        content: m.content.replace(/\[NO_SEARCH\]\s*/g, ''),
+      })),
+      allowFallback: body.allowFallback !== false,
+      allowModelFallback: true,
+      maxOutputTokens: 2000,
+      timeoutMs: runtimeOptions?.timeoutMs,
+    });
 
-      if (geminiResult.success && geminiResult.text) {
-        return {
-          success: true,
-          message: { role: 'assistant', content: geminiResult.text },
-          reply: geminiResult.text,
-        };
-      }
-
-      // If Gemini failed and we have OpenAI, try OpenAI
-      if (openaiKey) {
-        try {
-          const res = await fetch('https://api.openai.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${openaiKey}`,
-            },
-            body: JSON.stringify({
-              model: 'gpt-4o-mini',
-              messages: [
-                { role: 'system', content: systemPromptChat },
-                ...rawMessages.map((m) => ({ role: m.role, content: m.content })),
-              ],
-              temperature: 0.7,
-              max_tokens: 1500,
-            }),
-          });
-
-          if (res.ok) {
-            const data = (await res.json()) as any;
-            const text = data?.choices?.[0]?.message?.content || '';
-            if (text) {
-              return {
-                success: true,
-                message: { role: 'assistant', content: text },
-                reply: text,
-              };
-            }
-          }
-        } catch {
-          // Fall through
-        }
-      }
-
-      return { success: false, error: geminiResult.error };
+    const latencyMs = Date.now() - startTime;
+    if (chatResult.success) {
+      return {
+        success: true,
+        provider: chatResult.provider,
+        model: chatResult.model,
+        requestedProvider: chatResult.requestedProvider,
+        fallbackUsed: chatResult.fallbackUsed,
+        fallbackReason: chatResult.fallbackReason,
+        latencyMs,
+        message: { role: 'assistant', content: chatResult.text },
+        reply: chatResult.text,
+      };
     }
 
-    // 2. If OpenAI preferred
-    if (preferredProvider === 'openai') {
-      try {
-        const model = body.model || 'gpt-4o-mini';
-        const res = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${openaiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: systemPromptChat },
-              ...rawMessages.map((m) => ({ role: m.role, content: m.content })),
-            ],
-            temperature: 0.7,
-            max_tokens: 1500,
-          }),
-        });
+    return {
+      success: false,
+      provider: chatResult.provider,
+      requestedProvider: chatResult.requestedProvider,
+      errorCode: chatResult.errorCode,
+      error: chatResult.error,
+      providerConfigured,
+      latencyMs,
+    };
+  }
 
-        if (res.ok) {
-          const data = (await res.json()) as any;
-          const text = data?.choices?.[0]?.message?.content || '';
-          if (text) {
-            return {
-              success: true,
-              message: { role: 'assistant', content: text },
-              reply: text,
-            };
-          }
-        }
-      } catch {
-        // Fallback to Gemini
-      }
+  // ── ACTION: SUMMARIZE OR PARSE INSTRUCTION ─────────────────────────────────
+  const promptText = body.prompt?.trim() || '';
+  if (!promptText) {
+    return {
+      success: false,
+      error: 'Empty instruction prompt provided.',
+      providerConfigured,
+      latencyMs: Date.now() - startTime,
+    };
+  }
 
-      // Fallback to Gemini if OpenAI credits are exhausted
-      const geminiResult = await callGeminiApi(
-        geminiKey,
-        systemPromptChat,
-        conversationPrompt,
-        'gemini-3.5-flash-lite'
-      );
+  if (body.action === 'summarize') {
+    const sumResult = await executeWithProviderFallback({
+      requestedProvider: preferredProvider,
+      requestedModel: body.model,
+      geminiKey,
+      openaiKey,
+      systemInstruction:
+        'You are Life OS Executive Summarizer. Provide concise, accurate summaries strictly grounded in the user input without inventing facts.',
+      userPrompt: promptText,
+      openAiMessages: [{ role: 'user', content: promptText }],
+      allowFallback: body.allowFallback !== false,
+      allowModelFallback: true,
+      maxOutputTokens: 1200,
+      timeoutMs: runtimeOptions?.timeoutMs,
+    });
 
-      if (geminiResult.success && geminiResult.text) {
-        return {
-          success: true,
-          message: { role: 'assistant', content: geminiResult.text },
-          reply: geminiResult.text,
-        };
-      }
-
-      return { success: false, error: 'AI request could not be processed by either provider.' };
+    const latencyMs = Date.now() - startTime;
+    if (sumResult.success) {
+      return {
+        success: true,
+        summary: sumResult.text,
+        reply: sumResult.text,
+        provider: sumResult.provider,
+        model: sumResult.model,
+        requestedProvider: sumResult.requestedProvider,
+        fallbackUsed: sumResult.fallbackUsed,
+        fallbackReason: sumResult.fallbackReason,
+        latencyMs,
+      };
     }
+
+    return {
+      success: false,
+      provider: sumResult.provider,
+      requestedProvider: sumResult.requestedProvider,
+      errorCode: sumResult.errorCode,
+      error: sumResult.error,
+      providerConfigured,
+      latencyMs,
+    };
   }
 
   // ── ACTION: PARSE INSTRUCTION INTO STRUCTURED ACTIONS ──────────────────────
   const context = body.context || { today: new Date().toISOString().slice(0, 10) };
-  const promptText = body.prompt?.trim() || '';
-
-  if (!promptText) {
-    return { success: false, error: 'Empty instruction prompt provided.' };
-  }
 
   const populatedSystemPrompt = SYSTEM_PROMPT
     .replace('{TODAY}', context.today)
@@ -718,19 +1201,55 @@ Key Capabilities and Knowledge:
     .replace('{TASKS}', (context.tasks || []).slice(0, 15).map((t) => `- [${t.id}] "${t.title}" (area: ${t.lifeArea}, due: ${t.dueDate}, status: ${t.status})`).join('\n') || 'None');
 
   try {
-    const geminiRes = await callGeminiApi(geminiKey, populatedSystemPrompt, promptText, 'gemini-3.5-flash-lite');
-    if (geminiRes.success && geminiRes.text) {
-      // Clean possible markdown JSON wrappers
-      let cleaned = geminiRes.text.trim();
+    const actionRes = await executeWithProviderFallback({
+      requestedProvider: preferredProvider,
+      requestedModel: body.model,
+      geminiKey,
+      openaiKey,
+      systemInstruction: populatedSystemPrompt,
+      userPrompt: promptText,
+      openAiMessages: [{ role: 'user', content: promptText }],
+      allowFallback: body.allowFallback !== false,
+      allowModelFallback: true,
+      maxOutputTokens: 1500,
+      timeoutMs: runtimeOptions?.timeoutMs,
+    });
+
+    const latencyMs = Date.now() - startTime;
+    if (actionRes.success) {
+      let cleaned = actionRes.text.trim();
       if (cleaned.startsWith('```json')) cleaned = cleaned.replace(/^```json/, '').replace(/```$/, '').trim();
       else if (cleaned.startsWith('```')) cleaned = cleaned.replace(/^```/, '').replace(/```$/, '').trim();
       const parsed: AiTaskAction = JSON.parse(cleaned);
-      return { success: true, result: parsed };
+      return {
+        success: true,
+        result: parsed,
+        provider: actionRes.provider,
+        model: actionRes.model,
+        requestedProvider: actionRes.requestedProvider,
+        fallbackUsed: actionRes.fallbackUsed,
+        fallbackReason: actionRes.fallbackReason,
+        latencyMs,
+      };
     }
 
-    return { success: false, error: geminiRes.error || 'Failed to process task action with AI.' };
+    return {
+      success: false,
+      provider: actionRes.provider,
+      requestedProvider: actionRes.requestedProvider,
+      errorCode: actionRes.errorCode,
+      error: actionRes.error || 'Failed to process task action with AI.',
+      providerConfigured,
+      latencyMs,
+    };
   } catch {
-    return { success: false, error: 'Failed to process AI instruction. Please try again.' };
+    return {
+      success: false,
+      errorCode: 'parse_error',
+      error: 'Failed to process AI instruction. Please try again.',
+      providerConfigured,
+      latencyMs: Date.now() - startTime,
+    };
   }
 }
 

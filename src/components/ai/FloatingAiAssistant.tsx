@@ -445,7 +445,14 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
         content: response.reply,
         timestamp: Date.now(),
         actionButton: response.actionButton,
+        provider: response.provider,
+        model: response.model,
+        fallbackNotice: response.fallbackNotice,
+        isError: response.isError,
       };
+      if (response.isError) {
+        setLastFailedPrompt(prompt);
+      }
 
       setMessagesForActive((prev) => [...prev, assistantMsg]);
     } catch (err: unknown) {
@@ -1183,6 +1190,23 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
                             </div>
                           ) : (
                             <div>{renderFormattedContent(msg.content, msg.id)}</div>
+                          )}
+
+                          {msg.fallbackNotice && !isEditing && (
+                            <div
+                              style={{
+                                marginTop: '0.55rem',
+                                padding: '0.4rem 0.65rem',
+                                borderRadius: '8px',
+                                background: 'rgba(245, 158, 11, 0.14)',
+                                border: '1px solid rgba(245, 158, 11, 0.32)',
+                                color: '#fbbf24',
+                                fontSize: '0.72rem',
+                                lineHeight: 1.4,
+                              }}
+                            >
+                              {msg.fallbackNotice}
+                            </div>
                           )}
 
                           {/* Interactive Action Button (e.g. View Task) */}

@@ -18,6 +18,7 @@ import { getAllFromStore, saveToStore, deleteFromStore, getStoredChecklist, save
 import { today } from '../utils/dates';
 import { nanoid } from '../utils/nanoid';
 import { useApp } from '../context/AppContext';
+import { runAiPrompt, parseAiJsonArray } from '../services/aiService';
 
 export interface HealthHabit {
   id: string;
@@ -99,6 +100,7 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
 
   // AI prompt state
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [showAiConsent, setShowAiConsent] = useState(false);
 
@@ -230,39 +232,41 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
     setShowAiConsent(false);
     setIsLoadingAi(true);
     setAiSuggestions([]);
+    setAiError(null);
     try {
-      const res = await fetch('/api/ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await runAiPrompt(
+        'Generate 3 thoughtful, calming personal reflection journaling questions for an engineering student focused purely on mindset, balance, and gratitude. Do NOT give medical advice or discuss symptoms. Return ONLY a raw JSON array of 3 strings.',
+        'Output ONLY a raw JSON array of 3 concise reflection question strings.',
+        {
           provider: settings?.aiSettings?.provider || 'gemini',
-          model: settings?.aiSettings?.model || 'gemini-1.5-flash',
-          instruction:
-            'Generate 3 thoughtful, calming personal reflection journaling questions for an engineering student. Keep them focused purely on mindset, balance, and gratitude. Do NOT give medical advice or discuss symptoms.',
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.interpretation) {
-          setAiSuggestions([
-            'What brought you quiet joy or deep focus today?',
-            'Where did you spend emotional energy that you can release tonight?',
-            'What is one boundary you maintained that protected your peace?',
-          ]);
+          model: settings?.aiSettings?.model,
         }
-      } else {
-        setAiSuggestions([
-          'What brought you quiet joy or deep focus today?',
-          'Where did you spend emotional energy that you can release tonight?',
-          'What is one boundary you maintained that protected your peace?',
-        ]);
+      );
+
+      if (!res.success || !res.text) {
+        setAiError(res.error || 'Unable to generate AI reflection prompts. Verify provider setup in Settings.');
+        return;
       }
+
+      const parsed = parseAiJsonArray<string>(res.text);
+      const fallbackLines = res.text
+        .split('\n')
+        .map((line) => line.replace(/^[-*\d.)\s"]+/, '').replace(/["',]+$/, '').trim())
+        .filter((line) => line.length > 10)
+        .slice(0, 3);
+      const questions = (parsed && parsed.length > 0 ? parsed : fallbackLines)
+        .map((item) => String(item).trim())
+        .filter(Boolean)
+        .slice(0, 3);
+
+      if (questions.length === 0) {
+        setAiError('AI provider returned an empty response. Please try again.');
+        return;
+      }
+
+      setAiSuggestions(questions);
     } catch {
-      setAiSuggestions([
-        'What brought you quiet joy or deep focus today?',
-        'Where did you spend emotional energy that you can release tonight?',
-        'What is one boundary you maintained that protected your peace?',
-      ]);
+      setAiError('Unable to reach the AI service right now. Try again shortly.');
     } finally {
       setIsLoadingAi(false);
     }
@@ -520,6 +524,13 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
               </div>
             ))}
           </div>
+
+          {aiError && (
+            <div className="alert alert-error" role="alert" style={{ marginTop: '0.85rem' }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+              <span style={{ fontSize: '0.8rem' }}>{aiError}</span>
+            </div>
+          )}
 
           {aiSuggestions.length > 0 && (
             <div

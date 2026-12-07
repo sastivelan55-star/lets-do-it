@@ -108,6 +108,9 @@ export interface NovaChatResponse {
   provider: string;
   model: string;
   latencyMs: number;
+  fallbackUsed?: boolean;
+  fallbackNotice?: string;
+  isError?: boolean;
   actionButton?: {
     label: string;
     section: string; // NavSection e.g. 'tasks'
@@ -895,12 +898,18 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
       req,
       routines
     );
+    const fallbackNotice = liveRes.fallbackUsed
+      ? `Fallback used: answered by ${liveRes.provider} (${liveRes.model})${liveRes.fallbackReason ? ` — ${liveRes.fallbackReason}` : ''}`
+      : undefined;
     return {
       reply: liveRes.reply,
       intent,
       provider: liveRes.provider,
       model: liveRes.model,
       latencyMs: Date.now() - startTime,
+      fallbackUsed: liveRes.fallbackUsed,
+      fallbackNotice,
+      isError: !liveRes.success,
     };
   }
 
