@@ -801,7 +801,7 @@ export default function VaultAddModal({
           </div>
 
           {/* Collection & Resource Type Row */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div className="form-grid-2">
             <div>
               <label
                 style={{

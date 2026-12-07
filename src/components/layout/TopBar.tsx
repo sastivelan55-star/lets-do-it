@@ -113,7 +113,8 @@ export default function TopBar({
             style={{ whiteSpace: 'nowrap' }}
           >
             <WifiOff size={12} />
-            <span>Offline — saved locally</span>
+            <span>Offline</span>
+            <span className="hidden sm:inline">— saved locally</span>
           </div>
         ) : syncStatus === 'syncing' ? (
           <div

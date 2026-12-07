@@ -57,7 +57,7 @@ export default function Modal({ isOpen = true, onClose, title, children, maxWidt
       <div
         ref={dialogRef}
         className="modal-box"
-        style={{ maxWidth }}
+        style={{ width: '100%', minWidth: 0, maxWidth: `min(${maxWidth}, calc(100vw - 1.5rem))` }}
         tabIndex={-1}
       >
         <div

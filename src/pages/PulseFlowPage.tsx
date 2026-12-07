@@ -2676,7 +2676,7 @@ export default function PulseFlowPage() {
             </div>
 
             {/* Metrics */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(84px, 1fr))', gap: '8px', marginBottom: '1.25rem' }}>
               <div style={{ background: nfChip, padding: '0.75rem', borderRadius: '10px', textAlign: 'center' }}>
                 <div style={{ fontSize: '0.7rem', color: '#9aa0a6' }}>Humidity</div>
                 <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#e8eaed' }}>{currentWeather.humidity}</div>

@@ -1040,6 +1040,7 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
 
                           {activeMenuTaskId === t.id && (
                             <div
+                              className="popover-enter"
                               style={{
                                 position: 'absolute',
                                 right: 0,
@@ -1050,6 +1051,7 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                                 borderRadius: 'var(--radius-md)',
                                 padding: '6px',
                                 minWidth: '195px',
+                                maxWidth: 'calc(100vw - 24px)',
                                 boxShadow: 'var(--shadow-lg)',
                                 display: 'flex',
                                 flexDirection: 'column',

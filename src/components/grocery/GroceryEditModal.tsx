@@ -71,7 +71,7 @@ export default function GroceryEditModal({
         </div>
 
         {/* Quantity & Unit */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+        <div className="form-grid-2">
           <div>
             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
               Quantity *
@@ -92,7 +92,7 @@ export default function GroceryEditModal({
               Unit
             </label>
             <select
-              className="input"
+              className="input select"
               value={unit}
               onChange={(e) => setUnit(e.target.value as GroceryUnit)}
             >
@@ -106,13 +106,13 @@ export default function GroceryEditModal({
         </div>
 
         {/* Category & Estimated Price */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+        <div className="form-grid-2">
           <div>
             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
               Category
             </label>
             <select
-              className="input"
+              className="input select"
               value={category}
               onChange={(e) => setCategory(e.target.value as GroceryCategory)}
             >

@@ -176,6 +176,7 @@ function ActionMenuSheet({
         backdropFilter: 'blur(4px)',
         WebkitBackdropFilter: 'blur(4px)',
         zIndex: 10015,
+        animation: 'fadeIn var(--duration-fast) ease',
       }}
       onClick={onClose}
       aria-hidden="true"
@@ -195,6 +196,10 @@ function ActionMenuSheet({
           flexDirection: 'column',
           overflow: 'hidden',
           boxSizing: 'border-box',
+          animation:
+            isSmallScreen || !anchorRect
+              ? 'slideUp var(--duration-base) var(--ease-out)'
+              : 'popoverEnter var(--duration-fast) var(--ease-out)',
         }}
       >
         {/* Header */}
@@ -517,7 +522,7 @@ function ActionMenuSheet({
 
           {subView === 'reminder' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '0.5rem' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <div className="form-grid-2" style={{ gap: '8px' }}>
                 <div>
                   <label style={{ fontSize: '0.74rem', color: textMuted, display: 'block', marginBottom: '4px' }}>
                     Date

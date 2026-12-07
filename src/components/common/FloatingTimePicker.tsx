@@ -192,6 +192,7 @@ export default function FloatingTimePicker({
         role="dialog"
         aria-modal="false"
         aria-label="Set Schedule Time"
+        className="popover-enter"
         style={{
           ...popoverStyle,
           background: 'var(--bg-elevated)',
@@ -201,7 +202,6 @@ export default function FloatingTimePicker({
           padding: 'var(--space-4)',
           color: 'var(--text-primary)',
           boxSizing: 'border-box',
-          animation: 'fadeInUp 0.16s ease-out',
         }}
       >
         {/* Header */}

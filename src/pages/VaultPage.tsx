@@ -79,12 +79,11 @@ function VaultResourcesContent({
           {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
             <div
               key={i}
+              className="skeleton"
               style={{
                 height: '220px',
                 borderRadius: 'var(--radius-lg)',
-                background: 'var(--bg-surface-2)',
                 border: '1px solid var(--border)',
-                animation: 'pulse 1.8s ease infinite',
               }}
             />
           ))}

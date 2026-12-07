@@ -27,6 +27,7 @@ export default function AppUpdateToast({ isMobile = false }: AppUpdateToastProps
       role="status"
       aria-live="polite"
       data-testid="app-update-toast"
+      className="toast-enter"
       style={{
         position: 'fixed',
         bottom: isMobile ? '130px' : '78px',
@@ -65,6 +66,9 @@ export default function AppUpdateToast({ isMobile = false }: AppUpdateToastProps
           fontSize: 'var(--text-sm)',
           fontWeight: 600,
           whiteSpace: 'nowrap',
+          minWidth: 0,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
         }}
       >
         New version available
