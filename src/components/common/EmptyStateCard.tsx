@@ -19,7 +19,7 @@ export default function EmptyStateCard({
   message,
   actionLabel,
   onAction,
-  accentColor = '#818cf8',
+  accentColor = 'var(--accent)',
   compact = false,
   secondaryAction,
 }: EmptyStateCardProps) {
@@ -31,20 +31,20 @@ export default function EmptyStateCard({
         alignItems: 'center',
         justifyContent: 'center',
         textAlign: 'center',
-        gap: compact ? '0.65rem' : '0.85rem',
-        padding: compact ? '1.5rem 1rem' : '2.5rem 1.25rem',
-        borderRadius: '16px',
-        background: 'var(--bg-surface-2, rgba(255, 255, 255, 0.03))',
-        border: '1px dashed var(--border, rgba(148, 163, 184, 0.25))',
+        gap: compact ? 'var(--space-2_5)' : 'var(--space-3)',
+        padding: compact ? 'var(--space-5) var(--space-4)' : 'var(--space-8) var(--space-5)',
+        borderRadius: 'var(--radius-card)',
+        background: 'var(--bg-surface)',
+        border: '1px solid var(--border)',
       }}
     >
       <div
         style={{
-          width: compact ? '40px' : '46px',
-          height: compact ? '40px' : '46px',
-          borderRadius: '14px',
-          background: `${accentColor}1a`,
-          border: `1px solid ${accentColor}33`,
+          width: compact ? '38px' : '42px',
+          height: compact ? '38px' : '42px',
+          borderRadius: 'var(--radius-lg)',
+          background: accentColor === 'var(--accent)' ? 'var(--accent-soft)' : `${accentColor}16`,
+          border: accentColor === 'var(--accent)' ? '1px solid var(--accent-border)' : `1px solid ${accentColor}30`,
           color: accentColor,
           display: 'flex',
           alignItems: 'center',
@@ -57,16 +57,18 @@ export default function EmptyStateCard({
       <p
         style={{
           margin: 0,
-          fontSize: compact ? '0.84rem' : '0.92rem',
-          fontWeight: 600,
-          color: 'var(--text-secondary, #94a3b8)',
+          fontSize: compact ? 'var(--text-sm)' : 'var(--text-base)',
+          fontWeight: 500,
+          color: 'var(--text-secondary)',
+          maxWidth: '340px',
+          lineHeight: 'var(--leading-normal)',
         }}
       >
         {message}
       </p>
 
       {(actionLabel || secondaryAction) && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', justifyContent: 'center', marginTop: 'var(--space-1)' }}>
           {secondaryAction && (
             <button
               type="button"
@@ -81,11 +83,6 @@ export default function EmptyStateCard({
               type="button"
               className="btn btn-primary btn-sm"
               onClick={onAction}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-              }}
             >
               <Plus size={14} />
               <span>{actionLabel}</span>

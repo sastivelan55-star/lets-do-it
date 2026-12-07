@@ -35,21 +35,21 @@ function RouteLoadingFallback() {
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: '50vh',
-        gap: '0.75rem',
-        color: 'var(--text-muted, #94a3b8)',
+        gap: 'var(--space-3)',
+        color: 'var(--text-muted)',
       }}
     >
       <div
         className="animate-spin"
         style={{
-          width: '28px',
-          height: '28px',
-          borderRadius: '50%',
-          border: '2.5px solid rgba(139, 92, 246, 0.25)',
-          borderTopColor: '#8b5cf6',
+          width: '24px',
+          height: '24px',
+          borderRadius: 'var(--radius-full)',
+          border: '2px solid var(--border)',
+          borderTopColor: 'var(--accent)',
         }}
       />
-      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>Loading workspace…</span>
+      <span style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}>Loading workspace…</span>
     </div>
   );
 }
@@ -76,71 +76,81 @@ function LoadingScreen() {
       style={{
         position: 'fixed',
         inset: 0,
-        background: '#0b0f1e',
+        background: 'var(--bg-base)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: '1.5rem',
+        gap: 'var(--space-4)',
         zIndex: 9999,
       }}
     >
       <div
         style={{
-          width: 60,
-          height: 60,
-          borderRadius: '16px',
-          background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+          width: 48,
+          height: 48,
+          borderRadius: 'var(--radius-xl)',
+          background: 'var(--accent-fill)',
+          border: '1px solid rgba(255, 255, 255, 0.16)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          fontSize: '1.8rem',
-          boxShadow: '0 8px 32px rgba(99,102,241,0.5)',
-          animation: 'float 2s ease infinite',
+          boxShadow: 'var(--shadow-md)',
         }}
       >
-        ⚡
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <ellipse
+            cx="12"
+            cy="12"
+            rx="9.5"
+            ry="4.2"
+            transform="rotate(-28 12 12)"
+            stroke="#ffffff"
+            strokeWidth="1.8"
+            strokeOpacity="0.92"
+          />
+          <circle cx="12" cy="12" r="3.4" fill="#ffffff" />
+          <circle cx="18.6" cy="7.4" r="1.7" fill="rgba(255,255,255,0.8)" />
+        </svg>
       </div>
       <div style={{ textAlign: 'center' }}>
         <h1
           style={{
-            fontFamily: 'Outfit, sans-serif',
-            fontWeight: 800,
-            fontSize: '2rem',
-            background: 'linear-gradient(135deg, #818cf8, #a78bfa, #60a5fa)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
+            fontFamily: 'var(--font-display)',
+            fontWeight: 700,
+            fontSize: 'var(--text-xl)',
+            letterSpacing: 'var(--tracking-tight)',
+            color: 'var(--text-primary)',
           }}
         >
-          Life OS
+          Orbit
         </h1>
-        <p style={{ color: 'rgba(148,163,184,0.7)', fontSize: '0.85rem', marginTop: '0.25rem' }}>
-          Personal Command & Growth Center
+        <p style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)', marginTop: '4px' }}>
+          Personal Command & Execution System
         </p>
       </div>
       <div
         style={{
-          width: 200,
-          height: 3,
-          background: 'rgba(99,102,241,0.15)',
-          borderRadius: '999px',
+          width: 160,
+          height: 2,
+          background: 'var(--border)',
+          borderRadius: 'var(--radius-full)',
           overflow: 'hidden',
         }}
       >
         <div
           style={{
             height: '100%',
-            background: 'linear-gradient(90deg, #6366f1, #8b5cf6)',
-            borderRadius: '999px',
-            animation: 'loading-bar 1.5s ease infinite',
+            background: 'var(--accent)',
+            borderRadius: 'var(--radius-full)',
+            animation: 'loading-bar 1.4s ease infinite',
           }}
         />
       </div>
       <style>{`
         @keyframes loading-bar {
           0% { width: 0%; margin-left: 0%; }
-          50% { width: 60%; margin-left: 20%; }
+          50% { width: 55%; margin-left: 22%; }
           100% { width: 0%; margin-left: 100%; }
         }
       `}</style>
@@ -224,19 +234,19 @@ function AppContent() {
         onOpenSearch={() => setIsSearchOpen(true)}
       />
     ),
-    tasks:      <TaskBuilderPage onNavigateSection={(sec) => setSection(sec as NavSection)} />,
-    pulse:      <PulseFlowPage />,
-    notes:      <KnowledgePage initialTab="notes" />,
-    projects:   <ProjectsPage />,
-    roadmap:    <RoadmapPage />,
-    settings:   <ReviewSettingsPage initialTab="areas" />,
-    journey:    <MyJourneyPage />,
-    personal:   <PersonalLifePage />,
-    knowledge:  <KnowledgePage initialTab="knowledge" />,
-    explore:    <PulseFlowPage />,
-    vault:      <VaultPage initialTab="uploads" />,
-    uploads:    <VaultPage initialTab="uploads" />,
-    groceries:  <GroceryPage />,
+    tasks: <TaskBuilderPage onNavigateSection={(sec) => setSection(sec as NavSection)} />,
+    pulse: <PulseFlowPage />,
+    notes: <KnowledgePage initialTab="notes" />,
+    projects: <ProjectsPage />,
+    roadmap: <RoadmapPage />,
+    settings: <ReviewSettingsPage initialTab="areas" />,
+    journey: <MyJourneyPage />,
+    personal: <PersonalLifePage />,
+    knowledge: <KnowledgePage initialTab="knowledge" />,
+    explore: <PulseFlowPage />,
+    vault: <VaultPage initialTab="uploads" />,
+    uploads: <VaultPage initialTab="uploads" />,
+    groceries: <GroceryPage />,
   };
 
   return (

@@ -6,14 +6,9 @@ interface RecycleBinUndoToastProps {
 }
 
 export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndoToastProps) {
-  const { recycleUndoToast, undoRecycleUndoToast, dismissRecycleUndoToast, settings } = useApp();
+  const { recycleUndoToast, undoRecycleUndoToast, dismissRecycleUndoToast } = useApp();
 
   if (!recycleUndoToast) return null;
-
-  const isLight =
-    settings.theme === 'light' ||
-    settings.appearance?.theme === 'light' ||
-    settings.appearance?.themePreset === 'clean-light';
 
   return (
     <div
@@ -25,21 +20,17 @@ export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndo
         bottom: isMobile ? '84px' : '24px',
         left: '50%',
         transform: 'translateX(-50%)',
-        zIndex: 999999,
+        zIndex: 'var(--z-toast)',
         maxWidth: 'calc(100vw - 24px)',
         width: 'max-content',
         minWidth: isMobile ? '280px' : '320px',
-        background: isLight ? 'rgba(255, 255, 255, 0.98)' : 'rgba(18, 13, 36, 0.96)',
-        color: isLight ? '#0f172a' : '#f8fafc',
-        border: isLight ? '1px solid rgba(148, 163, 184, 0.42)' : '1px solid rgba(168, 85, 247, 0.45)',
-        borderRadius: '14px',
-        boxShadow: isLight
-          ? '0 14px 36px rgba(15, 23, 42, 0.16)'
-          : '0 16px 42px rgba(0, 0, 0, 0.6), 0 0 24px rgba(139, 92, 246, 0.22)',
-        backdropFilter: 'blur(18px)',
-        WebkitBackdropFilter: 'blur(18px)',
+        background: 'var(--bg-elevated)',
+        color: 'var(--text-primary)',
+        border: '1px solid var(--border-strong)',
+        borderRadius: 'var(--radius-card)',
+        boxShadow: 'var(--shadow-lg)',
         overflow: 'hidden',
-        animation: 'undoToastSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
+        animation: 'undoToastSlideUp var(--duration-base) var(--ease-standard)',
       }}
     >
       <div
@@ -47,18 +38,18 @@ export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndo
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px',
-          padding: '10px 12px 10px 14px',
+          gap: 'var(--space-3)',
+          padding: 'var(--space-2_5) var(--space-3)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }}>
           <span
             style={{
               width: '28px',
               height: '28px',
-              borderRadius: '8px',
-              background: isLight ? 'rgba(244, 63, 94, 0.1)' : 'rgba(244, 63, 94, 0.16)',
-              color: '#f43f5e',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--danger-soft)',
+              color: 'var(--danger)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -71,8 +62,8 @@ export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndo
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <span
               style={{
-                fontSize: '0.84rem',
-                fontWeight: 700,
+                fontSize: 'var(--text-sm)',
+                fontWeight: 600,
                 lineHeight: 1.25,
                 whiteSpace: 'nowrap',
               }}
@@ -83,8 +74,8 @@ export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndo
               <span
                 title={recycleUndoToast.title}
                 style={{
-                  fontSize: '0.73rem',
-                  color: isLight ? '#64748b' : '#94a3b8',
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-secondary)',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -97,28 +88,13 @@ export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndo
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1_5)', flexShrink: 0 }}>
           <button
             type="button"
             onClick={() => {
               void undoRecycleUndoToast();
             }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '6px 12px',
-              minHeight: '32px',
-              borderRadius: '9px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-              color: '#ffffff',
-              fontSize: '0.8rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
-              letterSpacing: '0.01em',
-            }}
+            className="btn btn-primary btn-sm"
           >
             <RotateCcw size={13} />
             <span>Undo</span>
@@ -128,17 +104,8 @@ export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndo
             type="button"
             onClick={dismissRecycleUndoToast}
             aria-label="Dismiss undo notification"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: isLight ? '#64748b' : '#94a3b8',
-              cursor: 'pointer',
-              padding: '4px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '6px',
-            }}
+            className="btn btn-ghost btn-icon"
+            style={{ width: '28px', height: '28px', minHeight: '28px' }}
           >
             <X size={14} />
           </button>
@@ -149,9 +116,9 @@ export default function RecycleBinUndoToast({ isMobile = false }: RecycleBinUndo
       <div
         key={recycleUndoToast.key}
         style={{
-          height: '3px',
+          height: '2px',
           width: '100%',
-          background: 'linear-gradient(90deg, #6366f1, #38bdf8)',
+          background: 'var(--accent)',
           transformOrigin: 'left center',
           animation: 'undoToastProgress 4s linear forwards',
         }}

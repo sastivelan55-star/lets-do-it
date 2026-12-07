@@ -33,12 +33,12 @@ const PRIMARY_NAV: { id: NavSection; label: string; icon: React.ReactNode }[] = 
 ];
 
 // Sections accessible from the "More" drawer
-const MORE_NAV: { id: NavSection; label: string; icon: React.ReactNode; color: string }[] = [
-  { id: 'notes',      label: 'Notes',               icon: <FileText size={20} />,     color: '#c084fc' },
-  { id: 'vault',      label: 'Digital Vault',       icon: <FileBox size={20} />,      color: '#38bdf8' },
-  { id: 'groceries',  label: 'Grocery List',        icon: <ShoppingCart size={20} />, color: '#10b981' },
-  { id: 'roadmap',    label: 'Roadmap & Goals',     icon: <Rocket size={20} />,       color: '#f59e0b' },
-  { id: 'settings',   label: 'Settings',            icon: <Settings size={20} />,     color: '#ec4899' },
+const MORE_NAV: { id: NavSection; label: string; icon: React.ReactNode }[] = [
+  { id: 'notes',     label: 'Notes',           icon: <FileText size={19} /> },
+  { id: 'vault',     label: 'Digital Vault',   icon: <FileBox size={19} /> },
+  { id: 'groceries', label: 'Grocery List',    icon: <ShoppingCart size={19} /> },
+  { id: 'roadmap',   label: 'Roadmap & Goals', icon: <Rocket size={19} /> },
+  { id: 'settings',  label: 'Settings',        icon: <Settings size={19} /> },
 ];
 
 const MORE_SECTION_IDS: NavSection[] = [
@@ -74,81 +74,36 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
       <nav
         className={`mobile-nav${isLight ? ' is-light' : ''}`}
         aria-label="Mobile navigation"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-around',
-          alignItems: 'center',
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          width: '100%',
-          maxWidth: '100vw',
-          background: isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(15, 10, 30, 0.96)',
-          borderTop: isLight ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(168, 85, 247, 0.2)',
-          borderTopLeftRadius: '20px',
-          borderTopRightRadius: '20px',
-          boxSizing: 'border-box',
-          zIndex: 100,
-          paddingLeft: '0.35rem',
-          paddingRight: '0.35rem',
-          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-          minHeight: '60px',
-        }}
       >
         {PRIMARY_NAV.map((item) => {
           const isActive = active === item.id;
           return (
             <button
               key={item.id}
+              type="button"
               className={`mobile-nav-btn${isActive ? ' active' : ''}`}
               onClick={() => handleNavigate(item.id)}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
-              style={{
-                position: 'relative',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flex: '1 1 0',
-                maxWidth: '72px',
-                padding: '0.35rem 0.15rem',
-                boxSizing: 'border-box',
-                gap: '2px',
-              }}
             >
               <span className="mobile-nav-indicator" />
               {item.icon}
-              <span style={{ fontSize: '0.62rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {item.label}
-              </span>
+              <span>{item.label}</span>
             </button>
           );
         })}
 
         {/* More button */}
         <button
+          type="button"
           className={`mobile-nav-btn${moreIsActive || drawerOpen ? ' active' : ''}`}
           onClick={() => setDrawerOpen((v) => !v)}
           aria-label="More destinations"
           aria-expanded={drawerOpen}
-          style={{
-            position: 'relative',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flex: '1 1 0',
-            maxWidth: '72px',
-            padding: '0.35rem 0.15rem',
-            boxSizing: 'border-box',
-            gap: '2px',
-          }}
         >
           <span className="mobile-nav-indicator" />
           {drawerOpen ? <X size={20} /> : <MoreHorizontal size={20} />}
-          <span style={{ fontSize: '0.62rem', fontWeight: 700, whiteSpace: 'nowrap' }}>More</span>
+          <span>More</span>
         </button>
       </nav>
 
@@ -163,16 +118,16 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
           <div className="mobile-drawer" role="dialog" aria-label="More navigation">
             <p
               style={{
-                fontSize: '0.72rem',
-                color: 'rgba(192,132,252,0.7)',
-                fontWeight: 700,
+                fontSize: 'var(--text-2xs)',
+                color: 'var(--text-secondary)',
+                fontWeight: 600,
                 textTransform: 'uppercase',
-                letterSpacing: '0.08em',
-                marginBottom: '0.75rem',
+                letterSpacing: 'var(--tracking-caps)',
+                marginBottom: 'var(--space-3)',
                 textAlign: 'center',
               }}
             >
-              Anime Destinations & Account
+              Workspace & Account
             </p>
             <div className="mobile-drawer-grid">
               {MORE_NAV.map((item) => {
@@ -180,12 +135,13 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
                 return (
                   <button
                     key={item.id}
+                    type="button"
                     className={`mobile-drawer-item${isActive ? ' active' : ''}`}
                     onClick={() => handleNavigate(item.id)}
                     aria-label={item.label}
                     aria-current={isActive ? 'page' : undefined}
                   >
-                    <span style={{ color: isActive ? item.color : undefined }}>
+                    <span style={{ color: isActive ? 'var(--accent)' : undefined }}>
                       {item.icon}
                     </span>
                     <span>{item.label}</span>
@@ -197,38 +153,24 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
             {/* Account & Sign out bar */}
             <div
               style={{
-                marginTop: '1rem',
-                paddingTop: '0.75rem',
-                borderTop: '1px solid rgba(168, 85, 247, 0.2)',
+                marginTop: 'var(--space-4)',
+                paddingTop: 'var(--space-3)',
+                borderTop: '1px solid var(--border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '0.75rem',
+                gap: 'var(--space-3)',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: '50%',
-                    background: 'linear-gradient(135deg, #a855f7, #ec4899)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#ffffff',
-                    fontWeight: 800,
-                    fontSize: '0.75rem',
-                    flexShrink: 0,
-                  }}
-                >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0, overflow: 'hidden' }}>
+                <div className="sidebar-avatar">
                   <User size={14} />
                 </div>
                 <div style={{ minWidth: 0, overflow: 'hidden' }}>
                   <p
                     style={{
                       margin: 0,
-                      fontSize: '0.75rem',
+                      fontSize: 'var(--text-xs)',
                       fontWeight: 600,
                       color: 'var(--text-primary)',
                       whiteSpace: 'nowrap',
@@ -238,29 +180,22 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
                   >
                     {user?.email ?? (isGuest ? 'Guest Demo' : 'Account')}
                   </p>
-                  <p style={{ margin: 0, fontSize: '0.65rem', color: '#c084fc' }}>
+                  <p style={{ margin: 0, fontSize: 'var(--text-2xs)', color: 'var(--text-secondary)' }}>
                     {user ? 'Cloud Active' : 'Offline Mode'}
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 className="btn btn-danger btn-sm"
                 onClick={() => {
                   setDrawerOpen(false);
                   signOut();
                 }}
                 id="mobile-signout-btn"
-                style={{
-                  padding: '0.35rem 0.65rem',
-                  fontSize: '0.75rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  flexShrink: 0,
-                }}
               >
                 <LogOut size={13} />
-                Sign Out
+                <span>Sign Out</span>
               </button>
             </div>
           </div>

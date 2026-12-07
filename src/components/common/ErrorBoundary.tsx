@@ -84,8 +84,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           alignItems: 'center',
           justifyContent: 'center',
           padding: 'clamp(1rem, 4vw, 2.5rem)',
-          background: fullScreen ? 'var(--bg-base, #070314)' : 'transparent',
-          color: 'var(--text-primary, #f8fafc)',
+          background: fullScreen ? 'var(--bg-base)' : 'transparent',
+          color: 'var(--text-primary)',
           boxSizing: 'border-box',
         }}
       >
@@ -93,44 +93,42 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           style={{
             width: '100%',
             maxWidth: '460px',
-            background: 'var(--bg-surface, rgba(18, 13, 38, 0.94))',
-            border: '1px solid var(--border, rgba(168, 85, 247, 0.28))',
-            borderRadius: '20px',
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border-strong)',
+            borderRadius: 'var(--radius-panel)',
             padding: 'clamp(1.5rem, 4vw, 2rem)',
-            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.28)',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
+            boxShadow: 'var(--shadow-lg)',
             textAlign: 'center',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: '1rem',
+            gap: 'var(--space-4)',
           }}
         >
           <div
             style={{
-              width: '54px',
-              height: '54px',
-              borderRadius: '16px',
-              background: 'linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(99, 102, 241, 0.18))',
-              border: '1px solid rgba(244, 63, 94, 0.35)',
-              color: '#f43f5e',
+              width: '48px',
+              height: '48px',
+              borderRadius: 'var(--radius-card)',
+              background: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
+              color: 'var(--danger)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <AlertTriangle size={26} />
+            <AlertTriangle size={22} />
           </div>
 
           <div>
             <h1
               style={{
-                margin: '0 0 0.4rem 0',
-                fontSize: '1.25rem',
-                fontWeight: 800,
-                color: 'var(--text-primary, #f8fafc)',
-                letterSpacing: '-0.01em',
+                margin: '0 0 var(--space-1_5) 0',
+                fontSize: 'var(--text-xl)',
+                fontWeight: 700,
+                color: 'var(--text-primary)',
+                letterSpacing: 'var(--tracking-tight)',
               }}
             >
               {title}
@@ -138,9 +136,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <p
               style={{
                 margin: 0,
-                fontSize: '0.86rem',
-                color: 'var(--text-secondary, #94a3b8)',
-                lineHeight: 1.5,
+                fontSize: 'var(--text-sm)',
+                color: 'var(--text-secondary)',
+                lineHeight: 'var(--leading-normal)',
               }}
             >
               Orbit caught an unexpected display error so your workspace stays safe.
@@ -150,15 +148,15 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <div
             style={{
               width: '100%',
-              padding: '0.75rem 0.95rem',
-              borderRadius: '12px',
-              background: 'var(--bg-surface-2, rgba(255, 255, 255, 0.04))',
-              border: '1px solid var(--border, rgba(148, 163, 184, 0.2))',
-              fontSize: '0.8rem',
-              color: '#f87171',
+              padding: 'var(--space-3)',
+              borderRadius: 'var(--radius-lg)',
+              background: 'var(--bg-surface-2)',
+              border: '1px solid var(--border)',
+              fontSize: 'var(--text-xs)',
+              color: 'var(--danger)',
               wordBreak: 'break-word',
               textAlign: 'left',
-              lineHeight: 1.45,
+              lineHeight: 'var(--leading-snug)',
             }}
           >
             {safeMessage}

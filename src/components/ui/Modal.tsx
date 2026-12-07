@@ -60,14 +60,33 @@ export default function Modal({ isOpen = true, onClose, title, children, maxWidt
         style={{ maxWidth }}
         tabIndex={-1}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-          <h2 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>{title}</h2>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingBottom: 'var(--space-3)',
+            marginBottom: 'var(--space-4)',
+            borderBottom: '1px solid var(--border-subtle)',
+          }}
+        >
+          <h2
+            style={{
+              fontSize: 'var(--text-lg)',
+              fontWeight: 700,
+              letterSpacing: 'var(--tracking-tight)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {title}
+          </h2>
           <button
+            type="button"
             className="btn btn-ghost btn-icon"
             onClick={onClose}
             aria-label="Close dialog"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
         {children}

@@ -13,8 +13,8 @@ export default function ProgressRing({
   value,
   size = 80,
   strokeWidth = 7,
-  color = 'url(#ring-gradient)',
-  trackColor = 'rgba(99,102,241,0.12)',
+  color = 'var(--accent)',
+  trackColor = 'var(--border)',
   label,
   sublabel,
 }: ProgressRingProps) {
@@ -25,12 +25,6 @@ export default function ProgressRing({
   return (
     <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
       <svg width={size} height={size} className="progress-ring">
-        <defs>
-          <linearGradient id="ring-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#6366f1" />
-            <stop offset="100%" stopColor="#8b5cf6" />
-          </linearGradient>
-        </defs>
         {/* Track */}
         <circle
           cx={size / 2}
@@ -51,7 +45,7 @@ export default function ProgressRing({
           strokeLinecap="round"
           strokeDasharray={circ}
           strokeDashoffset={offset}
-          style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.34,1.56,0.64,1)' }}
+          style={{ transition: 'stroke-dashoffset 0.5s var(--ease-standard)' }}
         />
       </svg>
       {/* Center text */}
@@ -70,8 +64,9 @@ export default function ProgressRing({
             <span
               style={{
                 fontFamily: 'var(--font-display)',
-                fontWeight: 800,
-                fontSize: size > 60 ? '1.1rem' : '0.85rem',
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: size > 60 ? 'var(--text-lg)' : 'var(--text-sm)',
                 color: 'var(--text-primary)',
                 lineHeight: 1,
               }}
