@@ -721,6 +721,7 @@ export default function ModernTaskManager({
                 <Search size={15} color="#a855f7" style={{ flexShrink: 0 }} />
                 <input
                   type="text"
+                  aria-label="Search tasks"
                   placeholder="Search tasks..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -810,7 +811,17 @@ export default function ModernTaskManager({
                           </span>
                         </button>
 
-                        <span className="mobile-task-title">{task.title}</span>
+                        <button
+                          type="button"
+                          className="mobile-task-title"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedTask(task);
+                          }}
+                          aria-label={`Open actions for ${task.title}`}
+                        >
+                          {task.title}
+                        </button>
 
                         <div className="mobile-task-trailing">
                           <span

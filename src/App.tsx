@@ -1,21 +1,21 @@
 import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppProvider, useApp } from './context/AppContext';
-import AuthPage from './components/auth/AuthPage';
 import Sidebar from './components/layout/Sidebar';
 import MobileNav from './components/layout/MobileNav';
-import HomePage from './pages/HomePage';
-import TaskBuilderPage from './pages/TaskBuilderPage';
 import TopBar from './components/layout/TopBar';
-import UniversalSearchModal from './components/search/UniversalSearchModal';
-import QuickCaptureModal from './components/quickCapture/QuickCaptureModal';
-import FloatingAiAssistant from './components/ai/FloatingAiAssistant';
 import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
 import AppUpdateToast from './components/common/AppUpdateToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { getDocumentTitle } from './utils/documentTitle';
 
-// Lazy-loaded secondary tabs to keep initial JS bundle fast & lean
+// Lazy-loaded routes & global overlays to keep initial JS bundle fast & lean
+const AuthPage = React.lazy(() => import('./components/auth/AuthPage'));
+const HomePage = React.lazy(() => import('./pages/HomePage'));
+const TaskBuilderPage = React.lazy(() => import('./pages/TaskBuilderPage'));
+const UniversalSearchModal = React.lazy(() => import('./components/search/UniversalSearchModal'));
+const QuickCaptureModal = React.lazy(() => import('./components/quickCapture/QuickCaptureModal'));
+const FloatingAiAssistant = React.lazy(() => import('./components/ai/FloatingAiAssistant'));
 const PulseFlowPage = React.lazy(() => import('./pages/PulseFlowPage'));
 const VaultPage = React.lazy(() => import('./pages/VaultPage'));
 const GroceryPage = React.lazy(() => import('./pages/GroceryPage'));
@@ -29,6 +29,8 @@ const PersonalLifePage = React.lazy(() => import('./pages/PersonalLifePage'));
 function RouteLoadingFallback() {
   return (
     <div
+      role="status"
+      aria-live="polite"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -40,6 +42,7 @@ function RouteLoadingFallback() {
       }}
     >
       <div
+        aria-hidden="true"
         className="animate-spin"
         style={{
           width: '24px',
@@ -70,9 +73,35 @@ export type NavSection =
   | 'explore'
   | 'uploads';
 
+const VALID_SECTIONS: ReadonlySet<NavSection> = new Set([
+  'home',
+  'tasks',
+  'pulse',
+  'notes',
+  'vault',
+  'groceries',
+  'projects',
+  'roadmap',
+  'settings',
+  'journey',
+  'personal',
+  'knowledge',
+  'explore',
+  'uploads',
+]);
+
+function parseValidSection(raw: string | undefined | null): NavSection | null {
+  if (!raw) return null;
+  const normalized = raw.split('&')[0].trim() as NavSection;
+  return VALID_SECTIONS.has(normalized) ? normalized : null;
+}
+
 function LoadingScreen() {
   return (
     <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading workspace"
       style={{
         position: 'fixed',
         inset: 0,
@@ -139,6 +168,7 @@ function LoadingScreen() {
         }}
       >
         <div
+          className="orbit-loading-bar"
           style={{
             height: '100%',
             background: 'var(--accent)',
@@ -153,6 +183,9 @@ function LoadingScreen() {
           50% { width: 55%; margin-left: 22%; }
           100% { width: 0%; margin-left: 100%; }
         }
+        @media (prefers-reduced-motion: reduce) {
+          .orbit-loading-bar { animation: none !important; width: 45% !important; margin-left: 27.5% !important; }
+        }
       `}</style>
     </div>
   );
@@ -166,8 +199,8 @@ function AppContent() {
         return 'groceries';
       }
       if (window.location.hash.includes('section=')) {
-        const s = window.location.hash.split('section=')[1] as NavSection;
-        if (s) return s;
+        const parsed = parseValidSection(window.location.hash.split('section=')[1]);
+        if (parsed) return parsed;
       }
     }
     return 'home';
@@ -200,8 +233,9 @@ function AppContent() {
     const handleOpenCapture = () => setIsQuickCaptureOpen(true);
     const handleNavigate = (e: Event) => {
       const custom = e as CustomEvent<string>;
-      if (custom.detail) {
-        setSection(custom.detail as NavSection);
+      const parsed = parseValidSection(custom.detail);
+      if (parsed) {
+        setSection(parsed);
       }
     };
 
@@ -267,6 +301,7 @@ function AppContent() {
         className="main-content"
         id="main-content"
         role="main"
+        tabIndex={-1}
         style={{ maxWidth: '100vw', overflowX: 'hidden', boxSizing: 'border-box', width: '100%' }}
       >
         <TopBar
@@ -290,28 +325,39 @@ function AppContent() {
       )}
 
       {/* Global Universal Search Command Palette */}
-      <UniversalSearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onNavigate={(target) => {
-          setSection(target);
-          setIsSearchOpen(false);
-        }}
-      />
+      {isSearchOpen && (
+        <Suspense fallback={null}>
+          <UniversalSearchModal
+            isOpen={isSearchOpen}
+            onClose={() => setIsSearchOpen(false)}
+            onNavigate={(target) => {
+              setSection(target);
+              setIsSearchOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Global Quick Capture Modal */}
-      <QuickCaptureModal
-        isOpen={isQuickCaptureOpen}
-        onClose={() => setIsQuickCaptureOpen(false)}
-        onSuccessNavigate={(target) => {
-          if (target && target in PAGE_MAP) {
-            setSection(target as NavSection);
-          }
-        }}
-      />
+      {isQuickCaptureOpen && (
+        <Suspense fallback={null}>
+          <QuickCaptureModal
+            isOpen={isQuickCaptureOpen}
+            onClose={() => setIsQuickCaptureOpen(false)}
+            onSuccessNavigate={(target) => {
+              const parsed = parseValidSection(target);
+              if (parsed) {
+                setSection(parsed);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Global Floating AI Assistant */}
-      <FloatingAiAssistant onNavigate={setSection} />
+      <Suspense fallback={null}>
+        <FloatingAiAssistant onNavigate={setSection} />
+      </Suspense>
 
       {/* Global 4s Recycle Bin Undo Toast */}
       <RecycleBinUndoToast isMobile={isMobile} />
@@ -340,7 +386,11 @@ function MainRouter() {
 
   // Not authenticated and not continuing as guest
   if (!user && !isGuest) {
-    return <AuthPage />;
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <AuthPage />
+      </Suspense>
+    );
   }
 
   return <AppContent />;

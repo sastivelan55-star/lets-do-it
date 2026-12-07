@@ -349,6 +349,7 @@ export default function UniversalSearchModal({
             ref={inputRef}
             type="text"
             autoFocus
+            aria-label="Global search"
             placeholder="Search tasks, notes, projects, roadmap & destinations… (Ctrl+K)"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -380,6 +381,8 @@ export default function UniversalSearchModal({
         {/* Results List */}
         <div
           ref={listRef}
+          role="listbox"
+          aria-label="Search results"
           style={{
             flex: 1,
             overflowY: 'auto',
@@ -403,11 +406,16 @@ export default function UniversalSearchModal({
             results.map((item, index) => {
               const isSelected = index === selectedIndex;
               return (
-                <div
+                <button
                   key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
                   onClick={item.action}
                   onMouseEnter={() => setSelectedIndex(index)}
                   style={{
+                    width: '100%',
+                    textAlign: 'left',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -420,8 +428,9 @@ export default function UniversalSearchModal({
                     gap: 'var(--space-3)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0, flex: 1 }}>
-                    <div
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0, flex: 1 }}>
+                    <span
+                      aria-hidden="true"
                       style={{
                         width: '30px',
                         height: '30px',
@@ -435,10 +444,10 @@ export default function UniversalSearchModal({
                       }}
                     >
                       {item.icon}
-                    </div>
+                    </span>
 
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ display: 'block', minWidth: 0, flex: 1 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span
                           style={{
                             fontWeight: 600,
@@ -464,9 +473,10 @@ export default function UniversalSearchModal({
                         >
                           {item.badge}
                         </span>
-                      </div>
-                      <p
+                      </span>
+                      <span
                         style={{
+                          display: 'block',
                           fontSize: 'var(--text-xs)',
                           color: 'var(--text-muted)',
                           margin: '2px 0 0',
@@ -476,11 +486,11 @@ export default function UniversalSearchModal({
                         }}
                       >
                         {item.subtitle}
-                      </p>
-                    </div>
-                  </div>
+                      </span>
+                    </span>
+                  </span>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                     {isSelected && (
                       <span
                         style={{
@@ -495,8 +505,8 @@ export default function UniversalSearchModal({
                         Open <CornerDownLeft size={11} />
                       </span>
                     )}
-                  </div>
-                </div>
+                  </span>
+                </button>
               );
             })
           )}

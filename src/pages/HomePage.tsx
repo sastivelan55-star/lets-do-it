@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import PremiumHomeDashboard from '../components/dashboard/PremiumHomeDashboard';
-import DailyTimetable from '../components/timetable/DailyTimetable';
+
+const DailyTimetable = React.lazy(() => import('../components/timetable/DailyTimetable'));
 
 export type HomeTab = 'dashboard' | 'timeline';
 
@@ -33,7 +34,17 @@ export default function HomePage({
             <span>Back to Dashboard</span>
           </button>
         </div>
-        <DailyTimetable onNavigateSection={onNavigateSection} />
+        <Suspense
+          fallback={
+            <div
+              className="skeleton"
+              aria-label="Loading timetable"
+              style={{ height: '380px', borderRadius: 'var(--radius-lg)' }}
+            />
+          }
+        >
+          <DailyTimetable onNavigateSection={onNavigateSection} />
+        </Suspense>
       </div>
     );
   }

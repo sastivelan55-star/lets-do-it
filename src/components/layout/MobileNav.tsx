@@ -100,6 +100,7 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
           onClick={() => setDrawerOpen((v) => !v)}
           aria-label="More destinations"
           aria-expanded={drawerOpen}
+          aria-haspopup="dialog"
         >
           <span className="mobile-nav-indicator" />
           {drawerOpen ? <X size={20} /> : <MoreHorizontal size={20} />}
@@ -115,7 +116,7 @@ export default function MobileNav({ active, onNavigate }: MobileNavProps) {
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
-          <div className="mobile-drawer" role="dialog" aria-label="More navigation">
+          <div className="mobile-drawer" role="dialog" aria-modal="true" aria-label="More navigation">
             <p
               style={{
                 fontSize: 'var(--text-2xs)',
