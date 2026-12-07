@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import Modal from '../components/ui/Modal';
+import EmptyStateCard from '../components/common/EmptyStateCard';
 import type { Project, ProjectStatus, Task, TaskPriority, LifeArea } from '../types';
 import { nanoid } from '../utils/nanoid';
 import { today } from '../utils/dates';
@@ -85,6 +86,10 @@ export default function ProjectsPage() {
     });
   }, [projects, filterStatus, searchQuery]);
 
+  const inProgressCount = projects.filter((p) => p.status === 'in-progress').length;
+  const completedCount = projects.filter((p) => p.status === 'completed').length;
+  const linkedTasksCount = tasks.filter((t) => Boolean(t.projectId)).length;
+
   const handleStatusChange = async (project: Project, status: ProjectStatus) => {
     await updateProject({ ...project, status, updatedAt: new Date().toISOString() });
   };
@@ -128,22 +133,66 @@ export default function ProjectsPage() {
   return (
     <div className="page-container pb-safe">
       {/* Header */}
-      <div style={{ marginBottom: '1.25rem', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+      <div className="page-header">
         <div>
-          <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '0.25rem' }}>
-            🚀 <span className="gradient-text">Portfolio & Project Management</span>
+          <h1 className="page-title">
+            <span
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--accent-soft)',
+                border: '1px solid var(--accent-border)',
+                color: 'var(--accent)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <FolderOpen size={16} />
+            </span>
+            <span>Portfolio &amp; Project Management</span>
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+          <p className="page-subtitle">
             Manage unlimited projects, subtask hierarchies, target timelines, and repo links.
           </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
+        <button type="button" className="btn btn-primary" onClick={() => setShowAdd(true)}>
           <Plus size={15} /> New Project
         </button>
       </div>
 
+      {/* Portfolio Summary Metrics */}
+      <div className="stats-grid" style={{ marginBottom: 'var(--space-5)' }}>
+        <div className="card" style={{ padding: 'var(--space-3-5) var(--space-4)' }}>
+          <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-muted)' }}>Total Projects</div>
+          <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
+            {projects.length}
+          </div>
+        </div>
+        <div className="card" style={{ padding: 'var(--space-3-5) var(--space-4)' }}>
+          <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-muted)' }}>In Progress</div>
+          <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--accent)', marginTop: '2px' }}>
+            {inProgressCount}
+          </div>
+        </div>
+        <div className="card" style={{ padding: 'var(--space-3-5) var(--space-4)' }}>
+          <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-muted)' }}>Completed</div>
+          <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--success)', marginTop: '2px' }}>
+            {completedCount}
+          </div>
+        </div>
+        <div className="card" style={{ padding: 'var(--space-3-5) var(--space-4)' }}>
+          <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-muted)' }}>Linked Project Tasks</div>
+          <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--info)', marginTop: '2px' }}>
+            {linkedTasksCount}
+          </div>
+        </div>
+      </div>
+
       {/* Search and Filters Bar */}
-      <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-3)', marginBottom: 'var(--space-5)', flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: 'min(100%, 220px)' }}>
           <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input
@@ -155,8 +204,9 @@ export default function ProjectsPage() {
           />
         </div>
 
-        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+        <div className="tabular-nums" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
           <button
+            type="button"
             className={`btn btn-sm ${filterStatus === 'all' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setFilterStatus('all')}
           >
@@ -168,6 +218,7 @@ export default function ProjectsPage() {
             return (
               <button
                 key={s}
+                type="button"
                 className="btn btn-sm"
                 style={{
                   background: filterStatus === s ? c.bg : 'var(--bg-surface-2)',
@@ -185,7 +236,7 @@ export default function ProjectsPage() {
       </div>
 
       {/* Projects List */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         {filtered.map((project) => (
           <ProjectCard
             key={project.id}
@@ -209,18 +260,27 @@ export default function ProjectsPage() {
       </div>
 
       {filtered.length === 0 && (
-        <div className="empty-state" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-          <FolderOpen size={40} style={{ margin: '0 auto 0.75rem auto', color: 'var(--text-muted)' }} />
-          <p style={{ fontWeight: 700, fontSize: '1.05rem', marginBottom: '0.25rem' }}>
-            {projects.length === 0 ? 'No projects yet' : 'No matching projects found'}
-          </p>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-            Plan, organize, and track your innovations, open source repos, and apps.
-          </p>
-          <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
-            <Plus size={15} /> Create First Project
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<FolderOpen size={24} />}
+          message={
+            projects.length === 0
+              ? 'No projects yet. Plan and organize your apps, repositories, and deliverables.'
+              : 'No matching projects found for the active filter.'
+          }
+          actionLabel="New Project"
+          onAction={() => setShowAdd(true)}
+          secondaryAction={
+            projects.length > 0 && (filterStatus !== 'all' || searchQuery.trim())
+              ? {
+                  label: 'Clear Filters',
+                  onClick: () => {
+                    setFilterStatus('all');
+                    setSearchQuery('');
+                  },
+                }
+              : undefined
+          }
+        />
       )}
 
       {/* Edit Modal */}

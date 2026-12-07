@@ -294,11 +294,10 @@ export default function CareerPage() {
       <div
         className="card"
         style={{
-          background: 'linear-gradient(135deg, rgba(245,158,11,0.12), rgba(217,119,6,0.04))',
-          borderColor: 'rgba(245,158,11,0.25)',
-          marginBottom: '1.5rem',
+          borderLeft: '3px solid var(--warning)',
+          marginBottom: 'var(--space-6)',
           display: 'flex',
-          gap: '1.5rem',
+          gap: 'var(--space-6)',
           alignItems: 'center',
           flexWrap: 'wrap',
         }}
@@ -315,32 +314,32 @@ export default function CareerPage() {
 
         <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
-            <Briefcase size={22} color="#f59e0b" />
-            <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>{careerGoal}</h1>
+            <Briefcase size={20} style={{ color: 'var(--warning)' }} />
+            <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>{careerGoal}</h1>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '0.5rem', lineHeight: 1.5 }}>
             {careerBio}
           </p>
-          <div style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="tabular-nums" style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
             <div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skills & Toolkit</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#f59e0b' }}>
+              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skills &amp; Toolkit</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--warning)' }}>
                 {doneSkills} / {items.length} Ready
               </p>
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Milestones</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#10b981' }}>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--success)' }}>
                 {doneMilestones} / {milestones.length} Completed
               </p>
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Applications</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: 'var(--text-primary)' }}>{applications.length}</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text-primary)' }}>{applications.length}</p>
             </div>
             <div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Interviews & Offers</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#6366f1' }}>
+              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Interviews &amp; Offers</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--accent)' }}>
                 {applications.filter((a) => a.status === 'interviewing' || a.status === 'offered').length}
               </p>
             </div>
@@ -348,31 +347,33 @@ export default function CareerPage() {
         </div>
 
         <button
+          type="button"
           className="btn btn-secondary"
           onClick={() => setShowManageOverview(true)}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}
         >
           <Sliders size={15} /> Manage Overview
         </button>
       </div>
 
       {/* Career Toolkit & Skills Section */}
-      <div className="card" style={{ marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.875rem' }}>
+      <div className="card" style={{ marginBottom: 'var(--space-5)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.875rem', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
-            <h2 style={{ fontWeight: 700, fontSize: '1rem' }}>🛠️ Career Toolkit & Core Skills</h2>
+            <h2 style={{ fontWeight: 700, fontSize: 'var(--text-base)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Briefcase size={16} style={{ color: 'var(--warning)' }} /> Career Toolkit &amp; Core Skills
+            </h2>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
               Click to toggle completion, or edit items to match your target role.
             </p>
           </div>
           <button
+            type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
               setEditingSkill(null);
               setSkillForm({ title: '', description: '', status: 'todo' });
               setShowSkillModal(true);
             }}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem' }}
           >
             <Plus size={14} /> Add Skill / Asset
           </button>

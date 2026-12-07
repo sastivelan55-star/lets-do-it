@@ -1296,15 +1296,15 @@ export default function PulseFlowPage() {
             position: 'relative',
             background: nfChip,
             borderRadius: '24px',
-            border: searchQuery ? '1px solid #8ab4f8' : '1px solid #5f6368',
+            border: searchQuery ? `1px solid ${nfAccent}` : `1px solid ${nfBorder}`,
             display: 'flex',
             alignItems: 'center',
             padding: '0.4rem 1rem',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+            boxShadow: isLight ? 'none' : '0 1px 3px rgba(0,0,0,0.3)',
             transition: 'border 0.2s ease',
           }}
         >
-          <Search size={18} color={searchQuery ? '#8ab4f8' : '#9aa0a6'} style={{ marginRight: '10px', flexShrink: 0 }} />
+          <Search size={18} color={searchQuery ? nfAccent : nfMuted} style={{ marginRight: '10px', flexShrink: 0 }} />
           <input
             type="text"
             value={searchQuery}
@@ -1381,9 +1381,9 @@ export default function PulseFlowPage() {
               gap: '6px',
               padding: '0.35rem 0.85rem',
               borderRadius: '18px',
-              background: showAiBriefing ? '#8ab4f8' : '#303134',
+              background: showAiBriefing ? nfAccent : nfChip,
               border: `1px solid ${nfBorder}`,
-              color: showAiBriefing ? '#202124' : '#8ab4f8',
+              color: showAiBriefing ? (isLight ? '#ffffff' : '#202124') : nfAccent,
               fontSize: '0.78rem',
               fontWeight: 700,
               cursor: 'pointer',

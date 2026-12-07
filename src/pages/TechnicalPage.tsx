@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import ProgressRing from '../components/ui/ProgressRing';
-import { Code2, Plus, Check, CheckCircle2, Trash2, Edit3, Clock, Sparkles } from 'lucide-react';
+import { Code2, Plus, Check, CheckCircle2, Trash2, Edit3, Clock, Sparkles, FileText } from 'lucide-react';
 import { today } from '../utils/dates';
 import TaskForm from '../components/tasks/TaskForm';
+import EmptyStateCard from '../components/common/EmptyStateCard';
 import Modal from '../components/ui/Modal';
 import type { Task } from '../types';
 
@@ -49,11 +50,10 @@ export default function TechnicalPage() {
       <div
         className="card"
         style={{
-          background: 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(139,92,246,0.06))',
-          borderColor: 'rgba(99,102,241,0.25)',
-          marginBottom: '1.5rem',
+          borderLeft: '3px solid var(--accent)',
+          marginBottom: 'var(--space-6)',
           display: 'flex',
-          gap: '1.5rem',
+          gap: 'var(--space-6)',
           alignItems: 'center',
           flexWrap: 'wrap',
         }}
@@ -61,50 +61,50 @@ export default function TechnicalPage() {
         <ProgressRing value={techCompletionRate} size={90} strokeWidth={9} label={`${techCompletionRate}%`} sublabel="Done" />
         <div style={{ flex: 1, minWidth: 200 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-            <Code2 size={22} color="#818cf8" />
-            <h1 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>
-              <span className="gradient-text">Technical Mastery</span>
+            <Code2 size={20} style={{ color: 'var(--accent)' }} />
+            <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+              Technical Mastery
             </h1>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '0.75rem' }}>
             Core coding, algorithms, system design, and daily engineering practice.
           </p>
-          <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
-            <Stat label="Total Tech Tasks" value={String(techTasks.length)} color="#818cf8" />
-            <Stat label="Completed" value={String(completedTech)} color="#10b981" />
-            <Stat label="Remaining" value={String(techTasks.length - completedTech)} color="#f59e0b" />
+          <div className="tabular-nums" style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
+            <Stat label="Total Tech Tasks" value={String(techTasks.length)} color="var(--accent)" />
+            <Stat label="Completed" value={String(completedTech)} color="var(--success)" />
+            <Stat label="Remaining" value={String(techTasks.length - completedTech)} color="var(--warning)" />
           </div>
         </div>
 
-        <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+        <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
           <Plus size={15} /> Add Tech Task
         </button>
       </div>
 
       {/* Actionable Learning Tasks */}
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
-            <h2 style={{ fontSize: '1.05rem', fontWeight: 700, margin: '0 0 2px 0' }}>
-              💻 Active Technical Tasks
+            <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, margin: '0 0 2px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Code2 size={16} style={{ color: 'var(--accent)' }} /> Active Technical Tasks
             </h2>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
               Actionable tasks linked directly to your database.
             </p>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={() => setShowAddModal(true)}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowAddModal(true)}>
             <Plus size={13} /> New Task
           </button>
         </div>
 
         {techTasks.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
-            <Code2 size={36} color="var(--text-muted)" style={{ margin: '0 auto 0.5rem auto', opacity: 0.5 }} />
-            <p style={{ fontWeight: 600, fontSize: '0.95rem', margin: '0 0 4px 0' }}>No technical tasks yet</p>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 0 1rem 0' }}>
-              Add a custom task or choose one of the daily practice pillars below.
-            </p>
-          </div>
+          <EmptyStateCard
+            compact
+            icon={<Code2 size={20} />}
+            message="No technical tasks yet. Add a custom task or pick one of the daily practice pillars below."
+            actionLabel="Add Tech Task"
+            onAction={() => setShowAddModal(true)}
+          />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             {techTasks.map((t) => {
@@ -118,7 +118,7 @@ export default function TechnicalPage() {
                     justifyContent: 'space-between',
                     padding: '0.65rem 0.85rem',
                     background: 'var(--bg-surface-2)',
-                    borderRadius: '8px',
+                    borderRadius: 'var(--radius-md)',
                     border: '1px solid var(--border)',
                     fontSize: '0.85rem',
                     flexWrap: 'wrap',
@@ -127,13 +127,15 @@ export default function TechnicalPage() {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flex: 1, minWidth: 200 }}>
                     <button
+                      type="button"
                       onClick={() => completeTask(t.id)}
+                      aria-label={isDone ? `Mark "${t.title}" incomplete` : `Complete "${t.title}"`}
                       style={{
                         width: 18,
                         height: 18,
                         borderRadius: '4px',
-                        border: `2px solid ${isDone ? '#10b981' : 'var(--border)'}`,
-                        background: isDone ? '#10b981' : 'transparent',
+                        border: `2px solid ${isDone ? 'var(--success)' : 'var(--border)'}`,
+                        background: isDone ? 'var(--success)' : 'transparent',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -148,8 +150,8 @@ export default function TechnicalPage() {
                         {t.title}
                       </span>
                       {t.notes && (
-                        <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '2px 0 0 0', fontStyle: 'italic' }}>
-                          📝 {t.notes}
+                        <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '2px 0 0 0', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <FileText size={11} /> <span>{t.notes}</span>
                         </p>
                       )}
                     </div>
@@ -157,17 +159,17 @@ export default function TechnicalPage() {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                     {t.estimatedMinutes && (
-                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                      <span className="tabular-nums" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
                         <Clock size={11} /> {t.estimatedMinutes}m
                       </span>
                     )}
                     <span className={`badge priority-${t.priority}`} style={{ fontSize: '0.68rem' }}>
                       {t.priority}
                     </span>
-                    <button className="btn btn-ghost btn-icon btn-xs" onClick={() => setEditingTask(t)}>
+                    <button type="button" className="btn btn-ghost btn-icon btn-xs" onClick={() => setEditingTask(t)} aria-label={`Edit ${t.title}`}>
                       <Edit3 size={13} />
                     </button>
-                    <button className="btn btn-ghost btn-icon btn-xs" style={{ color: '#ef4444' }} onClick={() => removeTask(t.id)}>
+                    <button type="button" className="btn btn-ghost btn-icon btn-xs" style={{ color: 'var(--danger)' }} onClick={() => removeTask(t.id)} aria-label={`Delete ${t.title}`}>
                       <Trash2 size={13} />
                     </button>
                   </div>
@@ -180,14 +182,14 @@ export default function TechnicalPage() {
 
       {/* Daily practice routines / ongoing habits */}
       <div className="card">
-        <h2 style={{ fontSize: '1.05rem', fontWeight: 700, marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Sparkles size={16} color="#818cf8" /> Ongoing Daily Technical Practice
+        <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <Sparkles size={16} style={{ color: 'var(--accent)' }} /> Ongoing Daily Technical Practice
         </h2>
         <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-          One-click additions to today's schedule to maintain consistent momentum.
+          One-click additions to today&apos;s schedule to maintain consistent momentum.
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: '0.75rem' }}>
           {ONGOING_TASKS.map((item) => (
             <div
               key={item.title}
@@ -197,12 +199,17 @@ export default function TechnicalPage() {
                 justifyContent: 'space-between',
                 padding: '0.85rem',
                 background: 'var(--bg-surface-2)',
-                borderRadius: '10px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--border)',
               }}
             >
               <div>
-                <p style={{ fontSize: '1.3rem', marginBottom: '0.25rem' }}>{item.icon}</p>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '0.35rem' }}>
+                  <Code2 size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                  <span className="badge tabular-nums">
+                    <Clock size={10} /> {item.mins}m
+                  </span>
+                </div>
                 <p style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', marginBottom: '0.2rem' }}>{item.title}</p>
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.75rem', lineHeight: 1.35 }}>{item.sub}</p>
               </div>

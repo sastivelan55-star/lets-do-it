@@ -286,11 +286,10 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
       <div
         className="card"
         style={{
-          background: 'linear-gradient(135deg, rgba(16,185,129,0.12), rgba(6,182,212,0.05))',
-          borderColor: 'rgba(16,185,129,0.25)',
-          marginBottom: '1.5rem',
+          borderLeft: '3px solid var(--success)',
+          marginBottom: 'var(--space-6)',
           display: 'flex',
-          gap: '1.5rem',
+          gap: 'var(--space-6)',
           alignItems: 'center',
           flexWrap: 'wrap',
         }}
@@ -307,28 +306,28 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
 
         <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
-            <Heart size={22} color="#10b981" />
-            <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>Health & Daily Reflection</h1>
+            <Heart size={20} style={{ color: 'var(--success)' }} />
+            <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>Health &amp; Daily Reflection</h1>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '0.35rem' }}>
             Protect Your Health · Nurture Relationships · Cultivate Clarity
           </p>
           <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontStyle: 'italic', marginBottom: '0.75rem' }}>
-            "Build an extraordinary future without sacrificing your health, peace of mind, or connections."
+            &quot;Build an extraordinary future without sacrificing your health, peace of mind, or connections.&quot;
           </p>
-          <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
+          <div className="tabular-nums" style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Days Logged</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#10b981' }}>{totalDays}</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--success)' }}>{totalDays}</p>
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Reflections Written</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#10b981' }}>{withReflection}</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--success)' }}>{withReflection}</p>
             </div>
             <div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Today's Check-in</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: todayEntry ? '#34d399' : 'var(--text-muted)' }}>
-                {todayEntry ? '✓ Completed' : 'Pending'}
+              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Today&apos;s Check-in</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: todayEntry ? 'var(--success)' : 'var(--text-muted)' }}>
+                {todayEntry ? 'Completed' : 'Pending'}
               </p>
             </div>
           </div>
@@ -336,24 +335,16 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button
+            type="button"
             className="btn btn-secondary"
             onClick={() => setShowManageModal(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}
           >
-            <Sliders size={15} /> Manage Prompts & Habits
+            <Sliders size={15} /> Manage Prompts &amp; Habits
           </button>
           <button
+            type="button"
             className="btn btn-primary"
             onClick={() => openLogModal()}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              fontSize: '0.85rem',
-              background: '#10b981',
-              borderColor: '#10b981',
-              color: '#fff',
-            }}
           >
             <Plus size={16} /> {todayEntry ? 'Edit Today’s Log' : 'Log Today'}
           </button>
@@ -361,25 +352,14 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
       </div>
 
       {/* Safety Notice Card */}
-      <div
-        style={{
-          background: 'rgba(239,68,68,0.06)',
-          border: '1px solid rgba(239,68,68,0.25)',
-          borderRadius: '12px',
-          padding: '0.875rem 1rem',
-          marginBottom: '1.25rem',
-          display: 'flex',
-          gap: '0.75rem',
-          alignItems: 'flex-start',
-        }}
-      >
-        <AlertTriangle size={18} color="#ef4444" style={{ flexShrink: 0, marginTop: 2 }} />
+      <div className="alert alert-error" style={{ marginBottom: 'var(--space-5)', gap: '0.75rem' }}>
+        <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
         <div>
-          <p style={{ fontWeight: 700, fontSize: '0.85rem', color: '#ef4444', marginBottom: '0.2rem' }}>
-            Medical Safety & Privacy Notice
+          <p style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: '0.2rem' }}>
+            Medical Safety &amp; Privacy Notice
           </p>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-            Life OS does not diagnose conditions or give medical prescriptions. Always follow your doctor's
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4, margin: 0 }}>
+            Life OS does not diagnose conditions or give medical prescriptions. Always follow your doctor&apos;s
             recommendations. All reflection notes are private to your account.
           </p>
         </div>
@@ -390,7 +370,9 @@ export default function HealthPage({ initialFocus = 'all' }: HealthPageProps = {
         {/* Daily Health Habits */}
         {visibleSections.routines && (
           <div className="card">
-            <h2 style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.875rem' }}>🏥 Daily Health Routine</h2>
+            <h2 style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.875rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Heart size={16} style={{ color: 'var(--success)' }} /> Daily Health Routine
+            </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {habits
                 .filter((h) => h.category === 'routine')

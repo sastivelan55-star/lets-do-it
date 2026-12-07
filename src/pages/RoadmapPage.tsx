@@ -11,6 +11,7 @@ import {
   Link2,
   ListTree,
   Sparkles,
+  Map,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { RoadmapMilestone, LearningSession, Task, LifeArea } from '../types';
@@ -85,13 +86,29 @@ export default function RoadmapPage() {
   return (
     <div className="page-container pb-safe">
       {/* Header */}
-      <div style={{ marginBottom: '1.5rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+      <div style={{ marginBottom: 'var(--space-6)' }}>
+        <div className="page-header" style={{ marginBottom: 0 }}>
           <div>
-            <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '0.25rem' }}>
-              🗺️ <span className="gradient-text">Personal Learning & Milestone Roadmap</span>
+            <h1 className="page-title">
+              <span
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Map size={16} />
+              </span>
+              <span>Personal Learning &amp; Milestone Roadmap</span>
             </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+            <p className="page-subtitle">
               Fully editable monthly roadmap. Add, edit, reorder tasks, nested subtasks, and track completion seamlessly.
             </p>
           </div>
@@ -99,24 +116,23 @@ export default function RoadmapPage() {
             type="button"
             className="btn btn-primary btn-sm"
             onClick={() => setShowAddMilestone(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
             <Plus size={14} /> Add Milestone
           </button>
         </div>
 
         {/* Overall progress */}
-        <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+        <div style={{ marginTop: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
               <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Overall Progress</span>
-              <span style={{ fontSize: '0.82rem', color: 'var(--accent)', fontWeight: 700 }}>{overallPct}%</span>
+              <span className="tabular-nums" style={{ fontSize: '0.82rem', color: 'var(--accent)', fontWeight: 700 }}>{overallPct}%</span>
             </div>
             <div className="progress-bar-track">
               <div className="progress-bar-fill" style={{ width: `${overallPct}%` }} />
             </div>
           </div>
-          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+          <span className="badge tabular-nums">
             {completedItems}/{totalItems} items completed
           </span>
         </div>
@@ -124,17 +140,16 @@ export default function RoadmapPage() {
 
       {/* Daily habits anchor */}
       <div
+        className="alert alert-info"
         style={{
-          background: 'rgba(99,102,241,0.07)',
-          border: '1px solid rgba(99,102,241,0.2)',
-          borderRadius: '12px',
-          padding: '0.9rem 1.1rem',
-          marginBottom: '1.25rem',
-          fontSize: '0.83rem',
-          color: 'var(--text-secondary)',
+          alignItems: 'center',
+          marginBottom: 'var(--space-5)',
         }}
       >
-        📌 <strong>Daily Execution Pillars:</strong> Core practice (DSA/Coding 2+ hrs) · GitHub commits · Technical notes · Communication practice · Weekly review.
+        <BookOpen size={16} style={{ flexShrink: 0 }} />
+        <span>
+          <strong>Daily Execution Pillars:</strong> Core practice (DSA/Coding 2+ hrs) · GitHub commits · Technical notes · Communication practice · Weekly review.
+        </span>
       </div>
 
       {/* Milestone Cards List */}

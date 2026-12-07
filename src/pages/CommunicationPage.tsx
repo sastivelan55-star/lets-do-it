@@ -234,11 +234,10 @@ export default function CommunicationPage({ initialView = 'communication' }: Com
       <div
         className="card"
         style={{
-          background: 'linear-gradient(135deg, rgba(6,182,212,0.12), rgba(99,102,241,0.06))',
-          borderColor: 'rgba(6,182,212,0.25)',
-          marginBottom: '1.5rem',
+          borderLeft: '3px solid var(--info)',
+          marginBottom: 'var(--space-6)',
           display: 'flex',
-          gap: '1.5rem',
+          gap: 'var(--space-6)',
           alignItems: 'center',
           flexWrap: 'wrap',
         }}
@@ -257,13 +256,13 @@ export default function CommunicationPage({ initialView = 'communication' }: Com
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
             {initialView === 'attendance' ? (
               <>
-                <CalendarCheck size={22} color="#38bdf8" />
-                <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>Attendance & Scheduled Sessions</h1>
+                <CalendarCheck size={20} style={{ color: 'var(--info)' }} />
+                <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>Attendance &amp; Scheduled Sessions</h1>
               </>
             ) : (
               <>
-                <MessageSquare size={22} color="#06b6d4" />
-                <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>Communication & Speech Fluency</h1>
+                <MessageSquare size={20} style={{ color: 'var(--info)' }} />
+                <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>Communication &amp; Speech Fluency</h1>
               </>
             )}
           </div>
@@ -271,27 +270,27 @@ export default function CommunicationPage({ initialView = 'communication' }: Com
             {initialView === 'attendance' ? (
               <>Session consistency, presence rates, and punctuality records.</>
             ) : (
-              <>Focus: <strong style={{ color: '#06b6d4' }}>{focusAreaTitle}</strong></>
+              <>Focus: <strong style={{ color: 'var(--info)' }}>{focusAreaTitle}</strong></>
             )}
           </p>
-          <div style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="tabular-nums" style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Total Practice</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#06b6d4' }}>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--info)' }}>
                 {Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m
               </p>
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Sessions Recorded</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: 'var(--text-primary)' }}>{totalSessions}</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text-primary)' }}>{totalSessions}</p>
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Attendance Rate</p>
               <p
                 style={{
-                  fontWeight: 800,
+                  fontWeight: 700,
                   fontSize: '1.15rem',
-                  color: attendanceRate >= 80 ? '#10b981' : '#f59e0b',
+                  color: attendanceRate >= 80 ? 'var(--success)' : 'var(--warning)',
                 }}
               >
                 {attendanceRate}%
@@ -299,7 +298,7 @@ export default function CommunicationPage({ initialView = 'communication' }: Com
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Target Weekly</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: 'var(--text-secondary)' }}>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text-secondary)' }}>
                 {Math.round(weeklyGoalMinutes / 60)} hrs
               </p>
             </div>
@@ -308,24 +307,16 @@ export default function CommunicationPage({ initialView = 'communication' }: Com
 
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
           <button
+            type="button"
             className="btn btn-secondary"
             onClick={() => setIsManageGoalsOpen(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}
           >
             <Sliders size={15} /> Manage
           </button>
           <button
+            type="button"
             className="btn btn-primary"
             onClick={handleOpenCreate}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              fontSize: '0.85rem',
-              background: '#06b6d4',
-              borderColor: '#06b6d4',
-              color: '#fff',
-            }}
           >
             <Plus size={16} /> Record Session
           </button>

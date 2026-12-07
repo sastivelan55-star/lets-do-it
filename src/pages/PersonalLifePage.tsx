@@ -52,7 +52,23 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
         <div className="composite-header-top">
           <div>
             <h1 className="composite-title">
-              <span style={{ color: '#10b981' }}>✦</span> Personal Life
+              <span
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--success-soft)',
+                  border: '1px solid var(--success-border)',
+                  color: 'var(--success)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Heart size={15} />
+              </span>
+              <span>Personal Life</span>
             </h1>
             <p className="composite-subtitle">
               Communication fluency, attendance, habits, holistic wellness & daily reflection
@@ -63,6 +79,7 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
             {TABS.map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 className={`section-tab ${activeTab === tab.id ? 'active' : ''}`}
@@ -84,48 +101,47 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
           <div className="page-container" style={{ paddingTop: '1.25rem' }}>
             {/* Mission Hero Banner */}
             <div
-              className="glass-card"
+              className="card"
               style={{
-                background: 'linear-gradient(135deg, rgba(16,185,129,0.12), rgba(6,182,212,0.08))',
-                border: '1px solid rgba(16,185,129,0.22)',
-                padding: '1.5rem',
-                borderRadius: '16px',
-                marginBottom: '1.5rem',
+                borderLeft: '3px solid var(--success)',
+                padding: 'var(--space-6)',
+                marginBottom: 'var(--space-6)',
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '1rem',
+                gap: 'var(--space-4)',
               }}
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.4rem' }}>
-                  <Heart size={18} color="#10b981" />
-                  <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#10b981', fontWeight: 700 }}>
+                  <Heart size={16} style={{ color: 'var(--success)' }} />
+                  <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--success)', fontWeight: 700 }}>
                     Wellness & Interpersonal Command Center
                   </span>
                 </div>
-                <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+                <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
                   Sustaining Energy, Clarity & Connection
                 </h2>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '0.4rem 0 0', maxWidth: '650px' }}>
+                <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', margin: '0.4rem 0 0', maxWidth: '650px' }}>
                   Cultivate high-impact communication routines, consistent attendance habits, restorative physical health, and thoughtful daily journaling.
                 </p>
               </div>
 
               {/* Quick Stat Pill */}
               <div
+                className="tabular-nums"
                 style={{
                   display: 'flex',
-                  gap: '1.2rem',
-                  background: 'rgba(8,12,28,0.6)',
-                  padding: '0.75rem 1.25rem',
-                  borderRadius: '12px',
+                  gap: 'var(--space-5)',
+                  background: 'var(--bg-surface-2)',
+                  padding: 'var(--space-3) var(--space-5)',
+                  borderRadius: 'var(--radius-md)',
                   border: '1px solid var(--border)',
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#06b6d4' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--info)' }}>
                     {totalSessions}
                   </div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
@@ -134,7 +150,7 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
                 </div>
                 <div style={{ width: '1px', background: 'var(--border)' }} />
                 <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#10b981' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--success)' }}>
                     {totalHours} hrs
                   </div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
@@ -143,7 +159,7 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
                 </div>
                 <div style={{ width: '1px', background: 'var(--border)' }} />
                 <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#ec4899' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--accent)' }}>
                     Active
                   </div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
@@ -154,11 +170,14 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
             </div>
 
             {/* Pillar Grid Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-4)' }}>
               {/* Communication Practice */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('communication'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('communication')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -194,8 +213,11 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
 
               {/* Attendance & Sessions */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('attendance'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('attendance')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -231,8 +253,11 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
 
               {/* Health & Habits */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('health'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('health')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -268,8 +293,11 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
 
               {/* Daily Reflection */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('reflection'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('reflection')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -305,8 +333,11 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
 
               {/* Relationships */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('relationships'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('relationships')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>

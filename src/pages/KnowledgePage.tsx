@@ -31,7 +31,23 @@ export default function KnowledgePage({ initialTab = 'notes' }: KnowledgePagePro
         <div className="composite-header-top">
           <div>
             <h1 className="composite-title">
-              <span style={{ color: '#c084fc' }}>✦</span> Notes & Knowledge
+              <span
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <BookOpen size={15} />
+              </span>
+              <span>Notes & Knowledge</span>
             </h1>
             <p className="composite-subtitle">
               Personal knowledge management, technical insights & DSA patterns
@@ -42,6 +58,7 @@ export default function KnowledgePage({ initialTab = 'notes' }: KnowledgePagePro
             {TABS.map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 className={`section-tab ${activeTab === tab.id ? 'active' : ''}`}
@@ -61,8 +78,18 @@ export default function KnowledgePage({ initialTab = 'notes' }: KnowledgePagePro
       <div className="composite-content">
         <Suspense
           fallback={
-            <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              Loading notes…
+            <div style={{ padding: '3rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-3)', color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+              <div
+                className="animate-spin"
+                style={{
+                  width: '22px',
+                  height: '22px',
+                  borderRadius: 'var(--radius-full)',
+                  border: '2px solid var(--border)',
+                  borderTopColor: 'var(--accent)',
+                }}
+              />
+              <span>Loading notes…</span>
             </div>
           }
         >

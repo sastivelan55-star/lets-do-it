@@ -38,6 +38,7 @@ import {
 } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/ui/Modal';
+import EmptyStateCard from '../components/common/EmptyStateCard';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
 import { checkAiConfig, type AiStatusResult } from '../services/aiService';
 import type {
@@ -215,8 +216,9 @@ function ProfileIdentityCard({
             width: '48px',
             height: '48px',
             borderRadius: '50%',
-            padding: '2.5px',
-            background: 'linear-gradient(135deg, #a855f7, #38bdf8)',
+            padding: '2px',
+            background: 'var(--accent-soft)',
+            border: '2px solid var(--accent-border)',
             flexShrink: 0,
           }}
         >
@@ -230,11 +232,11 @@ function ProfileIdentityCard({
           <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
             Live Greeting Preview
           </div>
-          <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {previewGreeting}, {previewName}!
+          <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {previewGreeting}, {previewName}
           </div>
-          <div style={{ fontSize: '0.76rem', color: '#a855f7', fontWeight: 500 }}>
-            Let&apos;s make today productive and meaningful. ✨
+          <div style={{ fontSize: '0.76rem', color: 'var(--accent)', fontWeight: 500 }}>
+            Let&apos;s make today focused and productive.
           </div>
         </div>
       </div>
@@ -480,13 +482,31 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
     <div className="page-container pb-safe">
       {/* Page Header */}
       {!hideHeader && (
-        <div style={{ marginBottom: '1.25rem' }}>
-          <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '0.25rem' }}>
-            ⚙️ <span className="gradient-text">Orbit Control Center</span>
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-            Customize life areas, appearance, secure AI execution, and data management.
-          </p>
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">
+              <span
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Sliders size={16} />
+              </span>
+              <span>Orbit Control Center</span>
+            </h1>
+            <p className="page-subtitle">
+              Customize life areas, appearance, secure AI execution, and data management.
+            </p>
+          </div>
         </div>
       )}
 
@@ -1386,28 +1406,28 @@ function AiProvidersSettings({
         </p>
 
         {/* Provider Switcher */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1.25rem' }}>
+        <div className="form-grid-2" style={{ marginBottom: '1.25rem' }}>
           <div
             onClick={() => handleProviderChange('gemini')}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleProviderChange('gemini'); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleProviderChange('gemini'); } }}
             style={{
               cursor: 'pointer',
               padding: '1rem',
-              borderRadius: '10px',
-              border: `2px solid ${provider === 'gemini' ? '#818cf8' : 'var(--border)'}`,
-              background: provider === 'gemini' ? 'rgba(99, 102, 241, 0.08)' : 'var(--bg-surface-2)',
+              borderRadius: 'var(--radius-md)',
+              border: `2px solid ${provider === 'gemini' ? 'var(--accent)' : 'var(--border)'}`,
+              background: provider === 'gemini' ? 'var(--accent-soft)' : 'var(--bg-surface-2)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '8px' }}>
               <strong style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>Google Gemini</strong>
               {status?.providerConfigured?.gemini ? (
-                <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontSize: '0.7rem' }}>
-                  ✓ Connected
+                <span className="badge badge-success">
+                  Connected
                 </span>
               ) : (
-                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontSize: '0.7rem' }}>
+                <span className="badge badge-warning">
                   Unconfigured
                 </span>
               )}
@@ -1421,23 +1441,23 @@ function AiProvidersSettings({
             onClick={() => handleProviderChange('openai')}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleProviderChange('openai'); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleProviderChange('openai'); } }}
             style={{
               cursor: 'pointer',
               padding: '1rem',
-              borderRadius: '10px',
-              border: `2px solid ${provider === 'openai' ? '#818cf8' : 'var(--border)'}`,
-              background: provider === 'openai' ? 'rgba(99, 102, 241, 0.08)' : 'var(--bg-surface-2)',
+              borderRadius: 'var(--radius-md)',
+              border: `2px solid ${provider === 'openai' ? 'var(--accent)' : 'var(--border)'}`,
+              background: provider === 'openai' ? 'var(--accent-soft)' : 'var(--bg-surface-2)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '8px' }}>
               <strong style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>OpenAI</strong>
               {status?.providerConfigured?.openai ? (
-                <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontSize: '0.7rem' }}>
-                  ✓ Connected
+                <span className="badge badge-success">
+                  Connected
                 </span>
               ) : (
-                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontSize: '0.7rem' }}>
+                <span className="badge badge-warning">
                   Unconfigured
                 </span>
               )}
@@ -1563,28 +1583,34 @@ function ReportsAndHistorySection({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
       <div className="card">
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <FileClock size={18} color="#818cf8" /> Reports & Execution History
+        <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <FileClock size={18} style={{ color: 'var(--accent)' }} /> Reports &amp; Execution History
         </h2>
         <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 0 1.25rem 0' }}>
           Historical records, task execution timestamps, and milestone achievements with clear distinction between creation and modification times.
         </p>
 
         {/* High-level metrics */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', marginBottom: '1.5rem' }}>
-          <div style={{ background: 'var(--bg-surface-2)', padding: '0.85rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
+        <div className="stats-grid" style={{ marginBottom: '1.5rem' }}>
+          <div style={{ background: 'var(--bg-surface-2)', padding: '0.85rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Total Tasks Ever Logged</span>
-            <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#818cf8', margin: '4px 0 0 0' }}>{tasks.length}</p>
+            <p className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--accent)', margin: '4px 0 0 0' }}>{tasks.length}</p>
           </div>
-          <div style={{ background: 'var(--bg-surface-2)', padding: '0.85rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
+          <div style={{ background: 'var(--bg-surface-2)', padding: '0.85rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Tasks Completed</span>
-            <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#10b981', margin: '4px 0 0 0' }}>{completedTasks.length}</p>
+            <p className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--success)', margin: '4px 0 0 0' }}>{completedTasks.length}</p>
           </div>
-          <div style={{ background: 'var(--bg-surface-2)', padding: '0.85rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Roadmap Milestones Finished</span>
-            <p style={{ fontSize: '1.4rem', fontWeight: 800, color: '#38bdf8', margin: '4px 0 0 0' }}>{completedMilestones.length}</p>
+          <div style={{ background: 'var(--bg-surface-2)', padding: '0.85rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Completion Rate</span>
+            <p className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)', margin: '4px 0 0 0' }}>
+              {tasks.length ? Math.round((completedTasks.length / tasks.length) * 100) : 0}%
+            </p>
+          </div>
+          <div style={{ background: 'var(--bg-surface-2)', padding: '0.85rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Milestones Finished</span>
+            <p className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--info)', margin: '4px 0 0 0' }}>{completedMilestones.length}</p>
           </div>
         </div>
 
@@ -1594,9 +1620,11 @@ function ReportsAndHistorySection({
         </h3>
 
         {completedTasks.length === 0 ? (
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            No completed tasks recorded yet.
-          </p>
+          <EmptyStateCard
+            compact
+            icon={<FileClock size={20} />}
+            message="No completed tasks recorded yet. Completed tasks will appear here with creation and update timestamps."
+          />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '360px', overflowY: 'auto' }}>
             {completedTasks.slice(0, 15).map((t) => (
@@ -1606,9 +1634,9 @@ function ReportsAndHistorySection({
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  padding: '0.6rem 0.85rem',
+                  padding: '0.65rem 0.9rem',
                   background: 'var(--bg-surface-2)',
-                  borderRadius: '8px',
+                  borderRadius: 'var(--radius-md)',
                   border: '1px solid var(--border)',
                   fontSize: '0.82rem',
                   flexWrap: 'wrap',
@@ -1618,18 +1646,18 @@ function ReportsAndHistorySection({
                 <div>
                   <strong style={{ color: 'var(--text-primary)' }}>{t.title}</strong>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    Area: <span style={{ color: '#818cf8', textTransform: 'capitalize' }}>{t.lifeArea}</span>
+                    Area: <span style={{ color: 'var(--accent)', textTransform: 'capitalize' }}>{t.lifeArea}</span>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '1rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                <div className="tabular-nums" style={{ display: 'flex', gap: '1rem', fontSize: '0.72rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
                   <div>
                     <span>Created: </span>
                     <strong style={{ color: 'var(--text-secondary)' }}>{formatDate(t.createdAt)}</strong>
                   </div>
                   <div>
                     <span>Last Modified: </span>
-                    <strong style={{ color: '#10b981' }}>{formatDate(t.updatedAt || t.createdAt)}</strong>
+                    <strong style={{ color: 'var(--success)' }}>{formatDate(t.updatedAt || t.createdAt)}</strong>
                   </div>
                 </div>
               </div>
@@ -1685,9 +1713,11 @@ function AccountAndProfileSection({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
       <div className="card">
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 1rem 0' }}>👤 Profile & Account</h2>
+        <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, margin: '0 0 1rem 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <User size={18} style={{ color: 'var(--accent)' }} /> Profile &amp; Account
+        </h2>
 
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
           <div style={{ flex: 1, minWidth: 200 }}>
@@ -1699,7 +1729,7 @@ function AccountAndProfileSection({
               placeholder="Your Name"
             />
           </div>
-          <button className="btn btn-primary" onClick={() => onSaveDisplayName(name)}>
+          <button type="button" className="btn btn-primary" onClick={() => onSaveDisplayName(name)}>
             Save Name
           </button>
         </div>
@@ -1711,19 +1741,21 @@ function AccountAndProfileSection({
           </div>
           <div className="setting-row">
             <span className="setting-row-label">Cloud Synchronization</span>
-            <span className="setting-row-value" style={{ color: syncStatus === 'synced' ? '#10b981' : '#f59e0b' }}>
-              {syncStatus === 'synced' ? '🟢 Active & Synced' : syncStatus === 'syncing' ? '🔄 Syncing…' : '🟡 Offline'}
+            <span
+              className={`badge ${syncStatus === 'synced' ? 'badge-success' : syncStatus === 'syncing' ? 'badge-info' : 'badge-warning'}`}
+            >
+              {syncStatus === 'synced' ? 'Active & Synced' : syncStatus === 'syncing' ? 'Syncing…' : 'Offline'}
             </span>
           </div>
           <div className="setting-row">
             <span className="setting-row-label">Supabase Database</span>
-            <span className="setting-row-value" style={{ color: isSupabaseConfigured ? '#10b981' : '#f59e0b' }}>
-              {isSupabaseConfigured ? '🟢 Connected' : '🟡 Local Mode'}
+            <span className={`badge ${isSupabaseConfigured ? 'badge-success' : 'badge-warning'}`}>
+              {isSupabaseConfigured ? 'Connected' : 'Local Mode'}
             </span>
           </div>
           <div className="setting-row">
             <span className="setting-row-label">PostgreSQL Row-Level Security</span>
-            <span className="setting-row-value" style={{ color: '#10b981', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span className="setting-row-value" style={{ color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <ShieldCheck size={14} /> Active (auth.uid() Isolated)
             </span>
           </div>
@@ -1733,32 +1765,36 @@ function AccountAndProfileSection({
           {user ? (
             <>
               <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={handleReset}
                 disabled={isResetting}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
                 <KeyRound size={13} /> {isResetting ? 'Sending…' : 'Send Password Reset'}
               </button>
               <button
+                type="button"
                 className="btn btn-danger btn-sm"
                 onClick={onSignOut}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
                 <LogOut size={13} /> Sign Out
               </button>
             </>
           ) : (
-            <button className="btn btn-primary btn-sm" onClick={onSignOut}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onSignOut}>
               Sign In to Orbit
             </button>
           )}
         </div>
 
         {resetMessage && (
-          <p style={{ marginTop: '0.75rem', fontSize: '0.82rem', color: resetMessage.startsWith('Error') ? '#ef4444' : '#10b981', margin: '0.75rem 0 0 0' }}>
+          <div
+            className={`alert ${resetMessage.startsWith('Error') ? 'alert-error' : 'alert-success'}`}
+            role={resetMessage.startsWith('Error') ? 'alert' : 'status'}
+            style={{ marginTop: '0.75rem' }}
+          >
             {resetMessage}
-          </p>
+          </div>
         )}
       </div>
     </div>
@@ -2055,8 +2091,9 @@ function DataManagementSection({
         </div>
 
         {importError && (
-          <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '8px', padding: '0.75rem', marginBottom: '1.25rem', color: '#f87171', fontSize: '0.83rem' }}>
-            ❌ {importError}
+          <div className="alert alert-error" role="alert" style={{ marginBottom: '1.25rem', alignItems: 'center' }}>
+            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+            <span>{importError}</span>
           </div>
         )}
 
@@ -2064,12 +2101,14 @@ function DataManagementSection({
         <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1.25rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
-              <strong style={{ color: '#ef4444', fontSize: '0.92rem' }}>⚠️ Reset Personal Data</strong>
+              <strong style={{ color: 'var(--danger)', fontSize: '0.92rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <AlertTriangle size={15} /> Reset Personal Data
+              </strong>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
                 Clear personal tasks, schedules, and reflection records. Setting preferences are preserved.
               </p>
             </div>
-            <button className="btn btn-danger btn-sm" onClick={() => setShowResetConfirm(true)}>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => setShowResetConfirm(true)}>
               Reset Data
             </button>
           </div>
@@ -2163,10 +2202,10 @@ function DataManagementSection({
                   cursor: 'pointer',
                   border:
                     importMode === 'replace'
-                      ? '1px solid var(--accent-primary)'
+                      ? '1px solid var(--accent-border)'
                       : '1px solid var(--border)',
                   background:
-                    importMode === 'replace' ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
+                    importMode === 'replace' ? 'var(--accent-soft)' : 'transparent',
                 }}
               >
                 <input
@@ -2196,10 +2235,10 @@ function DataManagementSection({
                   cursor: 'pointer',
                   border:
                     importMode === 'merge'
-                      ? '1px solid var(--accent-primary)'
+                      ? '1px solid var(--accent-border)'
                       : '1px solid var(--border)',
                   background:
-                    importMode === 'merge' ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
+                    importMode === 'merge' ? 'var(--accent-soft)' : 'transparent',
                 }}
               >
                 <input
@@ -2222,6 +2261,7 @@ function DataManagementSection({
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
               <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setPendingImport(null)}
                 disabled={isImporting}
@@ -2229,6 +2269,7 @@ function DataManagementSection({
                 Cancel
               </button>
               <button
+                type="button"
                 className="btn btn-primary btn-sm"
                 onClick={handleConfirmImport}
                 disabled={isImporting}
@@ -2248,20 +2289,20 @@ function DataManagementSection({
         <Modal isOpen={true} onClose={() => setShowResetConfirm(false)} title="Confirm Data Reset">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
-              <AlertTriangle size={24} color="#ef4444" style={{ flexShrink: 0, marginTop: 2 }} />
+              <AlertTriangle size={24} style={{ color: 'var(--danger)', flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong style={{ color: 'var(--text-primary)' }}>Are you sure you want to reset your personal data?</strong>
                 <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.4rem' }}>
                   This will clear your personal tasks, schedules, and reflection entries. Milestones and life areas will be restored to initial state.
                 </p>
-                <p style={{ fontSize: '0.82rem', color: '#ef4444', fontWeight: 600 }}>
+                <p style={{ fontSize: '0.82rem', color: 'var(--danger)', fontWeight: 600 }}>
                   Export a JSON backup first if you wish to keep a copy of your records.
                 </p>
               </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <button className="btn btn-secondary" onClick={() => setShowResetConfirm(false)}>Cancel — Keep My Data</button>
-              <button className="btn btn-danger" onClick={handleExecuteReset}>Reset Personal Data</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowResetConfirm(false)}>Cancel — Keep My Data</button>
+              <button type="button" className="btn btn-danger" onClick={handleExecuteReset}>Reset Personal Data</button>
             </div>
           </div>
         </Modal>

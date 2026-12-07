@@ -1,12 +1,12 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   UploadCloud,
   FileBox,
   AlertCircle,
   X,
 } from 'lucide-react';
-import { VaultProvider, useVault } from '../context/VaultContext';
 import { useApp } from '../context/AppContext';
+import { VaultProvider, useVault } from '../context/VaultContext';
 import { validateUploadFile, formatFileSize, MAX_FILE_SIZE_BYTES } from '../services/uploadService';
 import UploadsPage from './UploadsPage';
 import VaultHeader from '../components/vault/VaultHeader';
@@ -81,9 +81,9 @@ function VaultResourcesContent({
               key={i}
               style={{
                 height: '220px',
-                borderRadius: '14px',
-                background: 'rgba(255, 255, 255, 0.03)',
-                border: '1px solid rgba(255, 255, 255, 0.06)',
+                borderRadius: 'var(--radius-lg)',
+                background: 'var(--bg-surface-2)',
+                border: '1px solid var(--border)',
                 animation: 'pulse 1.8s ease infinite',
               }}
             />
@@ -152,8 +152,7 @@ function VaultResourcesContent({
 
 export default function VaultPage({ initialTab = 'uploads' }: VaultPageProps) {
   const [activeTab, setActiveTab] = useState<VaultTab>(initialTab);
-  const { uploads, settings } = useApp();
-  const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
+  const { uploads } = useApp();
   const [uploadErrorToast, setUploadErrorToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -228,62 +227,43 @@ export default function VaultPage({ initialTab = 'uploads' }: VaultPageProps) {
       }}
     >
       {/* Top Header with Tab Switcher */}
-      <header
-        className="composite-header"
-        style={{
-          padding: '1.1rem clamp(0.75rem, 2vw, 1.5rem) 0.65rem',
-          borderBottom: '1px solid rgba(168, 85, 247, 0.15)',
-        }}
-      >
-        <div
-          className="composite-header-top"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '0.75rem',
-          }}
-        >
+      <header className="composite-header">
+        <div className="composite-header-top">
           <div>
-            <h1 className="composite-title" style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>
-              <span style={{ color: '#38bdf8' }}>✦</span> Personal Digital Vault
+            <h1 className="composite-title">
+              <span
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <FileBox size={15} />
+              </span>
+              <span>Personal Digital Vault</span>
             </h1>
-            <p className="composite-subtitle" style={{ margin: '0.15rem 0 0 0', color: '#94a3b8', fontSize: '0.8rem' }}>
+            <p className="composite-subtitle">
               Encrypted cloud files, media storage, bookmarks, and digital resource library
             </p>
           </div>
 
           {/* Subtab Switcher */}
-          <div
-            className="section-tabs"
-            role="tablist"
-            aria-label="Vault sections"
-            style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}
-          >
+          <div className="section-tabs" role="tablist" aria-label="Vault sections">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 className={`section-tab ${activeTab === tab.id ? 'active' : ''}`}
                 onClick={() => setActiveTab(tab.id)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.4rem 0.85rem',
-                  borderRadius: '11px',
-                  background: activeTab === tab.id ? 'rgba(56, 189, 248, 0.18)' : (isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.04)'),
-                  border: activeTab === tab.id ? `1px solid ${tab.color}` : (isLight ? '1px solid var(--border)' : '1px solid rgba(255, 255, 255, 0.08)'),
-                  color: activeTab === tab.id ? (isLight ? '#0f172a' : '#ffffff') : 'var(--text-secondary)',
-                  fontSize: '0.82rem',
-                  fontWeight: activeTab === tab.id ? 700 : 500,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: activeTab === tab.id ? `0 0 14px ${tab.color}35` : 'none',
-                  whiteSpace: 'nowrap',
-                }}
               >
                 <span style={{ color: activeTab === tab.id ? tab.color : 'inherit', display: 'flex' }}>
                   {tab.icon}
@@ -291,12 +271,11 @@ export default function VaultPage({ initialTab = 'uploads' }: VaultPageProps) {
                 <span>{tab.label}</span>
                 {typeof tab.count === 'number' && (
                   <span
+                    className="badge tabular-nums"
                     style={{
-                      fontSize: '0.7rem',
-                      padding: '0.08rem 0.4rem',
-                      borderRadius: '999px',
-                      background: 'rgba(255, 255, 255, 0.12)',
                       marginLeft: '0.15rem',
+                      padding: '1px 6px',
+                      fontSize: '0.7rem',
                     }}
                   >
                     {tab.count}
@@ -312,54 +291,39 @@ export default function VaultPage({ initialTab = 'uploads' }: VaultPageProps) {
       <div
         className="composite-content"
         style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overflowX: 'hidden',
           padding: 'clamp(0.75rem, 2vw, 1.5rem)',
           paddingBottom: '6rem',
           maxWidth: '1440px',
           width: '100%',
           margin: '0 auto',
           boxSizing: 'border-box',
-          WebkitOverflowScrolling: 'touch',
         }}
       >
         {uploadErrorToast && (
           <div
+            className="alert alert-error"
             role="alert"
             style={{
-              display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: '0.75rem',
-              padding: '0.75rem 1rem',
-              marginBottom: '1rem',
-              borderRadius: '12px',
-              background: 'rgba(239, 68, 68, 0.14)',
-              border: '1px solid rgba(239, 68, 68, 0.45)',
-              color: '#fca5a5',
-              fontSize: '0.84rem',
-              fontWeight: 500,
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
+              marginBottom: 'var(--space-4)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
-              <AlertCircle size={17} color="#f87171" style={{ flexShrink: 0 }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }}>
+              <AlertCircle size={17} style={{ flexShrink: 0 }} />
               <span>{uploadErrorToast}</span>
             </div>
             <button
               type="button"
               onClick={dismissUploadErrorToast}
               aria-label="Dismiss upload error"
+              className="btn-icon"
               style={{
-                background: 'transparent',
+                width: '26px',
+                height: '26px',
                 border: 'none',
-                color: '#fca5a5',
-                cursor: 'pointer',
-                padding: '4px',
-                display: 'flex',
-                flexShrink: 0,
+                background: 'transparent',
+                color: 'var(--danger)',
               }}
             >
               <X size={15} />

@@ -120,7 +120,7 @@ export function getTimetableIcon(title: string, area?: LifeArea) {
 }
 
 // 4-Point Diamond Star Component matching the screenshot
-function DiamondStar({ size = 18, color = '#c084fc', glow = true }: { size?: number; color?: string; glow?: boolean }) {
+function DiamondStar({ size = 18, color = 'var(--accent)', glow = false }: { size?: number; color?: string; glow?: boolean }) {
   return (
     <svg
       width={size}
@@ -129,7 +129,7 @@ function DiamondStar({ size = 18, color = '#c084fc', glow = true }: { size?: num
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       style={{
-        filter: glow ? `drop-shadow(0 0 8px ${color})` : 'none',
+        filter: glow ? `drop-shadow(0 0 4px ${color})` : 'none',
         display: 'inline-block',
         verticalAlign: 'middle',
       }}
@@ -603,19 +603,15 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
         gap: '1.25rem',
       }}
     >
-      {/* Main Glassmorphic Container matching media_1794231523432_e1e6df67.png */}
+      {/* Main Tokenized Timetable Card */}
       <div
-        className="timetable-glass-panel"
+        className="card timetable-glass-panel"
         style={{
-          background: 'rgba(18, 10, 36, 0.78)',
-          backdropFilter: 'blur(20px)',
-          borderRadius: '24px',
-          border: '1px solid rgba(168, 85, 247, 0.35)',
-          padding: '1.5rem',
-          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.45), inset 0 0 20px rgba(168, 85, 247, 0.1)',
+          borderRadius: 'var(--radius-lg)',
+          padding: 'var(--space-5)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '1.25rem',
+          gap: 'var(--space-5)',
           position: 'relative',
         }}
       >
@@ -626,116 +622,100 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: '12px',
-            borderBottom: '1px solid rgba(168, 85, 247, 0.2)',
-            paddingBottom: '1rem',
+            gap: 'var(--space-3)',
+            borderBottom: '1px solid var(--border)',
+            paddingBottom: 'var(--space-4)',
           }}
         >
-          {/* Left: Analog Neon Clock + Title */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          {/* Left: Clean Clock Tray + Title */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
             <div
               style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '50%',
-                background: 'radial-gradient(circle, rgba(168, 85, 247, 0.25) 0%, rgba(20, 10, 40, 0.8) 100%)',
-                border: '2px solid #a855f7',
+                width: '42px',
+                height: '42px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--accent-soft)',
+                border: '1px solid var(--accent-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#c084fc',
-                boxShadow: '0 0 16px rgba(168, 85, 247, 0.5), inset 0 0 10px rgba(168, 85, 247, 0.3)',
+                color: 'var(--accent)',
                 flexShrink: 0,
               }}
             >
-              <Clock size={22} color="#c084fc" />
+              <Clock size={20} />
             </div>
 
             <div>
               <h2
                 style={{
                   margin: 0,
-                  fontSize: '1.45rem',
-                  fontWeight: 800,
-                  letterSpacing: '0.02em',
+                  fontSize: 'var(--text-xl)',
+                  fontWeight: 700,
+                  letterSpacing: 'var(--tracking-tight)',
                   fontFamily: 'var(--font-display)',
-                  color: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
+                  color: 'var(--text-primary)',
                 }}
               >
-                <span>Daily</span>
-                <span
-                  style={{
-                    background: 'linear-gradient(135deg, #c084fc, #e879f9)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    backgroundClip: 'text',
-                  }}
-                >
-                  Timetable
-                </span>
+                Daily Timetable
               </h2>
               <p
                 style={{
-                  margin: '3px 0 0',
-                  fontSize: '0.82rem',
-                  color: '#94a3b8',
-                  letterSpacing: '0.03em',
+                  margin: '2px 0 0',
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-muted)',
                   fontWeight: 500,
                 }}
               >
-                Plan. Focus. Achieve.
+                Time-blocked daily execution schedule
               </p>
             </div>
           </div>
 
           {/* Right: Date Navigation & Quick Add */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
             {/* Day Nav: Prev, Date, Next */}
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(168, 85, 247, 0.3)',
-                borderRadius: '12px',
-                padding: '3px 6px',
+                background: 'var(--bg-surface-2)',
+                border: '1px solid var(--border)',
+                borderRadius: 'var(--radius-md)',
+                padding: '2px 6px',
                 gap: '4px',
               }}
             >
               <button
                 type="button"
+                className="btn-icon"
                 onClick={handlePrevDay}
                 aria-label="Previous day"
                 style={{
-                  background: 'none',
+                  width: '28px',
+                  height: '28px',
                   border: 'none',
-                  color: '#c084fc',
-                  padding: '5px',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
+                  background: 'transparent',
+                  color: 'var(--text-secondary)',
                 }}
               >
                 <ChevronLeft size={16} />
               </button>
 
               <label
+                className="tabular-nums"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
                   fontSize: '0.8rem',
-                  fontWeight: 700,
-                  color: isSelectedDateToday ? '#38bdf8' : '#f8fafc',
+                  fontWeight: 600,
+                  color: isSelectedDateToday ? 'var(--accent)' : 'var(--text-primary)',
                   cursor: 'pointer',
                   padding: '2px 6px',
                 }}
               >
-                <Calendar size={13} color="#c084fc" />
+                <Calendar size={13} style={{ color: 'var(--accent)' }} />
                 <span>{isSelectedDateToday ? 'Today' : formatDate(selectedDate)}</span>
                 <input
                   type="date"
@@ -753,17 +733,15 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
 
               <button
                 type="button"
+                className="btn-icon"
                 onClick={handleNextDay}
                 aria-label="Next day"
                 style={{
-                  background: 'none',
+                  width: '28px',
+                  height: '28px',
                   border: 'none',
-                  color: '#c084fc',
-                  padding: '5px',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
+                  background: 'transparent',
+                  color: 'var(--text-secondary)',
                 }}
               >
                 <ChevronRight size={16} />
@@ -773,17 +751,8 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
             {!isSelectedDateToday && (
               <button
                 type="button"
+                className="btn btn-secondary btn-sm"
                 onClick={handleJumpToToday}
-                style={{
-                  background: 'rgba(56, 189, 248, 0.15)',
-                  border: '1px solid rgba(56, 189, 248, 0.4)',
-                  color: '#38bdf8',
-                  borderRadius: '10px',
-                  padding: '6px 12px',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
               >
                 Today
               </button>
@@ -791,28 +760,15 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
 
             <button
               type="button"
+              className="btn btn-primary btn-sm"
               onClick={handleOpenAddModal}
-              style={{
-                background: 'linear-gradient(135deg, #a855f7, #6366f1)',
-                border: 'none',
-                borderRadius: '10px',
-                padding: '7px 14px',
-                color: '#ffffff',
-                fontWeight: 700,
-                fontSize: '0.82rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer',
-                boxShadow: '0 0 14px rgba(168, 85, 247, 0.4)',
-              }}
             >
               <Plus size={15} /> Add Mission
             </button>
           </div>
         </div>
 
-        {/* Timetable List Section with glowing vertical rail */}
+        {/* Timetable List Section with clean vertical rail */}
         <div style={{ position: 'relative', paddingLeft: '1.8rem', minHeight: '260px' }}>
           {/* Vertical rail line */}
           <div
@@ -822,8 +778,7 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
               top: '20px',
               bottom: '24px',
               width: '2px',
-              background: 'linear-gradient(180deg, #c084fc 0%, rgba(168, 85, 247, 0.3) 100%)',
-              boxShadow: '0 0 8px rgba(192, 132, 252, 0.4)',
+              background: 'var(--border-strong)',
             }}
           />
 
@@ -832,9 +787,9 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
               style={{
                 padding: '2.5rem 1.5rem',
                 textAlign: 'center',
-                background: 'rgba(255, 255, 255, 0.02)',
-                borderRadius: '18px',
-                border: '1px dashed rgba(168, 85, 247, 0.3)',
+                background: 'var(--bg-surface-2)',
+                borderRadius: 'var(--radius-lg)',
+                border: '1px dashed var(--border-strong)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -844,51 +799,39 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
             >
               <div
                 style={{
-                  width: '46px',
-                  height: '46px',
-                  borderRadius: '50%',
-                  background: 'rgba(168, 85, 247, 0.15)',
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#c084fc',
+                  color: 'var(--accent)',
                 }}
               >
-                <Clock size={22} />
+                <Clock size={20} />
               </div>
               <div>
-                <h4 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 800, color: '#f8fafc' }}>
+                <h4 style={{ margin: '0 0 4px', fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--text-primary)' }}>
                   No Timetable Missions for {isSelectedDateToday ? 'Today' : selectedDate}
                 </h4>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: '#94a3b8', maxWidth: '320px' }}>
+                <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)', maxWidth: '340px' }}>
                   {unscheduledTasks.length > 0
-                    ? `You have ${unscheduledTasks.length} unscheduled mission(s) for this day. Assign a time below or add a new scheduled mission!`
+                    ? `You have ${unscheduledTasks.length} unscheduled mission(s) for this day. Assign a time below or add a new scheduled mission.`
                     : 'Plan your day by adding missions with assigned start times.'}
                 </p>
               </div>
               <button
                 type="button"
+                className="btn btn-primary btn-sm"
                 onClick={handleOpenAddModal}
-                style={{
-                  background: 'linear-gradient(135deg, #a855f7, #ec4899)',
-                  border: 'none',
-                  borderRadius: '10px',
-                  padding: '7px 18px',
-                  color: '#fff',
-                  fontWeight: 700,
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                  boxShadow: '0 0 16px rgba(168, 85, 247, 0.4)',
-                }}
               >
                 <Plus size={14} /> Schedule First Mission
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2-5)' }}>
               {scheduledTasks.map((t, idx) => {
                 const isActiveOrNext = idx === activeMissionIndex;
                 const isCompleted = t.status === 'completed';
@@ -922,18 +865,15 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                       }}
                     >
                       {isActiveOrNext ? (
-                        <DiamondStar size={20} color="#c084fc" glow />
+                        <DiamondStar size={18} color="var(--accent)" glow={false} />
                       ) : (
                         <div
                           style={{
                             width: '10px',
                             height: '10px',
                             borderRadius: '50%',
-                            background: isCompleted ? '#10b981' : '#a855f7',
-                            boxShadow: isCompleted
-                              ? '0 0 8px rgba(16, 185, 129, 0.6)'
-                              : '0 0 6px rgba(168, 85, 247, 0.4)',
-                            border: '2px solid rgba(255, 255, 255, 0.2)',
+                            background: isCompleted ? 'var(--success)' : 'var(--accent)',
+                            border: '2px solid var(--bg-surface)',
                           }}
                         />
                       )}
@@ -947,22 +887,19 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '0.85rem 1.15rem',
-                        borderRadius: '16px',
+                        padding: '0.8rem 1.1rem',
+                        borderRadius: 'var(--radius-md)',
                         background: isActiveOrNext
-                          ? 'linear-gradient(135deg, rgba(168, 85, 247, 0.25) 0%, rgba(99, 102, 241, 0.16) 100%)'
+                          ? 'var(--accent-soft)'
                           : isCompleted
-                          ? 'rgba(16, 185, 129, 0.05)'
-                          : 'rgba(255, 255, 255, 0.03)',
+                          ? 'var(--success-soft)'
+                          : 'var(--bg-surface-2)',
                         border: isActiveOrNext
-                          ? '1px solid rgba(192, 132, 252, 0.65)'
+                          ? '1px solid var(--accent-border)'
                           : isCompleted
-                          ? '1px solid rgba(16, 185, 129, 0.25)'
-                          : '1px solid rgba(255, 255, 255, 0.07)',
-                        boxShadow: isActiveOrNext
-                          ? '0 0 24px rgba(168, 85, 247, 0.35), inset 0 0 12px rgba(168, 85, 247, 0.15)'
-                          : 'none',
-                        transition: 'all 0.2s ease',
+                          ? '1px solid var(--success-border)'
+                          : '1px solid var(--border)',
+                        transition: 'border-color 0.15s ease, background-color 0.15s ease',
                         gap: '12px',
                         flexWrap: 'wrap',
                       }}
@@ -980,12 +917,11 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                         {/* Icon */}
                         <div
                           style={{
-                            width: '34px',
-                            height: '34px',
-                            borderRadius: '10px',
-                            background: isActiveOrNext
-                              ? 'rgba(192, 132, 252, 0.2)'
-                              : 'rgba(255, 255, 255, 0.05)',
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: 'var(--radius-sm)',
+                            background: isActiveOrNext ? 'var(--bg-surface)' : 'var(--bg-surface)',
+                            border: '1px solid var(--border)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -997,12 +933,13 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
 
                         {/* Time */}
                         <span
+                          className="tabular-nums"
                           style={{
-                            fontSize: '0.86rem',
+                            fontSize: '0.84rem',
                             fontWeight: 700,
-                            fontFamily: 'monospace',
-                            color: isActiveOrNext ? '#ffffff' : isCompleted ? '#94a3b8' : '#e2e8f0',
-                            letterSpacing: '0.02em',
+                            fontFamily: 'var(--font-mono)',
+                            color: isCompleted ? 'var(--text-muted)' : 'var(--text-primary)',
+                            letterSpacing: '0.01em',
                             whiteSpace: 'nowrap',
                           }}
                         >
@@ -1010,17 +947,16 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                         </span>
 
                         {/* Subtle Separator */}
-                        <span style={{ color: 'rgba(148, 163, 184, 0.4)', fontWeight: 300 }}>|</span>
+                        <span style={{ color: 'var(--border-strong)', fontWeight: 300 }}>|</span>
 
                         {/* Title & Scheduled Tooltip Badge */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <span
                             style={{
                               fontSize: '0.92rem',
-                              fontWeight: 700,
-                              color: isCompleted ? '#94a3b8' : '#f8fafc',
+                              fontWeight: 600,
+                              color: isCompleted ? 'var(--text-muted)' : 'var(--text-primary)',
                               textDecoration: isCompleted ? 'line-through' : 'none',
-                              letterSpacing: '0.01em',
                             }}
                           >
                             {t.title}
@@ -1034,19 +970,12 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                         {/* Status capsule pill */}
                         {isActiveOrNext && !isCompleted && (
                           <span
+                            className="badge"
                             style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
+                              background: 'var(--bg-surface)',
+                              border: '1px solid var(--accent-border)',
+                              color: 'var(--accent)',
                               gap: '5px',
-                              padding: '3px 10px',
-                              borderRadius: '999px',
-                              background: 'rgba(168, 85, 247, 0.25)',
-                              border: '1px solid rgba(192, 132, 252, 0.5)',
-                              color: '#e9d5ff',
-                              fontSize: '0.72rem',
-                              fontWeight: 700,
-                              letterSpacing: '0.02em',
-                              boxShadow: '0 0 10px rgba(168, 85, 247, 0.3)',
                             }}
                           >
                             <span
@@ -1054,8 +983,7 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                                 width: '6px',
                                 height: '6px',
                                 borderRadius: '50%',
-                                background: '#c084fc',
-                                boxShadow: '0 0 6px #c084fc',
+                                background: 'var(--accent)',
                               }}
                             />
                             Upcoming
@@ -1063,25 +991,12 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                         )}
 
                         {isCompleted && (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              padding: '2px 8px',
-                              borderRadius: '999px',
-                              background: 'rgba(16, 185, 129, 0.15)',
-                              border: '1px solid rgba(16, 185, 129, 0.35)',
-                              color: '#34d399',
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                            }}
-                          >
+                          <span className="badge badge-success">
                             Completed
                           </span>
                         )}
 
-                        {/* Completion Checkbox Ring matching screenshot */}
+                        {/* Completion Checkbox Ring */}
                         <button
                           type="button"
                           onClick={() => handleToggleComplete(t.id)}
@@ -1090,18 +1005,15 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                             width: '24px',
                             height: '24px',
                             borderRadius: '50%',
-                            border: isCompleted
-                              ? 'none'
-                              : '2px solid rgba(192, 132, 252, 0.5)',
-                            background: isCompleted ? '#10b981' : 'transparent',
+                            border: isCompleted ? 'none' : '2px solid var(--border-strong)',
+                            background: isCompleted ? 'var(--success)' : 'transparent',
                             color: '#ffffff',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             cursor: 'pointer',
                             flexShrink: 0,
-                            boxShadow: isCompleted ? '0 0 10px rgba(16, 185, 129, 0.5)' : 'none',
-                            transition: 'all 0.2s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease',
                           }}
                         >
                           {isCompleted && <Check size={14} strokeWidth={3} />}
@@ -1111,19 +1023,16 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                         <div style={{ position: 'relative' }}>
                           <button
                             type="button"
+                            className="btn-icon"
                             onClick={() =>
                               setActiveMenuTaskId(activeMenuTaskId === t.id ? null : t.id)
                             }
                             aria-label="Mission actions"
                             style={{
-                              background: 'none',
+                              width: '28px',
+                              height: '28px',
                               border: 'none',
-                              color: '#94a3b8',
-                              padding: '4px',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              borderRadius: '6px',
+                              background: 'transparent',
                             }}
                           >
                             <MoreVertical size={16} />
@@ -1136,118 +1045,62 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                                 right: 0,
                                 top: '100%',
                                 zIndex: 100,
-                                background: 'rgba(20, 12, 38, 0.95)',
-                                backdropFilter: 'blur(16px)',
-                                border: '1px solid rgba(168, 85, 247, 0.35)',
-                                borderRadius: '12px',
+                                background: 'var(--bg-elevated)',
+                                border: '1px solid var(--border-strong)',
+                                borderRadius: 'var(--radius-md)',
                                 padding: '6px',
-                                minWidth: '190px',
-                                boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)',
+                                minWidth: '195px',
+                                boxShadow: 'var(--shadow-lg)',
                                 display: 'flex',
                                 flexDirection: 'column',
-                                gap: '3px',
+                                gap: '2px',
                               }}
                             >
                               <button
                                 type="button"
+                                className="btn btn-ghost btn-sm"
                                 onClick={() => handleOpenEditModal(t)}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  background: 'none',
-                                  border: 'none',
-                                  color: '#f8fafc',
-                                  padding: '7px 10px',
-                                  borderRadius: '8px',
-                                  fontSize: '0.78rem',
-                                  cursor: 'pointer',
-                                  textAlign: 'left',
-                                }}
+                                style={{ justifyContent: 'flex-start', width: '100%' }}
                               >
-                                <Edit3 size={14} color="#38bdf8" /> Edit Mission
+                                <Edit3 size={14} style={{ color: 'var(--info)' }} /> Edit Mission
                               </button>
 
                               <button
                                 type="button"
+                                className="btn btn-ghost btn-sm"
                                 onClick={() => handleQuickAssignTime(t)}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  background: 'none',
-                                  border: 'none',
-                                  color: '#f8fafc',
-                                  padding: '7px 10px',
-                                  borderRadius: '8px',
-                                  fontSize: '0.78rem',
-                                  cursor: 'pointer',
-                                  textAlign: 'left',
-                                }}
+                                style={{ justifyContent: 'flex-start', width: '100%' }}
                               >
-                                <Clock size={14} color="#a855f7" /> Change Time
+                                <Clock size={14} style={{ color: 'var(--accent)' }} /> Change Time
                               </button>
 
                               <button
                                 type="button"
+                                className="btn btn-ghost btn-sm"
                                 onClick={() => handlePostponeToTomorrow(t)}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  background: 'none',
-                                  border: 'none',
-                                  color: '#f8fafc',
-                                  padding: '7px 10px',
-                                  borderRadius: '8px',
-                                  fontSize: '0.78rem',
-                                  cursor: 'pointer',
-                                  textAlign: 'left',
-                                }}
+                                style={{ justifyContent: 'flex-start', width: '100%' }}
                               >
-                                <CornerUpRight size={14} color="#fbbf24" /> Postpone to Tomorrow
+                                <CornerUpRight size={14} style={{ color: 'var(--warning)' }} /> Postpone to Tomorrow
                               </button>
 
                               <button
                                 type="button"
+                                className="btn btn-ghost btn-sm"
                                 onClick={() => handleRemoveFromTimetable(t)}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  background: 'none',
-                                  border: 'none',
-                                  color: '#cbd5e1',
-                                  padding: '7px 10px',
-                                  borderRadius: '8px',
-                                  fontSize: '0.78rem',
-                                  cursor: 'pointer',
-                                  textAlign: 'left',
-                                }}
+                                style={{ justifyContent: 'flex-start', width: '100%', color: 'var(--text-secondary)' }}
                               >
-                                <X size={14} color="#94a3b8" /> Remove from Timetable
+                                <X size={14} /> Remove from Timetable
                               </button>
 
-                              <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.1)', margin: '2px 0' }} />
+                              <div style={{ height: '1px', background: 'var(--border)', margin: '2px 0' }} />
 
                               <button
                                 type="button"
+                                className="btn btn-ghost btn-sm"
                                 onClick={() => handleDeleteTask(t.id)}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  background: 'none',
-                                  border: 'none',
-                                  color: '#f87171',
-                                  padding: '7px 10px',
-                                  borderRadius: '8px',
-                                  fontSize: '0.78rem',
-                                  cursor: 'pointer',
-                                  textAlign: 'left',
-                                }}
+                                style={{ justifyContent: 'flex-start', width: '100%', color: 'var(--danger)' }}
                               >
-                                <Trash2 size={14} color="#f87171" /> Delete Mission
+                                <Trash2 size={14} /> Delete Mission
                               </button>
                             </div>
                           )}
@@ -1265,10 +1118,10 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
         {timeChangeTaskId && (
           <div
             style={{
-              padding: '1rem',
-              background: 'rgba(25, 15, 45, 0.95)',
-              borderRadius: '14px',
-              border: '1px solid rgba(168, 85, 247, 0.4)',
+              padding: 'var(--space-4)',
+              background: 'var(--bg-elevated)',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-strong)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -1277,78 +1130,47 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Clock size={16} color="#c084fc" />
-              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#f8fafc' }}>
+              <Clock size={16} style={{ color: 'var(--accent)' }} />
+              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Set Scheduled Time:
               </span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <label style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 Start:
                 <input
                   type="time"
                   value={tempStartTime}
                   onChange={(e) => setTempStartTime(e.target.value)}
-                  className="cyber-date-picker"
-                  style={{
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    border: '1px solid rgba(168, 85, 247, 0.4)',
-                    borderRadius: '8px',
-                    padding: '4px 8px',
-                    color: '#fff',
-                    fontSize: '0.8rem',
-                  }}
+                  className="input tabular-nums"
+                  style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem' }}
                 />
               </label>
 
-              <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <label style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 End (opt):
                 <input
                   type="time"
                   value={tempEndTime}
                   onChange={(e) => setTempEndTime(e.target.value)}
-                  className="cyber-date-picker"
-                  style={{
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    border: '1px solid rgba(168, 85, 247, 0.4)',
-                    borderRadius: '8px',
-                    padding: '4px 8px',
-                    color: '#fff',
-                    fontSize: '0.8rem',
-                  }}
+                  className="input tabular-nums"
+                  style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem' }}
                 />
               </label>
 
               <button
                 type="button"
+                className="btn btn-primary btn-xs"
                 onClick={() => handleSaveQuickTime(timeChangeTaskId)}
-                style={{
-                  background: '#10b981',
-                  border: 'none',
-                  borderRadius: '8px',
-                  padding: '5px 12px',
-                  color: '#fff',
-                  fontWeight: 700,
-                  fontSize: '0.78rem',
-                  cursor: 'pointer',
-                }}
               >
                 Save
               </button>
 
               <button
                 type="button"
+                className="btn btn-secondary btn-xs"
                 onClick={() => setTimeChangeTaskId(null)}
-                style={{
-                  background: 'none',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  borderRadius: '8px',
-                  padding: '5px 10px',
-                  color: '#94a3b8',
-                  fontSize: '0.78rem',
-                  cursor: 'pointer',
-                }}
               >
                 Cancel
               </button>
@@ -1356,15 +1178,15 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
           </div>
         )}
 
-        {/* Unscheduled Today Missions Drawer (Connects Today Missions <-> Daily Timetable) */}
+        {/* Unscheduled Today Missions Drawer */}
         {unscheduledTasks.length > 0 && (
           <div
             style={{
               marginTop: '0.5rem',
-              padding: '1rem 1.25rem',
-              background: 'rgba(255, 255, 255, 0.02)',
-              borderRadius: '16px',
-              border: '1px solid rgba(168, 85, 247, 0.2)',
+              padding: 'var(--space-4)',
+              background: 'var(--bg-surface-2)',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--border)',
               display: 'flex',
               flexDirection: 'column',
               gap: '10px',
@@ -1379,25 +1201,19 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
               }}
               onClick={() => setShowUnscheduledDrawer(!showUnscheduledDrawer)}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Target size={15} color="#c084fc" />
-                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#f8fafc' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <Target size={15} style={{ color: 'var(--accent)' }} />
+                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                   Unscheduled Today Missions ({unscheduledTasks.length})
                 </span>
-                <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                  • In Today Missions but not on timetable
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                  • Ready to schedule onto timeline
                 </span>
               </div>
               <button
                 type="button"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#c084fc',
-                  fontSize: '0.76rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
+                className="btn btn-ghost btn-xs"
+                style={{ color: 'var(--accent)' }}
               >
                 {showUnscheduledDrawer ? 'Hide' : 'Show'}
               </button>
@@ -1413,9 +1229,9 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '0.6rem 0.9rem',
-                      background: 'rgba(255, 255, 255, 0.03)',
-                      borderRadius: '10px',
-                      border: '1px solid rgba(255, 255, 255, 0.05)',
+                      background: 'var(--bg-surface)',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--border)',
                       gap: '10px',
                       flexWrap: 'wrap',
                     }}
@@ -1425,43 +1241,24 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                         style={{
                           fontSize: '0.85rem',
                           fontWeight: 600,
-                          color: ut.status === 'completed' ? '#94a3b8' : '#f8fafc',
+                          color: ut.status === 'completed' ? 'var(--text-muted)' : 'var(--text-primary)',
                           textDecoration: ut.status === 'completed' ? 'line-through' : 'none',
                         }}
                       >
                         {ut.title}
                       </span>
-                      <span
-                        style={{
-                          fontSize: '0.66rem',
-                          color: '#94a3b8',
-                          background: 'rgba(255, 255, 255, 0.05)',
-                          padding: '1px 6px',
-                          borderRadius: '4px',
-                        }}
-                      >
+                      <span className="badge" style={{ textTransform: 'capitalize' }}>
                         {ut.lifeArea}
                       </span>
                     </div>
 
                     <button
                       type="button"
+                      className="btn btn-secondary btn-xs"
                       onClick={() => handleQuickAssignTime(ut)}
-                      style={{
-                        background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.3), rgba(56, 189, 248, 0.3))',
-                        border: '1px solid rgba(168, 85, 247, 0.5)',
-                        color: '#e2e8f0',
-                        borderRadius: '8px',
-                        padding: '4px 10px',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
+                      style={{ color: 'var(--accent)', borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}
                     >
-                      <Clock size={11} color="#38bdf8" /> Schedule Time
+                      <Clock size={11} /> Schedule Time
                     </button>
                   </div>
                 ))}
@@ -1470,77 +1267,65 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
           </div>
         )}
 
-        {/* Bottom Card: "Stay Focused — You're doing great!" matching screenshot */}
+        {/* Bottom Progress Card */}
         <div
           className="stay-focused-card"
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '1rem 1.35rem',
-            borderRadius: '18px',
-            background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(168, 85, 247, 0.15) 100%)',
-            border: '1px solid rgba(168, 85, 247, 0.3)',
-            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)',
+            padding: 'var(--space-4) var(--space-5)',
+            borderRadius: 'var(--radius-lg)',
+            background: 'var(--bg-surface-2)',
+            border: '1px solid var(--border)',
             marginTop: '0.5rem',
+            flexWrap: 'wrap',
+            gap: 'var(--space-3)',
           }}
         >
-          {/* Left: 4-Point Star Icon + Text */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div
               style={{
                 width: '36px',
                 height: '36px',
-                borderRadius: '50%',
-                background: 'rgba(168, 85, 247, 0.25)',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--accent-soft)',
+                border: '1px solid var(--accent-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 12px rgba(168, 85, 247, 0.4)',
               }}
             >
-              <DiamondStar size={18} color="#c084fc" glow />
+              <DiamondStar size={16} color="var(--accent)" glow={false} />
             </div>
 
             <div>
               <h4
                 style={{
                   margin: 0,
-                  fontSize: '0.98rem',
-                  fontWeight: 800,
-                  color: '#ffffff',
-                  letterSpacing: '0.01em',
+                  fontSize: '0.96rem',
+                  fontWeight: 700,
+                  color: 'var(--text-primary)',
                 }}
               >
-                Stay Focused
+                Daily Execution Progress
               </h4>
               <p
                 style={{
                   margin: '2px 0 0',
                   fontSize: '0.78rem',
-                  color: '#c084fc',
+                  color: 'var(--text-muted)',
                   fontWeight: 500,
                 }}
               >
-                You're doing great!
+                Time-blocked focus keeps priorities protected.
               </p>
             </div>
           </div>
 
-          {/* Right: Progress Telemetry with Trending Icon */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {totalTasks > 0 && (
-              <span
-                style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  color: '#f8fafc',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                }}
-              >
+              <span className="badge tabular-nums">
                 {completedTasks}/{totalTasks} ({completionPercent}%)
               </span>
             )}
@@ -1548,12 +1333,12 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
               style={{
                 width: '32px',
                 height: '32px',
-                borderRadius: '10px',
-                background: 'rgba(192, 132, 252, 0.15)',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--accent-soft)',
+                color: 'var(--accent)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#c084fc',
               }}
             >
               <TrendingUp size={16} />
@@ -1567,12 +1352,13 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
         <div
           role="dialog"
           aria-modal="true"
+          aria-label={editingTask ? 'Edit Timetable Mission' : 'Add Timetable Mission'}
           style={{
             position: 'fixed',
             inset: 0,
             zIndex: 9999,
-            background: 'rgba(10, 5, 25, 0.85)',
-            backdropFilter: 'blur(10px)',
+            background: 'var(--bg-backdrop)',
+            backdropFilter: 'blur(6px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1584,171 +1370,107 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
         >
           <div
             style={{
-              background: 'rgba(24, 14, 48, 0.96)',
-              border: '1px solid rgba(168, 85, 247, 0.5)',
-              borderRadius: '20px',
-              padding: '1.5rem',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-strong)',
+              borderRadius: 'var(--radius-lg)',
+              padding: 'var(--space-6)',
               width: '100%',
               maxWidth: '460px',
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(168, 85, 247, 0.3)',
+              boxShadow: 'var(--shadow-lg)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '1.25rem',
+              gap: 'var(--space-5)',
             }}
           >
             {/* Modal Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <Clock size={20} color="#c084fc" />
-                <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800, color: '#f8fafc' }}>
+                <Clock size={18} style={{ color: 'var(--accent)' }} />
+                <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--text-primary)' }}>
                   {editingTask ? 'Edit Timetable Mission' : 'Add Timetable Mission'}
                 </h3>
                 {!editingTask && hasActiveDraft && (
                   <span
-                    style={{
-                      fontSize: '0.7rem',
-                      fontWeight: 600,
-                      padding: '2px 8px',
-                      borderRadius: '6px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      background:
-                        draftStatus === 'saving'
-                          ? 'rgba(148, 163, 184, 0.15)'
-                          : draftStatus === 'error'
-                          ? 'rgba(239, 68, 68, 0.15)'
-                          : 'rgba(52, 211, 153, 0.15)',
-                      color:
-                        draftStatus === 'saving'
-                          ? '#94a3b8'
-                          : draftStatus === 'error'
-                          ? '#f87171'
-                          : '#34d399',
-                      border: `1px solid ${
-                        draftStatus === 'saving'
-                          ? 'rgba(148, 163, 184, 0.3)'
-                          : draftStatus === 'error'
-                          ? 'rgba(239, 68, 68, 0.3)'
-                          : 'rgba(52, 211, 153, 0.3)'
-                      }`,
-                    }}
+                    className={`badge ${
+                      draftStatus === 'saving'
+                        ? ''
+                        : draftStatus === 'error'
+                        ? 'badge-danger'
+                        : 'badge-success'
+                    }`}
                   >
                     {draftStatus === 'saving' && 'Saving...'}
                     {draftStatus === 'saved' && 'Draft saved'}
-                    {draftStatus === 'error' && 'Failed to save (saved locally)'}
+                    {draftStatus === 'error' && 'Saved locally'}
                   </span>
                 )}
               </div>
               <button
                 type="button"
+                className="btn-icon"
                 onClick={() => setIsAddModalOpen(false)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#94a3b8',
-                  cursor: 'pointer',
-                  padding: '4px',
-                }}
+                aria-label="Close modal"
+                style={{ width: '28px', height: '28px', border: 'none', background: 'transparent' }}
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveModal} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <form onSubmit={handleSaveModal} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               {/* Mission Title */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.76rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '6px' }}>
-                  MISSION TITLE *
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '4px' }}>
+                  Mission Title *
                 </label>
                 <input
                   type="text"
+                  className="input"
                   required
                   placeholder="e.g. Study (DSA + Java)"
                   value={modalTitle}
                   onChange={(e) => setModalTitle(e.target.value)}
-                  style={{
-                    width: '100%',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(168, 85, 247, 0.35)',
-                    borderRadius: '10px',
-                    padding: '9px 12px',
-                    color: '#fff',
-                    fontSize: '0.9rem',
-                    boxSizing: 'border-box',
-                    outline: 'none',
-                  }}
                 />
               </div>
 
               {/* Time Slots: Start Time & End Time */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="form-grid-2">
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '6px' }}>
-                    START TIME *
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '4px' }}>
+                    Start Time *
                   </label>
                   <input
                     type="time"
+                    className="input tabular-nums"
                     required
                     value={modalStartTime}
                     onChange={(e) => setModalStartTime(e.target.value)}
-                    className="cyber-date-picker"
-                    style={{
-                      width: '100%',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(168, 85, 247, 0.35)',
-                      borderRadius: '10px',
-                      padding: '8px 12px',
-                      color: '#fff',
-                      fontSize: '0.85rem',
-                      boxSizing: 'border-box',
-                    }}
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '6px' }}>
-                    END TIME (OPTIONAL)
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '4px' }}>
+                    End Time (Optional)
                   </label>
                   <input
                     type="time"
+                    className="input tabular-nums"
                     value={modalEndTime}
                     onChange={(e) => setModalEndTime(e.target.value)}
-                    className="cyber-date-picker"
-                    style={{
-                      width: '100%',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(168, 85, 247, 0.35)',
-                      borderRadius: '10px',
-                      padding: '8px 12px',
-                      color: '#fff',
-                      fontSize: '0.85rem',
-                      boxSizing: 'border-box',
-                    }}
                   />
                 </div>
               </div>
 
               {/* Category / Life Area */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="form-grid-2">
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '6px' }}>
-                    CATEGORY / AREA
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '4px' }}>
+                    Category / Area
                   </label>
                   <select
+                    className="input select"
                     value={modalArea}
                     onChange={(e) => setModalArea(e.target.value as LifeArea)}
-                    style={{
-                      width: '100%',
-                      background: 'rgba(20, 10, 40, 0.9)',
-                      border: '1px solid rgba(168, 85, 247, 0.35)',
-                      borderRadius: '10px',
-                      padding: '8px 10px',
-                      color: '#fff',
-                      fontSize: '0.85rem',
-                      boxSizing: 'border-box',
-                    }}
                   >
                     <option value="growth">Growth / Study</option>
                     <option value="work">Work / Dev</option>
@@ -1759,22 +1481,13 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '6px' }}>
-                    PRIORITY
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '4px' }}>
+                    Priority
                   </label>
                   <select
+                    className="input select"
                     value={modalPriority}
                     onChange={(e) => setModalPriority(e.target.value as TaskPriority)}
-                    style={{
-                      width: '100%',
-                      background: 'rgba(20, 10, 40, 0.9)',
-                      border: '1px solid rgba(168, 85, 247, 0.35)',
-                      borderRadius: '10px',
-                      padding: '8px 10px',
-                      color: '#fff',
-                      fontSize: '0.85rem',
-                      boxSizing: 'border-box',
-                    }}
                   >
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
@@ -1786,84 +1499,46 @@ export default function DailyTimetable({ onNavigateSection: _onNavigateSection }
 
               {/* Optional Notes */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '6px' }}>
-                  NOTES / DETAILS
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '4px' }}>
+                  Notes / Details
                 </label>
                 <textarea
                   rows={2}
+                  className="input"
                   placeholder="Additional focus goals or notes..."
                   value={modalNotes}
                   onChange={(e) => setModalNotes(e.target.value)}
-                  style={{
-                    width: '100%',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(168, 85, 247, 0.35)',
-                    borderRadius: '10px',
-                    padding: '8px 12px',
-                    color: '#fff',
-                    fontSize: '0.85rem',
-                    boxSizing: 'border-box',
-                    outline: 'none',
-                    resize: 'none',
-                  }}
+                  style={{ resize: 'vertical' }}
                 />
               </div>
 
               {/* Submit Buttons */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginTop: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginTop: '4px' }}>
                 <div>
                   {!editingTask && hasActiveDraft && (
                     <button
                       type="button"
+                      className="btn btn-ghost btn-sm"
                       onClick={handleDiscardDraft}
-                      style={{
-                        background: 'none',
-                        border: '1px solid rgba(239, 68, 68, 0.35)',
-                        borderRadius: '10px',
-                        padding: '8px 14px',
-                        color: '#f87171',
-                        fontWeight: 600,
-                        fontSize: '0.82rem',
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease',
-                      }}
+                      style={{ color: 'var(--danger)' }}
                     >
                       Discard Draft
                     </button>
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <button
                     type="button"
+                    className="btn btn-secondary btn-sm"
                     onClick={() => setIsAddModalOpen(false)}
-                    style={{
-                      background: 'none',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
-                      borderRadius: '10px',
-                      padding: '8px 16px',
-                      color: '#94a3b8',
-                      fontWeight: 600,
-                      fontSize: '0.82rem',
-                      cursor: 'pointer',
-                    }}
                   >
                     Cancel
                   </button>
 
                   <button
                     type="submit"
-                    style={{
-                      background: 'linear-gradient(135deg, #a855f7, #6366f1)',
-                      border: 'none',
-                      borderRadius: '10px',
-                      padding: '8px 20px',
-                      color: '#fff',
-                      fontWeight: 700,
-                      fontSize: '0.82rem',
-                      cursor: 'pointer',
-                      boxShadow: '0 0 16px rgba(168, 85, 247, 0.4)',
-                    }}
+                    className="btn btn-primary btn-sm"
                   >
                     {editingTask ? 'Save Changes' : 'Create Mission'}
                   </button>

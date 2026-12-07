@@ -59,7 +59,23 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
         <div className="composite-header-top">
           <div>
             <h1 className="composite-title">
-              <span style={{ color: '#818cf8' }}>✦</span> My Journey
+              <span
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Compass size={15} />
+              </span>
+              <span>My Journey</span>
             </h1>
             <p className="composite-subtitle">
               Long-term vision, engineering roadmaps, technical mastery & career progression
@@ -70,6 +86,7 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
             {TABS.map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 className={`section-tab ${activeTab === tab.id ? 'active' : ''}`}
@@ -91,48 +108,47 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
           <div className="page-container" style={{ paddingTop: '1.25rem' }}>
             {/* Mission Hero Banner */}
             <div
-              className="glass-card"
+              className="card"
               style={{
-                background: 'linear-gradient(135deg, rgba(99,102,241,0.15), rgba(139,92,246,0.08))',
-                border: '1px solid rgba(129,140,248,0.25)',
-                padding: '1.5rem',
-                borderRadius: '16px',
-                marginBottom: '1.5rem',
+                borderLeft: '3px solid var(--accent)',
+                padding: 'var(--space-6)',
+                marginBottom: 'var(--space-6)',
                 display: 'flex',
                 flexWrap: 'wrap',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '1rem',
+                gap: 'var(--space-4)',
               }}
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.4rem' }}>
-                  <Sparkles size={18} color="#818cf8" />
-                  <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#818cf8', fontWeight: 700 }}>
+                  <Sparkles size={16} style={{ color: 'var(--accent)' }} />
+                  <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent)', fontWeight: 700 }}>
                     Career & Growth Command Center
                   </span>
                 </div>
-                <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+                <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
                   Building Enduring Engineering & Creative Capital
                 </h2>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '0.4rem 0 0', maxWidth: '650px' }}>
+                <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', margin: '0.4rem 0 0', maxWidth: '650px' }}>
                   Track your full arc from monthly learning milestones to live client projects, technical drill routines, and internship pipelines.
                 </p>
               </div>
 
               {/* Quick Stat Pill */}
               <div
+                className="tabular-nums"
                 style={{
                   display: 'flex',
-                  gap: '1.2rem',
-                  background: 'rgba(8,12,28,0.6)',
-                  padding: '0.75rem 1.25rem',
-                  borderRadius: '12px',
+                  gap: 'var(--space-5)',
+                  background: 'var(--bg-surface-2)',
+                  padding: 'var(--space-3) var(--space-5)',
+                  borderRadius: 'var(--radius-md)',
                   border: '1px solid var(--border)',
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#60a5fa' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--info)' }}>
                     {completedMilestones}/{totalMilestones}
                   </div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
@@ -141,7 +157,7 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
                 </div>
                 <div style={{ width: '1px', background: 'var(--border)' }} />
                 <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#f97316' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--warning)' }}>
                     {activeProjects}
                   </div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
@@ -150,7 +166,7 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
                 </div>
                 <div style={{ width: '1px', background: 'var(--border)' }} />
                 <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#10b981' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--success)' }}>
                     {completedTechTasks}/{techTasks.length}
                   </div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
@@ -161,11 +177,14 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
             </div>
 
             {/* Pillar Grid Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-4)' }}>
               {/* Roadmap Pillar */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('roadmap'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('roadmap')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -201,8 +220,11 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
 
               {/* Technical Mastery Pillar */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('technical'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('technical')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -238,8 +260,11 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
 
               {/* Projects Pillar */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('projects'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('projects')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -275,8 +300,11 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
 
               {/* Career Pillar */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('career'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('career')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -312,8 +340,11 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
 
               {/* Creative Pillar */}
               <div
-                className="glass-card"
-                style={{ padding: '1.25rem', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                className="card"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('creativity'); } }}
+                style={{ padding: 'var(--space-5)', cursor: 'pointer' }}
                 onClick={() => setActiveTab('creativity')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>

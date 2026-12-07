@@ -268,11 +268,10 @@ export default function CreativityPage() {
       <div
         className="card"
         style={{
-          background: 'linear-gradient(135deg, rgba(236,72,153,0.12), rgba(139,92,246,0.06))',
-          borderColor: 'rgba(236,72,153,0.25)',
-          marginBottom: '1.5rem',
+          borderLeft: '3px solid var(--accent)',
+          marginBottom: 'var(--space-6)',
           display: 'flex',
-          gap: '1.5rem',
+          gap: 'var(--space-6)',
           alignItems: 'center',
           flexWrap: 'wrap',
         }}
@@ -289,30 +288,30 @@ export default function CreativityPage() {
 
         <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
-            <Palette size={22} color="#ec4899" />
-            <h1 style={{ fontSize: '1.4rem', fontWeight: 800 }}>{creativeTitle}</h1>
+            <Palette size={20} style={{ color: 'var(--accent)' }} />
+            <h1 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>{creativeTitle}</h1>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '0.5rem', lineHeight: 1.5 }}>
             {creativeVision}
           </p>
-          <div style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="tabular-nums" style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Total Creations</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#ec4899' }}>{items.length}</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--accent)' }}>{items.length}</p>
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Published / Done</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#10b981' }}>{completedCount}</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--success)' }}>{completedCount}</p>
             </div>
             <div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>In Progress & Drafts</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#f59e0b' }}>
+              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>In Progress &amp; Drafts</p>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--warning)' }}>
                 {items.filter((i) => i.status === 'draft' || i.status === 'scheduled').length}
               </p>
             </div>
             <div>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Milestones Met</p>
-              <p style={{ fontWeight: 800, fontSize: '1.15rem', color: '#8b5cf6' }}>
+              <p style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--info)' }}>
                 {milestones.filter((m) => m.isCompleted).length} / {milestones.length}
               </p>
             </div>
@@ -321,13 +320,14 @@ export default function CreativityPage() {
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button
+            type="button"
             className="btn btn-secondary"
             onClick={() => setShowOverviewModal(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}
           >
             <Sliders size={15} /> Manage
           </button>
           <button
+            type="button"
             className="btn btn-primary"
             onClick={() => {
               setEditingItem(null);
@@ -343,15 +343,6 @@ export default function CreativityPage() {
                 notes: '',
               });
               setShowItemModal(true);
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              fontSize: '0.85rem',
-              background: '#ec4899',
-              borderColor: '#ec4899',
-              color: '#fff',
             }}
           >
             <Plus size={16} /> New Idea / Project

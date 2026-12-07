@@ -16,6 +16,8 @@ import {
   ChevronRight,
   Heart,
   Sparkles,
+  Leaf,
+  Zap,
 } from 'lucide-react';
 import SupabaseSetupNotice from './SupabaseSetupNotice';
 
@@ -696,9 +698,18 @@ export default function AuthPage() {
               fontWeight: 700,
               cursor: 'pointer',
               transition: 'all 0.2s',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
             }}
           >
-            {idx === 0 ? '🌿 Emerald' : idx === 1 ? '🔮 Violet' : '⚡ Cyber'}
+            {idx === 0 ? (
+              <><Leaf size={12} /> <span>Emerald</span></>
+            ) : idx === 1 ? (
+              <><Sparkles size={12} /> <span>Violet</span></>
+            ) : (
+              <><Zap size={12} /> <span>Cyber</span></>
+            )}
           </button>
         ))}
       </div>
@@ -748,11 +759,23 @@ export default function AuthPage() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: '#ffffff',
-                    fontSize: '1.15rem',
                     boxShadow: `0 4px 16px ${themeStyles.primaryBtnHover}`,
                   }}
                 >
-                  🍃
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <ellipse
+                      cx="12"
+                      cy="12"
+                      rx="9.5"
+                      ry="4.2"
+                      transform="rotate(-28 12 12)"
+                      stroke="#ffffff"
+                      strokeWidth="1.8"
+                      strokeOpacity="0.92"
+                    />
+                    <circle cx="12" cy="12" r="3.4" fill="#ffffff" />
+                    <circle cx="18.6" cy="7.4" r="1.7" fill="rgba(255,255,255,0.8)" />
+                  </svg>
                 </div>
                 <div>
                   <span

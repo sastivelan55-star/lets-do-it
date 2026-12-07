@@ -162,34 +162,33 @@ function GroceryContent() {
       }}
     >
       {/* Top Header */}
-      <header
-        className="composite-header"
-        style={{
-          padding: '1.1rem clamp(0.75rem, 2vw, 1.5rem) 0.65rem',
-          borderBottom: '1px solid rgba(16, 185, 129, 0.18)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+      <header className="composite-header">
+        <div className="composite-header-top">
           <div>
-            <h1 className="composite-title" style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ color: '#10b981' }}>🛒</span>
-              <span>Grocery List</span>
+            <h1 className="composite-title">
               <span
                 style={{
-                  fontSize: '0.72rem',
-                  fontWeight: 600,
-                  color: '#34d399',
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  border: '1px solid rgba(16, 185, 129, 0.25)',
-                  padding: '2px 8px',
-                  borderRadius: '999px',
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--success-soft)',
+                  border: '1px solid var(--success-border)',
+                  color: 'var(--success)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
                 }}
               >
+                <ShoppingCart size={15} />
+              </span>
+              <span>Grocery List</span>
+              <span className="badge badge-success">
                 {activeList?.name || 'Smart Shopping'}
               </span>
             </h1>
-            <p className="composite-subtitle" style={{ margin: '0.15rem 0 0 0', color: '#94a3b8', fontSize: '0.8rem' }}>
-              Smart grocery checklists, pantry tracking, multiple lists & estimated budgets
+            <p className="composite-subtitle">
+              Smart grocery checklists, pantry tracking, multiple lists &amp; estimated budgets
             </p>
           </div>
         </div>
@@ -199,18 +198,12 @@ function GroceryContent() {
       <div
         className="composite-content"
         style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          overscrollBehavior: 'contain',
           padding: 'clamp(0.75rem, 2vw, 1.5rem)',
           paddingBottom: '6rem',
           maxWidth: '1280px',
           width: '100%',
           margin: '0 auto',
           boxSizing: 'border-box',
-          WebkitOverflowScrolling: 'touch',
         }}
       >
         {/* Lists Switcher, Metrics & Shopping Progress Header */}
@@ -222,19 +215,18 @@ function GroceryContent() {
         {/* AI Quick List Generator */}
         <form
           onSubmit={handleGenerateAiGroceryList}
+          className="card"
           style={{
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
             gap: '8px',
             marginBottom: '0.75rem',
-            padding: '0.65rem 0.85rem',
-            borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(139, 92, 246, 0.08))',
-            border: '1px solid rgba(16, 185, 129, 0.25)',
+            padding: '0.75rem 0.9rem',
+            borderColor: 'var(--success-border)',
           }}
         >
-          <Sparkles size={16} color="#34d399" style={{ flexShrink: 0 }} />
+          <Sparkles size={16} style={{ color: 'var(--success)', flexShrink: 0 }} />
           <input
             type="text"
             className="input"
@@ -247,13 +239,17 @@ function GroceryContent() {
             type="submit"
             disabled={aiListLoading || !aiListPrompt.trim()}
             className="btn btn-primary btn-sm"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}
+            style={{ whiteSpace: 'nowrap' }}
           >
             <Sparkles size={13} className={aiListLoading ? 'animate-spin' : ''} />
             <span>{aiListLoading ? 'Generating…' : 'AI Quick List'}</span>
           </button>
           {aiListStatus && (
-            <div style={{ width: '100%', fontSize: '0.78rem', color: aiListStatus.type === 'error' ? '#f87171' : '#34d399', marginTop: '2px' }}>
+            <div
+              className={`alert ${aiListStatus.type === 'error' ? 'alert-error' : 'alert-success'}`}
+              role={aiListStatus.type === 'error' ? 'alert' : 'status'}
+              style={{ width: '100%', padding: '0.5rem 0.75rem', marginTop: '4px' }}
+            >
               {aiListStatus.text}
             </div>
           )}
@@ -279,8 +275,8 @@ function GroceryContent() {
           {/* Pending / To Buy Section */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '4px' }}>
-              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ color: '#fbbf24' }}>●</span> To Buy ({filteredPendingItems.length})
+              <span className="tabular-nums" style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--warning)' }} /> To Buy ({filteredPendingItems.length})
               </span>
             </div>
 
@@ -319,6 +315,7 @@ function GroceryContent() {
             >
               <button
                 type="button"
+                aria-expanded={showPurchasedSection}
                 onClick={() => setShowPurchasedSection((v) => !v)}
                 style={{
                   display: 'flex',
@@ -327,14 +324,14 @@ function GroceryContent() {
                   background: 'transparent',
                   border: 'none',
                   padding: '0.35rem 0.5rem',
-                  color: '#34d399',
+                  color: 'var(--success)',
                   fontSize: '0.82rem',
                   fontWeight: 700,
                   cursor: 'pointer',
                   textAlign: 'left',
                 }}
               >
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <CheckCircle2 size={15} />
                   <span>Purchased Items ({filteredPurchasedItems.length})</span>
                 </span>
@@ -398,9 +395,10 @@ function GroceryContent() {
                 style={{
                   width: '38px',
                   height: '38px',
-                  borderRadius: '10px',
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  color: '#ef4444',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--danger-soft)',
+                  border: '1px solid var(--danger-border)',
+                  color: 'var(--danger)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -410,20 +408,20 @@ function GroceryContent() {
                 <AlertTriangle size={18} />
               </div>
               <div>
-                <p style={{ margin: '0 0 0.35rem', fontSize: '0.92rem', fontWeight: 700, color: '#f8fafc' }}>
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                   Delete &quot;{deletingItem.name}&quot;?
                 </p>
-                <p style={{ margin: 0, fontSize: '0.82rem', color: '#94a3b8' }}>
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                   This will remove this item from your shopping list.
                 </p>
               </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
-              <button className="btn btn-secondary" onClick={() => setDeletingItem(null)}>
+              <button type="button" className="btn btn-secondary" onClick={() => setDeletingItem(null)}>
                 Cancel
               </button>
-              <button className="btn btn-danger" onClick={handleConfirmDelete}>
+              <button type="button" className="btn btn-danger" onClick={handleConfirmDelete}>
                 Delete
               </button>
             </div>

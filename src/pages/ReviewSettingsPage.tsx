@@ -61,11 +61,27 @@ export default function ReviewSettingsPage({ initialTab = 'areas' }: ReviewSetti
   return (
     <div className="composite-page">
       {/* Header with Single Subtab Navigation */}
-      <header className="composite-header" style={{ marginBottom: '1.25rem' }}>
-        <div className="composite-header-top" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
+      <header className="composite-header">
+        <div className="composite-header-top">
           <div>
-            <h1 className="composite-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              Settings & Preferences
+            <h1 className="composite-title">
+              <span
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Sliders size={15} />
+              </span>
+              <span>Settings & Preferences</span>
             </h1>
             <p className="composite-subtitle">
               Configure life areas, visual appearance, system preferences & account settings
@@ -76,11 +92,11 @@ export default function ReviewSettingsPage({ initialTab = 'areas' }: ReviewSetti
             className="section-tabs"
             role="tablist"
             aria-label="Review and settings sections"
-            style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', maxWidth: '100%' }}
           >
             {TABS.map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 className={`section-tab ${activeTab === tab.id ? 'active' : ''}`}

@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import {
   FileText,
+  BookOpen,
   Plus,
   Search,
   X,
@@ -183,27 +184,34 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
     <div className="page-container pb-safe">
       {/* Header */}
       {!hideHeader && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            marginBottom: '1.25rem',
-            flexWrap: 'wrap',
-            gap: '0.75rem',
-          }}
-        >
+        <div className="page-header">
           <div>
-            <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '0.25rem' }}>
-              {mode === 'knowledge' ? (
-                <>🧠 <span className="gradient-text">Knowledge Base & Technical Notes</span></>
-              ) : mode === 'notes' ? (
-                <>📝 <span className="gradient-text">Personal Notes & Thoughts</span></>
-              ) : (
-                <>📝 <span className="gradient-text">Personal Notes & Insights</span></>
-              )}
+            <h1 className="page-title">
+              <span
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {mode === 'knowledge' ? <BookOpen size={16} /> : <FileText size={16} />}
+              </span>
+              <span>
+                {mode === 'knowledge'
+                  ? 'Knowledge Base & Technical Notes'
+                  : mode === 'notes'
+                  ? 'Personal Notes & Thoughts'
+                  : 'Personal Notes & Insights'}
+              </span>
             </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+            <p className="page-subtitle">
               {mode === 'knowledge'
                 ? 'Technical concepts, DSA patterns, algorithms, system design takeaways, and learning logs.'
                 : mode === 'notes'
@@ -212,7 +220,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
             </p>
           </div>
 
-          <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+          <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
             <Plus size={15} /> {mode === 'knowledge' ? 'Add Technical Note' : 'Add Note'}
           </button>
         </div>
@@ -220,21 +228,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
 
       {/* Error Banner */}
       {error && (
-        <div
-          role="alert"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            padding: '0.75rem 1rem',
-            background: 'rgba(239, 68, 68, 0.1)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: '10px',
-            color: '#f87171',
-            fontSize: '0.85rem',
-            marginBottom: '1.25rem',
-          }}
-        >
+        <div className="alert alert-error" role="alert" style={{ marginBottom: 'var(--space-5)', alignItems: 'center' }}>
           <AlertCircle size={18} style={{ flexShrink: 0 }} />
           <span>{typeof error === 'string' && error !== '[object Object]' ? error : formatSafeErrorMessage(error)}</span>
         </div>
@@ -245,53 +239,67 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
         style={{
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.75rem',
-          marginBottom: '1.25rem',
+          gap: 'var(--space-3)',
+          marginBottom: 'var(--space-5)',
         }}
       >
-        <div style={{ position: 'relative', width: '100%', maxWidth: '30rem' }}>
-          <Search
-            size={16}
-            style={{
-              position: 'absolute',
-              left: '12px',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: 'var(--text-muted)',
-            }}
-          />
-          <input
-            className="input"
-            style={{
-              paddingLeft: '2.4rem',
-              paddingRight: searchQuery ? '2.4rem' : '1rem',
-              width: '100%',
-            }}
-            placeholder="Search notes by title, concept, or keywords…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+          <div style={{ position: 'relative', width: '100%', maxWidth: '30rem', flex: '1 1 260px' }}>
+            <Search
+              size={16}
               style={{
                 position: 'absolute',
-                right: '10px',
+                left: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
                 color: 'var(--text-muted)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '4px',
               }}
-              aria-label="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
+            />
+            <input
+              className="input"
+              style={{
+                paddingLeft: '2.4rem',
+                paddingRight: searchQuery ? '2.4rem' : '1rem',
+                width: '100%',
+              }}
+              placeholder="Search notes by title, concept, or keywords…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                style={{
+                  position: 'absolute',
+                  right: '10px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '4px',
+                }}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <span className="badge tabular-nums">
+              {filteredNotes.length} {filteredNotes.length === scopedNotes.length ? 'notes' : `of ${scopedNotes.length} notes`}
+            </span>
+            {hideHeader && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowAddModal(true)}>
+                <Plus size={14} /> {mode === 'knowledge' ? 'Add Technical Note' : 'Add Note'}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Category Filter Pills */}
@@ -300,8 +308,9 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
             {categories.map((cat) => (
               <button
                 key={cat}
+                type="button"
                 className={`btn btn-sm ${selectedCategory === cat ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ fontSize: '0.78rem', borderRadius: '8px', whiteSpace: 'nowrap' }}
+                style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}
                 onClick={() => setSelectedCategory(cat)}
               >
                 {cat}
@@ -409,8 +418,9 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
               <span
                 className="badge"
                 style={{
-                  background: 'rgba(99, 102, 241, 0.15)',
-                  color: '#818cf8',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
                   fontSize: '0.75rem',
                   fontWeight: 600,
                 }}
@@ -425,7 +435,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                     alignItems: 'center',
                     gap: '3px',
                     fontSize: '0.72rem',
-                    color: '#818cf8',
+                    color: 'var(--accent)',
                   }}
                 >
                   <Pin size={11} /> Pinned
@@ -433,6 +443,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
               )}
 
               <span
+                className="tabular-nums"
                 style={{
                   fontSize: '0.75rem',
                   color: 'var(--text-muted)',
@@ -451,7 +462,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                 whiteSpace: 'pre-wrap',
                 background: 'var(--bg-surface-2)',
                 padding: '1.25rem',
-                borderRadius: '10px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--border)',
                 maxHeight: '60vh',
                 overflowY: 'auto',
@@ -465,17 +476,17 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                 style={{
                   marginTop: '1rem',
                   padding: '0.9rem 1rem',
-                  borderRadius: '10px',
-                  background: 'rgba(139, 92, 246, 0.08)',
-                  border: aiNoteError ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid rgba(139, 92, 246, 0.3)',
+                  borderRadius: 'var(--radius-md)',
+                  background: aiNoteError ? 'var(--danger-soft)' : 'var(--accent-soft)',
+                  border: aiNoteError ? '1px solid var(--danger-border)' : '1px solid var(--accent-border)',
                 }}
               >
                 {aiNoteError && (
-                  <p style={{ margin: 0, fontSize: '0.82rem', color: '#f87171' }}>{aiNoteError}</p>
+                  <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--danger)' }}>{aiNoteError}</p>
                 )}
                 {aiNoteSummary && (
                   <div style={{ marginBottom: aiExtractedTasks.length > 0 ? '0.75rem' : 0 }}>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#a78bfa', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
                       <Sparkles size={12} /> AI Summary &amp; Polish
                     </div>
                     <div style={{ fontSize: '0.84rem', lineHeight: 1.55, color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
@@ -485,7 +496,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                 )}
                 {aiExtractedTasks.length > 0 && (
                   <div>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#34d399', marginBottom: '0.45rem' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--success)', marginBottom: '0.45rem' }}>
                       Extracted Actionable Tasks
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -500,7 +511,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                               justifyContent: 'space-between',
                               gap: '8px',
                               padding: '0.45rem 0.65rem',
-                              borderRadius: '8px',
+                              borderRadius: 'var(--radius-sm)',
                               background: 'var(--bg-surface)',
                               border: '1px solid var(--border)',
                               fontSize: '0.82rem',
@@ -523,12 +534,9 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                               }}
                               className="btn btn-xs"
                               style={{
-                                background: alreadyAdded ? 'rgba(16, 185, 129, 0.16)' : 'rgba(99, 102, 241, 0.16)',
-                                color: alreadyAdded ? '#10b981' : '#818cf8',
-                                border: '1px solid rgba(99, 102, 241, 0.3)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
+                                background: alreadyAdded ? 'var(--success-soft)' : 'var(--accent-soft)',
+                                color: alreadyAdded ? 'var(--success)' : 'var(--accent)',
+                                border: `1px solid ${alreadyAdded ? 'var(--success-border)' : 'var(--accent-border)'}`,
                                 flexShrink: 0,
                               }}
                             >
@@ -558,8 +566,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                   type="button"
                   disabled={aiNoteLoading !== null}
                   onClick={() => handleAiNoteSummarize(viewingNote)}
-                  className="btn btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.8rem' }}
+                  className="btn btn-secondary btn-sm"
                 >
                   <Sparkles size={13} className={aiNoteLoading === 'summary' ? 'animate-spin' : ''} />
                   {aiNoteLoading === 'summary' ? 'Summarizing…' : 'AI Summarize'}
@@ -568,8 +575,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                   type="button"
                   disabled={aiNoteLoading !== null}
                   onClick={() => handleAiExtractTasks(viewingNote)}
-                  className="btn btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.8rem' }}
+                  className="btn btn-secondary btn-sm"
                 >
                   <Plus size={13} />
                   {aiNoteLoading === 'tasks' ? 'Extracting…' : 'Extract Tasks'}
@@ -577,6 +583,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
               </div>
               <div style={{ display: 'flex', gap: '0.75rem' }}>
                 <button
+                  type="button"
                   className="btn btn-secondary"
                   onClick={() => {
                     const toEdit = viewingNote;
@@ -587,7 +594,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                 >
                   Edit Note
                 </button>
-                <button className="btn btn-primary" onClick={() => { setViewingNote(null); resetAiNoteState(); }}>
+                <button type="button" className="btn btn-primary" onClick={() => { setViewingNote(null); resetAiNoteState(); }}>
                   Close
                 </button>
               </div>

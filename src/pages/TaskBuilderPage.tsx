@@ -971,8 +971,8 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
           >
             <Flame size={14} color="#FF2A85" />
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '8px', fontFamily: 'monospace', color: '#94a3b8', lineHeight: 1 }}>COMBO</div>
-              <div style={{ fontFamily: 'Orbitron, sans-serif', fontWeight: 800, fontSize: '0.8rem', color: '#ffffff' }}>
+              <div style={{ fontSize: '8px', fontFamily: 'monospace', color: isLight ? 'var(--text-muted)' : '#94a3b8', lineHeight: 1 }}>COMBO</div>
+              <div style={{ fontFamily: 'Orbitron, sans-serif', fontWeight: 800, fontSize: '0.8rem', color: isLight ? 'var(--text-primary)' : '#ffffff' }}>
                 x{(1 + hunter.streak * 0.1).toFixed(1)}
               </div>
             </div>
@@ -986,9 +986,9 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
               gap: '6px',
               padding: '0.35rem 0.75rem',
               borderRadius: '8px',
-              background: 'rgba(255, 215, 0, 0.1)',
-              border: '1px solid rgba(255, 215, 0, 0.35)',
-              color: '#FFD700',
+              background: isLight ? 'rgba(245, 158, 11, 0.12)' : 'rgba(255, 215, 0, 0.1)',
+              border: isLight ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid rgba(255, 215, 0, 0.35)',
+              color: isLight ? '#b45309' : '#FFD700',
               fontFamily: 'monospace',
               fontSize: '0.8rem',
               fontWeight: 700,
@@ -1010,9 +1010,9 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
               width: '36px',
               height: '36px',
               borderRadius: '10px',
-              background: '#0C101F',
-              border: '1px solid rgba(0, 240, 255, 0.3)',
-              color: soundEnabled ? '#00F0FF' : '#64748b',
+              background: isLight ? 'var(--bg-surface-2)' : '#0C101F',
+              border: isLight ? '1px solid var(--border)' : '1px solid rgba(0, 240, 255, 0.3)',
+              color: soundEnabled ? (isLight ? 'var(--accent)' : '#00F0FF') : '#64748b',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -1031,9 +1031,9 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
               width: '36px',
               height: '36px',
               borderRadius: '10px',
-              background: '#0C101F',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              color: '#94a3b8',
+              background: isLight ? 'var(--bg-surface-2)' : '#0C101F',
+              border: isLight ? '1px solid var(--border)' : '1px solid rgba(255, 255, 255, 0.12)',
+              color: isLight ? 'var(--text-secondary)' : '#94a3b8',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',

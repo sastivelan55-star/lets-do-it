@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import PremiumHomeDashboard from '../components/dashboard/PremiumHomeDashboard';
 import DailyTimetable from '../components/timetable/DailyTimetable';
 
@@ -21,27 +22,17 @@ export default function HomePage({
 
   if (activeTab === 'timeline') {
     return (
-      <div style={{ maxWidth: '1680px', margin: '0 auto', padding: '1rem 1.5rem' }}>
-        <button
-          type="button"
-          onClick={() => setActiveTab('dashboard')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            marginBottom: '1rem',
-            background: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid rgba(168, 85, 247, 0.3)',
-            borderRadius: '10px',
-            padding: '6px 14px',
-            color: '#c084fc',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          ← Back to Dashboard
-        </button>
+      <div className="page-container" style={{ maxWidth: '1680px' }}>
+        <div style={{ marginBottom: 'var(--space-3)' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setActiveTab('dashboard')}
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Dashboard</span>
+          </button>
+        </div>
         <DailyTimetable onNavigateSection={onNavigateSection} />
       </div>
     );

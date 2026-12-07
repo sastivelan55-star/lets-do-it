@@ -10,6 +10,7 @@ import {
   Database,
   Copy,
   Check,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +19,7 @@ import UploadCard from '../components/uploads/UploadCard';
 import MediaPreviewModal from '../components/uploads/MediaPreviewModal';
 import EditUploadModal from '../components/uploads/EditUploadModal';
 import Modal from '../components/ui/Modal';
+import EmptyStateCard from '../components/common/EmptyStateCard';
 import type { UserUpload } from '../types';
 import { formatFileSize, validateUploadFile } from '../services/uploadService';
 import { MEDIA_VAULT_SETUP_SQL, copySetupSqlToClipboard } from '../services/uploadSetupSql';
@@ -173,10 +175,26 @@ export default function UploadsPage({
       >
         {!hideTitle && (
           <div>
-            <h1 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '0.2rem' }}>
-              📁 <span className="gradient-text">Media Vault & Uploads</span>
+            <h1 className="page-title">
+              <span
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <FolderOpen size={16} />
+              </span>
+              <span>Media Vault &amp; Uploads</span>
             </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: 0 }}>
+            <p className="page-subtitle">
               Encrypted personal progress storage: project attachments, study notes, audio memos, and recordings.
             </p>
           </div>
@@ -188,7 +206,6 @@ export default function UploadsPage({
             className="btn btn-secondary"
             onClick={() => setShowSetupModal(true)}
             id="open-setup-sql-btn"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             title="View Supabase Storage & Database Setup SQL"
           >
             <Database size={15} />
@@ -199,7 +216,6 @@ export default function UploadsPage({
             className="btn btn-primary"
             onClick={() => setShowUploadZone((v) => !v)}
             id="toggle-upload-btn"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <UploadCloud size={16} />
             {showUploadZone ? 'Hide Uploader' : 'Upload Files'}
@@ -209,20 +225,7 @@ export default function UploadsPage({
 
       {/* Guest Mode Warning Banner */}
       {isGuest && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            padding: '0.85rem 1rem',
-            background: 'rgba(245, 158, 11, 0.1)',
-            border: '1px solid rgba(245, 158, 11, 0.3)',
-            borderRadius: '10px',
-            color: '#fbbf24',
-            fontSize: '0.85rem',
-            marginBottom: '1.25rem',
-          }}
-        >
+        <div className="alert alert-warning" style={{ alignItems: 'center', marginBottom: 'var(--space-5)' }}>
           <AlertCircle size={18} style={{ flexShrink: 0 }} />
           <div>
             <strong>Guest Demo Mode: </strong>
@@ -233,31 +236,16 @@ export default function UploadsPage({
 
       {/* System Error Banner */}
       {displayError && (
-        <div
-          role="alert"
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '0.75rem',
-            padding: '0.85rem 1rem',
-            background: 'rgba(239, 68, 68, 0.12)',
-            border: '1px solid rgba(239, 68, 68, 0.35)',
-            borderRadius: '10px',
-            color: '#f87171',
-            fontSize: '0.85rem',
-            marginBottom: '1.25rem',
-          }}
-        >
+        <div className="alert alert-error" role="alert" style={{ marginBottom: 'var(--space-5)' }}>
           <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span>{displayError}</span>
             {(displayError.includes('media-vault') || displayError.includes('user_uploads') || displayError.includes('SQL migration')) && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={handleCopySql}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
                 >
                   {copiedSql ? <Check size={14} /> : <Copy size={14} />}
                   {copiedSql ? 'Copied to Clipboard!' : 'Copy Supabase SQL Migration'}
@@ -266,7 +254,6 @@ export default function UploadsPage({
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => setShowSetupModal(true)}
-                  style={{ fontSize: '0.78rem' }}
                 >
                   View Setup Guide
                 </button>
@@ -279,33 +266,33 @@ export default function UploadsPage({
       {/* Vault Storage Summary Cards */}
       <div
         className="stats-grid"
-        style={{ marginBottom: '1.25rem' }}
+        style={{ marginBottom: 'var(--space-5)' }}
       >
-        <div className="card" style={{ padding: '0.875rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>
-            <HardDrive size={14} color="#818cf8" /> Total Files
+        <div className="card" style={{ padding: 'var(--space-4)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+            <HardDrive size={14} style={{ color: 'var(--accent)' }} /> Total Files
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--text-primary)' }}>
+          <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)' }}>
             {uploads.length}
           </div>
         </div>
 
-        <div className="card" style={{ padding: '0.875rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>
-            <FolderOpen size={14} color="#34d399" /> Storage Used
+        <div className="card" style={{ padding: 'var(--space-4)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+            <FolderOpen size={14} style={{ color: 'var(--success)' }} /> Storage Used
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--text-primary)' }}>
+          <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)' }}>
             {formatFileSize(totalSizeBytes)}
           </div>
         </div>
 
-        <div className="card" style={{ padding: '0.875rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600 }}>
-            <span>⚡</span> Max File Size
+        <div className="card" style={{ padding: 'var(--space-4)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+            <Zap size={14} style={{ color: 'var(--info)' }} /> Max File Size
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--text-primary)', display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            50 MB
-            <span style={{ fontSize: '0.68rem', color: '#818cf8', fontWeight: 600, background: 'rgba(99,102,241,0.15)', padding: '2px 6px', borderRadius: '4px' }}>
+          <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>50 MB</span>
+            <span className="badge badge-info">
               TUS Resumable
             </span>
           </div>
@@ -314,9 +301,9 @@ export default function UploadsPage({
 
       {/* Upload Zone (Collapsible or Triggered) */}
       {showUploadZone && (
-        <div className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem' }}>
-          <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <UploadCloud size={18} color="#818cf8" /> Add Files to Vault
+        <div className="card" style={{ marginBottom: 'var(--space-6)', padding: 'var(--space-5)' }}>
+          <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <UploadCloud size={18} style={{ color: 'var(--accent)' }} /> Add Files to Vault
           </h2>
           <FileUploadZone
             onUpload={handleUploadSubmit}
@@ -358,6 +345,7 @@ export default function UploadsPage({
             />
             {searchQuery && (
               <button
+                type="button"
                 className="btn btn-ghost btn-icon"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
@@ -378,10 +366,10 @@ export default function UploadsPage({
           {/* Sort dropdown */}
           <div style={{ flexShrink: 0 }}>
             <select
-              className="input"
+              className="input select"
               value={sortOption}
               onChange={(e) => setSortOption(e.target.value as SortOption)}
-              style={{ padding: '0.6rem 0.9rem', minWidth: '150px' }}
+              style={{ minWidth: '150px' }}
               aria-label="Sort files"
             >
               <option value="newest">Newest First</option>
@@ -409,6 +397,7 @@ export default function UploadsPage({
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
+              type="button"
               className={`btn btn-sm ${selectedCategory === cat.id ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setSelectedCategory(cat.id)}
               style={{ flexShrink: 0, fontSize: '0.78rem' }}
@@ -443,43 +432,23 @@ export default function UploadsPage({
         </div>
       ) : (
         /* Empty State */
-        <div className="card empty-state" style={{ padding: '3.5rem 1.5rem', textAlign: 'center' }}>
-          <div
-            style={{
-              width: '64px',
-              height: '64px',
-              borderRadius: '50%',
-              background: 'rgba(99, 102, 241, 0.1)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 1.25rem',
-              color: '#818cf8',
-            }}
-          >
-            <FolderOpen size={32} />
-          </div>
-
-          <h2 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-            {searchQuery || selectedCategory !== 'all' ? 'No matching files found' : 'No files in vault yet'}
-          </h2>
-
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', maxWidth: '420px', margin: '0 auto 1.5rem' }}>
-            {searchQuery || selectedCategory !== 'all'
-              ? 'Try modifying your search keywords or clearing your category filters.'
-              : 'Keep project screenshots, audio memos, study PDFs, and video demos safe in your private cloud vault.'}
-          </p>
-
-          {!searchQuery && selectedCategory === 'all' && (
-            <button
-              className="btn btn-primary"
-              onClick={() => setShowUploadZone(true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              <UploadCloud size={16} /> Upload First File
-            </button>
-          )}
-        </div>
+        <EmptyStateCard
+          icon={<FolderOpen size={24} />}
+          message={
+            searchQuery || selectedCategory !== 'all'
+              ? 'No matching files found for your current filter.'
+              : 'No files in your vault yet. Keep screenshots, audio memos, and PDFs stored safely.'
+          }
+          actionLabel={searchQuery || selectedCategory !== 'all' ? 'Clear Filters' : 'Upload First File'}
+          onAction={() => {
+            if (searchQuery || selectedCategory !== 'all') {
+              setSearchQuery('');
+              setSelectedCategory('all');
+            } else {
+              setShowUploadZone(true);
+            }
+          }}
+        />
       )}
 
       {/* Media Preview Modal */}
@@ -518,12 +487,16 @@ export default function UploadsPage({
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: 0 }}>
               Are you sure you want to permanently delete <strong>{deletingUpload.fileName}</strong>?
             </p>
-            <p style={{ color: '#f87171', fontSize: '0.8rem', margin: 0, fontWeight: 500 }}>
-              ⚠️ This will remove both the actual file object from Supabase Storage and its metadata. This action cannot be undone.
-            </p>
+            <div className="alert alert-error" role="alert">
+              <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '1px' }} />
+              <span>
+                This will remove both the actual file object from Supabase Storage and its metadata. This action cannot be undone.
+              </span>
+            </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
               <button
+                type="button"
                 className="btn btn-secondary"
                 onClick={() => setDeletingUpload(null)}
                 disabled={isDeleting}
@@ -531,10 +504,10 @@ export default function UploadsPage({
                 Cancel
               </button>
               <button
+                type="button"
                 className="btn btn-danger"
                 onClick={handleConfirmDelete}
                 disabled={isDeleting}
-                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
                 <Trash2 size={14} />
                 {isDeleting ? 'Deleting…' : 'Delete Permanently'}
@@ -557,18 +530,7 @@ export default function UploadsPage({
               To enable private, encrypted file uploads up to <strong>50 MB</strong> with TUS resumable chunks and Row Level Security, run this idempotent SQL migration once in your Supabase project.
             </p>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
-                background: 'rgba(99, 102, 241, 0.1)',
-                border: '1px solid rgba(99, 102, 241, 0.25)',
-                borderRadius: '8px',
-                padding: '0.75rem 1rem',
-              }}
-            >
+            <div className="alert alert-info" style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>
                 <strong>Step 1:</strong> Copy SQL script &nbsp;→&nbsp; <strong>Step 2:</strong> Go to Supabase Dashboard &nbsp;→&nbsp; <strong>Step 3:</strong> Paste in <strong>SQL Editor</strong> & click <strong>Run</strong>.
               </div>
@@ -576,7 +538,7 @@ export default function UploadsPage({
                 type="button"
                 className="btn btn-primary btn-sm"
                 onClick={handleCopySql}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}
+                style={{ flexShrink: 0 }}
               >
                 {copiedSql ? <Check size={14} /> : <Copy size={14} />}
                 {copiedSql ? 'Copied!' : 'Copy SQL'}
@@ -586,15 +548,15 @@ export default function UploadsPage({
             <div style={{ position: 'relative' }}>
               <pre
                 style={{
-                  background: 'rgba(10, 15, 30, 0.85)',
+                  background: 'var(--bg-surface-2)',
                   border: '1px solid var(--border)',
-                  borderRadius: '8px',
+                  borderRadius: 'var(--radius-md)',
                   padding: '1rem',
                   fontSize: '0.75rem',
                   maxHeight: '260px',
                   overflowY: 'auto',
-                  fontFamily: 'monospace',
-                  color: '#93c5fd',
+                  fontFamily: 'var(--font-mono)',
+                  color: 'var(--text-primary)',
                   margin: 0,
                   whiteSpace: 'pre-wrap',
                 }}
@@ -615,7 +577,6 @@ export default function UploadsPage({
                 type="button"
                 className="btn btn-primary"
                 onClick={handleCopySql}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               >
                 {copiedSql ? <Check size={14} /> : <Copy size={14} />}
                 {copiedSql ? 'Copied to Clipboard!' : 'Copy Migration SQL'}

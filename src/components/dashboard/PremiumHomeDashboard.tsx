@@ -19,6 +19,8 @@ import {
   RotateCcw,
   Trash2,
   MoreVertical,
+  AlertCircle,
+  X,
 } from 'lucide-react';
 import {
   format,
@@ -50,16 +52,16 @@ import TaskEditModal from '../taskBuilder/TaskEditModal';
 
 // ─── Theme & Styling Constants ───────────────────────────────────────────────
 
-// Category Tag Colors matching the reference design
+// Category Tag Colors using readable contrast across light and dark themes
 const CATEGORY_COLORS: Record<string, { bg: string; color: string; border: string }> = {
-  habit: { bg: 'rgba(16, 185, 129, 0.18)', color: '#34d399', border: 'rgba(16, 185, 129, 0.4)' },
-  health: { bg: 'rgba(16, 185, 129, 0.18)', color: '#34d399', border: 'rgba(16, 185, 129, 0.4)' },
-  study: { bg: 'rgba(168, 85, 247, 0.2)', color: '#c084fc', border: 'rgba(168, 85, 247, 0.45)' },
-  work: { bg: 'rgba(56, 189, 248, 0.2)', color: '#38bdf8', border: 'rgba(56, 189, 248, 0.45)' },
-  career: { bg: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24', border: 'rgba(245, 158, 11, 0.45)' },
-  technical: { bg: 'rgba(99, 102, 241, 0.2)', color: '#818cf8', border: 'rgba(99, 102, 241, 0.45)' },
-  personal: { bg: 'rgba(236, 72, 153, 0.2)', color: '#f472b6', border: 'rgba(236, 72, 153, 0.45)' },
-  default: { bg: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: 'rgba(168, 85, 247, 0.3)' },
+  habit: { bg: 'var(--success-soft)', color: 'var(--success)', border: 'var(--success-border)' },
+  health: { bg: 'var(--success-soft)', color: 'var(--success)', border: 'var(--success-border)' },
+  study: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
+  work: { bg: 'var(--info-soft)', color: 'var(--info)', border: 'var(--info-border)' },
+  career: { bg: 'var(--warning-soft)', color: 'var(--warning)', border: 'var(--warning-border)' },
+  technical: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
+  personal: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
+  default: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
 };
 
 function getCategoryBadge(area?: string) {
@@ -79,7 +81,7 @@ export default function PremiumHomeDashboard({
   onNavigateSection,
   onOpenQuickCapture,
   onOpenSearch: _onOpenSearch,
-  onOpenTimetable: _onOpenTimetable,
+  onOpenTimetable,
   onOpenTaskBuilder: _onOpenTaskBuilder,
 }: PremiumHomeDashboardProps) {
   const { user } = useAuth();
@@ -88,16 +90,14 @@ export default function PremiumHomeDashboard({
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
 
   const glassCardStyle: React.CSSProperties = useMemo(() => ({
-    background: isLight ? 'rgba(255, 255, 255, 0.95)' : 'rgba(19, 13, 38, 0.85)',
-    backdropFilter: 'blur(20px)',
-    WebkitBackdropFilter: 'blur(20px)',
-    borderRadius: '20px',
-    border: isLight ? '1px solid rgba(168, 85, 247, 0.16)' : '1px solid rgba(168, 85, 247, 0.2)',
-    boxShadow: isLight ? '0 8px 30px rgba(100, 116, 139, 0.10)' : '0 8px 32px rgba(0, 0, 0, 0.35)',
-    padding: '1.25rem',
+    background: 'var(--bg-surface)',
+    borderRadius: 'var(--radius-lg)',
+    border: '1px solid var(--border)',
+    boxShadow: 'var(--shadow-sm)',
+    padding: 'var(--space-5)',
     position: 'relative',
     overflow: 'hidden',
-  }), [isLight]);
+  }), []);
 
   // Selected date state (defaults to today)
   const [selectedDate, setSelectedDate] = useState<string>(today());
@@ -156,7 +156,7 @@ export default function PremiumHomeDashboard({
       if (isRoutineOrRecurring) {
         await toggleCompletion(taskId, isCurrentlyDone);
         if (!isCurrentlyDone) {
-          showToast('Routine completed for today! Resets tomorrow ✨');
+          showToast('Routine completed for today. Resets tomorrow.');
         }
         return;
       }
@@ -379,7 +379,7 @@ export default function PremiumHomeDashboard({
       }));
 
       await batchUpdateTasks(updatedList);
-      showToast(`Carried forward ${updatedList.length} missions to today! 🚀`);
+      showToast(`Carried forward ${updatedList.length} missions to today.`);
     } catch {
       showToast('Failed to carry forward missions');
     } finally {
@@ -547,10 +547,10 @@ export default function PremiumHomeDashboard({
       className="home-dashboard"
       style={{
         minHeight: 0,
-        background: isLight ? '#f1f5f9' : '#090514',
-        color: isLight ? '#0f172a' : '#f8fafc',
-        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-        padding: '1.25rem clamp(1rem, 2.5vw, 2.5rem)',
+        background: 'var(--bg-base)',
+        color: 'var(--text-primary)',
+        fontFamily: 'var(--font-sans)',
+        padding: 'var(--space-5) clamp(1rem, 2.5vw, 2.25rem)',
         maxWidth: '1680px',
         margin: '0 auto',
         boxSizing: 'border-box',
@@ -559,25 +559,27 @@ export default function PremiumHomeDashboard({
       {/* Toast Notification Pill */}
       {toastMessage && (
         <div
+          role="status"
           style={{
             position: 'fixed',
             top: '20px',
             right: '24px',
             zIndex: 999999,
-            background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.95), rgba(56, 189, 248, 0.95))',
-            color: '#fff',
-            padding: '8px 18px',
-            borderRadius: '999px',
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--accent-border)',
+            color: 'var(--text-primary)',
+            padding: '10px 16px',
+            borderRadius: 'var(--radius-full)',
             fontSize: '0.84rem',
-            fontWeight: 700,
-            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+            fontWeight: 600,
+            boxShadow: 'var(--shadow-lg)',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
             animation: 'fadeIn 0.2s ease',
           }}
         >
-          <Sparkles size={15} />
+          <Sparkles size={15} style={{ color: 'var(--accent)' }} />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -590,34 +592,26 @@ export default function PremiumHomeDashboard({
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '1rem',
-          marginBottom: '1.75rem',
-          padding: '1.15rem 1.35rem',
-          borderRadius: '20px',
-          background: isLight
-            ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(245, 243, 255, 0.92))'
-            : 'linear-gradient(135deg, rgba(24, 16, 52, 0.88), rgba(14, 10, 32, 0.85))',
-          border: isLight
-            ? '1px solid rgba(168, 85, 247, 0.22)'
-            : '1px solid rgba(168, 85, 247, 0.28)',
-          boxShadow: isLight
-            ? '0 8px 28px rgba(100, 116, 139, 0.10)'
-            : '0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
+          gap: 'var(--space-4)',
+          marginBottom: 'var(--space-6)',
+          padding: 'var(--space-4) var(--space-5)',
+          borderRadius: 'var(--radius-lg)',
+          background: 'var(--bg-surface)',
+          border: '1px solid var(--border)',
+          boxShadow: 'var(--shadow-sm)',
         }}
       >
         {/* Left: Profile Avatar & Warm Greeting */}
-        <div className="home-greeting" style={{ display: 'flex', alignItems: 'center', gap: '1rem', minWidth: 0 }}>
+        <div className="home-greeting" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', minWidth: 0 }}>
           <div
             style={{
               position: 'relative',
-              width: '56px',
-              height: '56px',
+              width: '52px',
+              height: '52px',
               borderRadius: '50%',
-              padding: '3px',
-              background: 'linear-gradient(135deg, #a855f7, #38bdf8)',
-              boxShadow: '0 0 24px rgba(168, 85, 247, 0.4)',
+              padding: '2px',
+              background: 'var(--accent-soft)',
+              border: '2px solid var(--accent-border)',
               flexShrink: 0,
             }}
           >
@@ -629,7 +623,7 @@ export default function PremiumHomeDashboard({
                 height: '100%',
                 borderRadius: '50%',
                 objectFit: 'cover',
-                background: isLight ? '#f8fafc' : '#120c26',
+                background: 'var(--bg-surface-2)',
               }}
             />
           </div>
@@ -638,57 +632,41 @@ export default function PremiumHomeDashboard({
             <h1
               style={{
                 margin: 0,
-                fontSize: 'clamp(1.3rem, 2.5vw, 1.8rem)',
-                fontWeight: 800,
-                letterSpacing: '-0.02em',
-                color: isLight ? '#0f172a' : '#ffffff',
-                fontFamily: 'Inter, system-ui, sans-serif',
+                fontSize: 'clamp(1.25rem, 2.4vw, 1.7rem)',
+                fontWeight: 700,
+                letterSpacing: 'var(--tracking-tight)',
+                color: 'var(--text-primary)',
+                fontFamily: 'var(--font-display)',
                 lineHeight: 1.2,
               }}
             >
-              {greeting}, {userName}!
+              {greeting}, {userName}
             </h1>
             <p
               style={{
-                margin: '4px 0 0',
-                fontSize: '0.86rem',
-                color: isLight ? '#7c3aed' : '#c084fc',
+                margin: '3px 0 0',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--text-secondary)',
                 fontWeight: 500,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
               }}
             >
-              <span>Let's make today productive and meaningful.</span>
-              <span>✨</span>
+              Let&apos;s make today focused and productive.
             </p>
           </div>
         </div>
 
-        {/* Right: Live Digital Clock, Full Date & Optional Return-to-Today Pill */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        {/* Right: Return-to-Today, Timetable Shortcut & Live Clock */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2-5)', flexWrap: 'wrap' }}>
           {selectedDate !== today() && (
             <button
               type="button"
+              className="btn btn-secondary btn-sm"
               onClick={() => {
                 setSelectedDate(today());
                 setCalendarMonth(parseISO(today()));
                 showToast('Returned to Today');
               }}
-              style={{
-                background: 'rgba(168, 85, 247, 0.15)',
-                border: '1px solid rgba(168, 85, 247, 0.4)',
-                borderRadius: '999px',
-                padding: '6px 14px',
-                color: isLight ? '#7c3aed' : '#c084fc',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-              }}
+              style={{ borderColor: 'var(--accent-border)', color: 'var(--accent)' }}
               title="Click to reset view back to today"
             >
               <RotateCcw size={13} />
@@ -696,19 +674,28 @@ export default function PremiumHomeDashboard({
             </button>
           )}
 
+          {onOpenTimetable && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenTimetable}
+              title="Open full Daily Timetable view"
+            >
+              <Clock size={14} style={{ color: 'var(--accent)' }} />
+              <span>Timetable</span>
+            </button>
+          )}
+
           <div
+            className="tabular-nums"
             style={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'flex-end',
-              padding: '0.55rem 1rem',
-              borderRadius: '14px',
-              background: isLight ? 'var(--bg-surface)' : 'rgba(255, 255, 255, 0.04)',
-              border: isLight ? '1px solid var(--border)' : '1px solid rgba(168, 85, 247, 0.25)',
-              boxShadow: isLight
-                ? '0 2px 10px rgba(100, 116, 139, 0.08)'
-                : '0 0 20px rgba(168, 85, 247, 0.14)',
-              fontVariantNumeric: 'tabular-nums',
+              padding: '0.5rem 0.9rem',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--bg-surface-2)',
+              border: '1px solid var(--border)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
@@ -717,17 +704,16 @@ export default function PremiumHomeDashboard({
                   width: '7px',
                   height: '7px',
                   borderRadius: '50%',
-                  background: '#10b981',
-                  boxShadow: '0 0 8px #10b981',
+                  background: 'var(--success)',
                   flexShrink: 0,
                 }}
               />
               <span
                 style={{
-                  fontSize: '1.1rem',
-                  fontWeight: 800,
+                  fontSize: '1.05rem',
+                  fontWeight: 700,
                   letterSpacing: '0.02em',
-                  color: isLight ? '#0f172a' : '#f8fafc',
+                  color: 'var(--text-primary)',
                 }}
               >
                 {format(nowTime, 'hh:mm:ss a')}
@@ -735,9 +721,9 @@ export default function PremiumHomeDashboard({
             </div>
             <div
               style={{
-                fontSize: '0.74rem',
-                fontWeight: 600,
-                color: isLight ? '#475569' : '#a5b4fc',
+                fontSize: '0.72rem',
+                fontWeight: 500,
+                color: 'var(--text-muted)',
                 marginTop: '2px',
               }}
             >
@@ -752,13 +738,13 @@ export default function PremiumHomeDashboard({
         style={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1.75fr) minmax(320px, 1fr)',
-          gap: '1.5rem',
+          gap: 'var(--space-6)',
           alignItems: 'start',
         }}
         className="premium-dashboard-grid"
       >
         {/* ─── LEFT COLUMN: ONLY TODAY'S MISSIONS ───────────────────────────── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <div style={glassCardStyle}>
             {/* Header */}
             <div
@@ -767,45 +753,40 @@ export default function PremiumHomeDashboard({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                gap: '8px',
-                marginBottom: '1rem',
+                gap: 'var(--space-2)',
+                marginBottom: 'var(--space-4)',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2-5)' }}>
                 <div
                   style={{
                     width: '32px',
                     height: '32px',
-                    borderRadius: '50%',
-                    background: 'rgba(16, 185, 129, 0.2)',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--success-soft)',
+                    border: '1px solid var(--success-border)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#34d399',
+                    color: 'var(--success)',
                   }}
                 >
-                  <CheckCircle2 size={18} />
+                  <CheckCircle2 size={17} />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: isLight ? '#0f172a' : '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                     <span>Today&apos;s Missions</span>
+                    {allMissions.length > 0 && (
+                      <span className="badge tabular-nums">
+                        {allMissions.filter((m) => m.isCompleted).length}/{allMissions.length} done
+                      </span>
+                    )}
                     {onOpenQuickCapture && (
                       <button
                         type="button"
+                        className="btn btn-secondary btn-xs"
                         onClick={onOpenQuickCapture}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: '3px 10px',
-                          borderRadius: '8px',
-                          background: isLight ? 'rgba(124, 58, 237, 0.1)' : 'rgba(168, 85, 247, 0.2)',
-                          border: isLight ? '1px solid rgba(124, 58, 237, 0.28)' : '1px solid rgba(168, 85, 247, 0.4)',
-                          color: isLight ? '#6d28d9' : '#e9d5ff',
-                          fontSize: '0.74rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
+                        style={{ color: 'var(--accent)', borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}
                         title="Quick Capture New Task (Ctrl + K)"
                       >
                         <Plus size={13} />
@@ -814,6 +795,7 @@ export default function PremiumHomeDashboard({
                     )}
                     <button
                       type="button"
+                      className="btn btn-secondary btn-xs"
                       onClick={() =>
                         setRoutineEditor({
                           mode: 'add',
@@ -824,19 +806,6 @@ export default function PremiumHomeDashboard({
                           isRoutineActive: true,
                         })
                       }
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '3px 10px',
-                        borderRadius: '8px',
-                        background: isLight ? 'rgba(236, 72, 153, 0.1)' : 'rgba(236, 72, 153, 0.18)',
-                        border: isLight ? '1px solid rgba(236, 72, 153, 0.28)' : '1px solid rgba(236, 72, 153, 0.4)',
-                        color: isLight ? '#be185d' : '#f9a8d4',
-                        fontSize: '0.74rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
                       title="Add Daily Routine (Resets automatically each day)"
                     >
                       <RotateCcw size={12} />
@@ -846,9 +815,10 @@ export default function PremiumHomeDashboard({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                 <button
                   type="button"
+                  className="btn btn-secondary btn-xs"
                   disabled={aiFocusLoading}
                   onClick={async () => {
                     setAiFocusLoading(true);
@@ -861,7 +831,7 @@ export default function PremiumHomeDashboard({
                         return `${i + 1}. ${m.title} [priority: ${m.priority || 'medium'}, area: ${m.lifeArea}${m.startTime ? `, at ${m.startTime}` : ''}${isRoutine ? ', routine' : ''}]`;
                       });
                     if (pendingList.length === 0) {
-                      setAiFocusText('All of today’s missions are completed! Great momentum — use the quiet block to review tomorrow’s roadmap or unwind.');
+                      setAiFocusText('All of today’s missions are completed. Use the free block to review tomorrow’s roadmap or unwind.');
                       setAiFocusLoading(false);
                       return;
                     }
@@ -882,53 +852,32 @@ export default function PremiumHomeDashboard({
                   }}
                   title="Analyze today's tasks & routines with AI to highlight top 3 priorities"
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    padding: '4px 10px',
-                    borderRadius: '8px',
-                    background: isLight
-                      ? 'linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(56, 189, 248, 0.12))'
-                      : 'linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(56, 189, 248, 0.18))',
-                    border: isLight ? '1px solid rgba(124, 58, 237, 0.3)' : '1px solid rgba(192, 132, 252, 0.45)',
-                    color: isLight ? '#6d28d9' : '#e9d5ff',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
+                    color: 'var(--accent)',
+                    borderColor: 'var(--accent-border)',
+                    background: 'var(--accent-soft)',
                     cursor: aiFocusLoading ? 'wait' : 'pointer',
-                    opacity: aiFocusLoading ? 0.7 : 1,
                   }}
                 >
-                  <Sparkles size={13} className={aiFocusLoading ? 'animate-spin' : ''} />
+                  <Sparkles size={12} className={aiFocusLoading ? 'animate-spin' : ''} />
                   <span>{aiFocusLoading ? 'Analyzing…' : 'AI Focus'}</span>
                 </button>
                 <button
                   type="button"
+                  className="btn btn-secondary btn-xs"
                   onClick={() => onNavigateSection && onNavigateSection('settings')}
                   title="Open Recycle Bin to inspect or restore completed/deleted tasks"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '4px 10px',
-                    borderRadius: '8px',
-                    background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
-                    border: isLight ? '1px solid var(--border)' : '1px solid rgba(168, 85, 247, 0.25)',
-                    color: isLight ? '#475569' : '#cbd5e1',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
                 >
-                  <Trash2 size={13} color="#f43f5e" />
+                  <Trash2 size={12} style={{ color: 'var(--danger)' }} />
                   <span>Recycle Bin</span>
                   <span
+                    className="tabular-nums"
                     style={{
                       fontSize: '0.68rem',
                       padding: '0 6px',
-                      borderRadius: '999px',
-                      background: 'rgba(244, 63, 94, 0.16)',
-                      color: '#f43f5e',
-                      fontWeight: 800,
+                      borderRadius: 'var(--radius-full)',
+                      background: 'var(--danger-soft)',
+                      color: 'var(--danger)',
+                      fontWeight: 700,
                     }}
                   >
                     {deletedTasks.length}
@@ -940,33 +889,22 @@ export default function PremiumHomeDashboard({
             {/* AI Focus Top-3 Priority Panel */}
             {(aiFocusText || aiFocusError) && (
               <div
-                style={{
-                  background: isLight
-                    ? 'linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(56, 189, 248, 0.08))'
-                    : 'linear-gradient(135deg, rgba(168, 85, 247, 0.14), rgba(30, 27, 75, 0.65))',
-                  border: aiFocusError
-                    ? '1px solid rgba(239, 68, 68, 0.4)'
-                    : isLight
-                    ? '1px solid rgba(124, 58, 237, 0.25)'
-                    : '1px solid rgba(192, 132, 252, 0.38)',
-                  borderRadius: '12px',
-                  padding: '0.85rem 1rem',
-                  marginBottom: '0.9rem',
-                }}
+                className={`alert ${aiFocusError ? 'alert-error' : 'alert-info'}`}
+                style={{ flexDirection: 'column', gap: 'var(--space-1-5)', marginBottom: 'var(--space-3-5)' }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: aiFocusError ? '#f87171' : isLight ? '#6d28d9' : '#d8b4fe', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Sparkles size={13} /> {aiFocusError ? 'AI Focus Notice' : 'AI Focus — Top 3 Priorities'}
                   </span>
                   <button
                     type="button"
+                    className="btn btn-ghost btn-xs"
                     onClick={() => { setAiFocusText(null); setAiFocusError(null); }}
-                    style={{ background: 'none', border: 'none', color: isLight ? '#64748b' : '#94a3b8', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700 }}
                   >
                     Dismiss
                   </button>
                 </div>
-                <div style={{ fontSize: '0.82rem', lineHeight: 1.5, color: isLight ? '#1e293b' : '#e2e8f0', whiteSpace: 'pre-wrap' }}>
+                <div style={{ fontSize: '0.82rem', lineHeight: 1.5, color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
                   {aiFocusError || aiFocusText}
                 </div>
               </div>
@@ -975,38 +913,23 @@ export default function PremiumHomeDashboard({
             {/* Overdue Banner if prior tasks are pending */}
             {pendingOverdueTasks.length > 0 && (
               <div
+                className="alert alert-error"
                 style={{
-                  display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  padding: '8px 12px',
-                  borderRadius: '10px',
-                  marginBottom: '0.85rem',
-                  fontSize: '0.78rem',
+                  marginBottom: 'var(--space-3-5)',
+                  flexWrap: 'wrap',
                 }}
               >
-                <span style={{ color: '#fca5a5', fontWeight: 600 }}>
-                  ⚠ You have {pendingOverdueTasks.length} pending missions from previous days.
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                  <span>You have {pendingOverdueTasks.length} pending missions from previous days.</span>
                 </span>
                 <button
                   type="button"
+                  className="btn btn-danger btn-xs"
                   onClick={handleCarryForwardAll}
                   disabled={isCarryingForward}
-                  style={{
-                    background: isCarryingForward ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.25)',
-                    border: '1px solid rgba(239, 68, 68, 0.5)',
-                    borderRadius: '6px',
-                    padding: '4px 10px',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: '0.72rem',
-                    cursor: isCarryingForward ? 'not-allowed' : 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
                 >
                   {isCarryingForward ? 'Carrying Forward...' : 'Carry Forward All'}
                 </button>
@@ -1100,17 +1023,13 @@ export default function PremiumHomeDashboard({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         padding: '10px 14px',
-                        borderRadius: '12px',
+                        borderRadius: 'var(--radius-md)',
                         background: isCompleting
-                          ? 'rgba(16, 185, 129, 0.18)'
-                          : isLight
-                            ? (isDone ? 'rgba(241, 245, 249, 0.6)' : '#ffffff')
-                            : 'rgba(255, 255, 255, 0.03)',
+                          ? 'var(--success-soft)'
+                          : 'var(--bg-surface-2)',
                         border: isCompleting
-                          ? '1px solid rgba(16, 185, 129, 0.5)'
-                          : isLight
-                            ? '1px solid rgba(226, 232, 240, 0.95)'
-                            : '1px solid rgba(255, 255, 255, 0.07)',
+                          ? '1px solid var(--success-border)'
+                          : '1px solid var(--border)',
                         gap: '10px',
                         opacity: isCompleting ? 0 : 1,
                         transform: isCompleting ? 'translateX(16px) scale(0.98)' : 'translateX(0) scale(1)',
@@ -1127,13 +1046,14 @@ export default function PremiumHomeDashboard({
                             border: 'none',
                             padding: 0,
                             cursor: 'pointer',
-                            color: isDone || isCompleting ? '#10b981' : (isLight ? 'rgba(0, 0, 0, 0.25)' : 'rgba(255, 255, 255, 0.35)'),
+                            color: isDone || isCompleting ? 'var(--success)' : 'var(--text-muted)',
                             display: 'flex',
                             flexShrink: 0,
-                            transform: isCompleting ? 'scale(1.25)' : 'scale(1)',
+                            transform: isCompleting ? 'scale(1.2)' : 'scale(1)',
                             transition: 'transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)',
                           }}
                           title={isDone ? 'Mark incomplete' : 'Complete & move to Recycle Bin'}
+                          aria-label={isDone ? `Mark "${occ.title}" incomplete` : `Complete "${occ.title}"`}
                         >
                           {isDone || isCompleting ? <CheckCircle2 size={20} /> : <Circle size={20} />}
                         </button>
@@ -1142,7 +1062,7 @@ export default function PremiumHomeDashboard({
                           style={{
                             fontSize: '0.88rem',
                             fontWeight: 600,
-                            color: isDone ? '#94a3b8' : (isLight ? '#0f172a' : '#ffffff'),
+                            color: isDone ? 'var(--text-muted)' : 'var(--text-primary)',
                             textDecoration: isDone ? 'line-through' : 'none',
                             wordBreak: 'break-word',
                           }}
@@ -1156,16 +1076,11 @@ export default function PremiumHomeDashboard({
                         {Boolean(occ.originalTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && (
                           <>
                             <span
+                              className="badge"
                               style={{
-                                fontSize: '0.68rem',
-                                fontWeight: 700,
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                background: 'rgba(236, 72, 153, 0.16)',
-                                color: isLight ? '#be185d' : '#f472b6',
-                                border: '1px solid rgba(236, 72, 153, 0.35)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
+                                background: 'var(--accent-soft)',
+                                color: 'var(--accent)',
+                                border: '1px solid var(--accent-border)',
                                 gap: '3px',
                               }}
                             >
@@ -1186,11 +1101,12 @@ export default function PremiumHomeDashboard({
                                   })
                                 }
                                 title="Edit routine"
+                                aria-label={`Edit routine ${occ.title}`}
                                 style={{
                                   background: 'none',
                                   border: 'none',
                                   padding: '3px',
-                                  color: isLight ? '#64748b' : '#94a3b8',
+                                  color: 'var(--text-muted)',
                                   cursor: 'pointer',
                                   display: 'inline-flex',
                                   alignItems: 'center',
@@ -1203,28 +1119,15 @@ export default function PremiumHomeDashboard({
                         )}
 
                         {overdueTaskIdSet.has(occ.taskId) && (
-                          <span
-                            style={{
-                              fontSize: '0.68rem',
-                              fontWeight: 700,
-                              padding: '2px 8px',
-                              borderRadius: '999px',
-                              background: 'rgba(239, 68, 68, 0.18)',
-                              color: '#f87171',
-                              border: '1px solid rgba(239, 68, 68, 0.35)',
-                            }}
-                          >
+                          <span className="badge badge-danger">
                             Overdue
                           </span>
                         )}
 
                         {occ.priority && (occ.priority === 'high' || occ.priority === 'critical') && (
                           <span
+                            className="badge"
                             style={{
-                              fontSize: '0.68rem',
-                              fontWeight: 700,
-                              padding: '2px 8px',
-                              borderRadius: '999px',
                               textTransform: 'capitalize',
                               ...getPriorityBadgeStyle(occ.priority),
                             }}
@@ -1235,11 +1138,8 @@ export default function PremiumHomeDashboard({
 
                         {occ.lifeArea && (
                           <span
+                            className="badge"
                             style={{
-                              fontSize: '0.68rem',
-                              fontWeight: 700,
-                              padding: '2px 8px',
-                              borderRadius: '999px',
                               textTransform: 'capitalize',
                               background: cat.bg,
                               color: cat.color,
@@ -1252,18 +1152,21 @@ export default function PremiumHomeDashboard({
 
                         {occ.startTime && (
                           <span
+                            className="tabular-nums"
                             style={{
-                              fontSize: '0.7rem',
-                              color: '#cbd5e1',
-                              background: 'rgba(255, 255, 255, 0.05)',
+                              fontSize: '0.72rem',
+                              fontFamily: 'var(--font-mono)',
+                              color: 'var(--text-secondary)',
+                              background: 'var(--bg-surface)',
+                              border: '1px solid var(--border)',
                               padding: '2px 6px',
-                              borderRadius: '6px',
+                              borderRadius: 'var(--radius-sm)',
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '3px',
                             }}
                           >
-                            <Clock size={10} color="#c084fc" />
+                            <Clock size={10} style={{ color: 'var(--accent)' }} />
                             {formatTime(occ.startTime)}
                           </span>
                         )}
@@ -1278,12 +1181,13 @@ export default function PremiumHomeDashboard({
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: '#94a3b8',
+                            color: 'var(--text-muted)',
                             cursor: 'pointer',
                             padding: '4px',
                             display: 'flex',
                           }}
                           title="Set Time"
+                          aria-label={`Set time for ${occ.title}`}
                         >
                           <Clock size={14} />
                         </button>
@@ -1335,7 +1239,7 @@ export default function PremiumHomeDashboard({
         </div>
 
         {/* ─── RIGHT COLUMN: UTILITY PANELS (Quick Actions, Calendar, Upcoming, Recent) ─── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', paddingBottom: '5rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', paddingBottom: '5rem' }}>
           {/* ── 2. COMPACT MONTHLY CALENDAR WIDGET ── */}
           <div style={glassCardStyle}>
             {/* Header with Month & Controls */}
@@ -1344,27 +1248,31 @@ export default function PremiumHomeDashboard({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                marginBottom: '1rem',
+                marginBottom: 'var(--space-4)',
               }}
             >
               <button
                 type="button"
+                className="btn-icon"
                 onClick={() => setCalendarMonth((m) => subMonths(m, 1))}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                style={{ width: '28px', height: '28px', border: 'none', background: 'transparent' }}
                 title="Previous Month"
+                aria-label="Previous Month"
               >
                 <ChevronLeft size={16} />
               </button>
 
-              <span style={{ fontSize: '0.88rem', fontWeight: 800, color: isLight ? '#0f172a' : '#f8fafc' }}>
+              <span style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--text-primary)' }}>
                 {format(calendarMonth, 'MMMM yyyy')}
               </span>
 
               <button
                 type="button"
+                className="btn-icon"
                 onClick={() => setCalendarMonth((m) => addMonths(m, 1))}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                style={{ width: '28px', height: '28px', border: 'none', background: 'transparent' }}
                 title="Next Month"
+                aria-label="Next Month"
               >
                 <ChevronRight size={16} />
               </button>
@@ -1377,7 +1285,7 @@ export default function PremiumHomeDashboard({
                 gridTemplateColumns: 'repeat(7, 1fr)',
                 textAlign: 'center',
                 fontSize: '0.68rem',
-                color: '#94a3b8',
+                color: 'var(--text-muted)',
                 fontWeight: 600,
                 marginBottom: '6px',
               }}
@@ -1389,6 +1297,7 @@ export default function PremiumHomeDashboard({
 
             {/* Days Grid */}
             <div
+              className="tabular-nums"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(7, 1fr)',
@@ -1415,19 +1324,23 @@ export default function PremiumHomeDashboard({
                     style={{
                       height: '34px',
                       borderRadius: '50%',
-                      border: 'none',
-                      background: isSelected ? '#8b5cf6' : 'transparent',
-                      color: isSelected ? '#ffffff' : isCurrentMonth ? (isLight ? '#1e293b' : '#cbd5e1') : (isLight ? '#94a3b8' : 'rgba(255, 255, 255, 0.25)'),
+                      border: isCurrentToday && !isSelected ? '1px solid var(--accent-border)' : 'none',
+                      background: isSelected ? 'var(--accent)' : 'transparent',
+                      color: isSelected
+                        ? '#ffffff'
+                        : isCurrentMonth
+                          ? 'var(--text-primary)'
+                          : 'var(--text-muted)',
+                      opacity: isCurrentMonth || isSelected ? 1 : 0.45,
                       fontSize: '0.78rem',
-                      fontWeight: isSelected || isCurrentToday ? 800 : 500,
+                      fontWeight: isSelected || isCurrentToday ? 700 : 500,
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
                       position: 'relative',
-                      boxShadow: isSelected ? '0 0 12px rgba(139, 92, 246, 0.6)' : 'none',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, color 0.15s ease',
                     }}
                   >
                     <span>{format(d, 'd')}</span>
@@ -1435,13 +1348,13 @@ export default function PremiumHomeDashboard({
                     {/* Dot Indicators */}
                     <div style={{ display: 'flex', gap: '2px', position: 'absolute', bottom: '2px' }}>
                       {hasDone && (
-                        <span style={{ width: '3px', height: '3px', borderRadius: '50%', background: '#10b981' }} />
+                        <span style={{ width: '3px', height: '3px', borderRadius: '50%', background: 'var(--success)' }} />
                       )}
                       {!hasDone && hasTask && (
-                        <span style={{ width: '3px', height: '3px', borderRadius: '50%', background: '#38bdf8' }} />
+                        <span style={{ width: '3px', height: '3px', borderRadius: '50%', background: 'var(--info)' }} />
                       )}
                       {isCurrentToday && !isSelected && (
-                        <span style={{ width: '3px', height: '3px', borderRadius: '50%', background: '#c084fc' }} />
+                        <span style={{ width: '3px', height: '3px', borderRadius: '50%', background: 'var(--accent)' }} />
                       )}
                     </div>
                   </button>
@@ -1458,21 +1371,21 @@ export default function PremiumHomeDashboard({
                 gap: '12px',
                 marginTop: '12px',
                 paddingTop: '8px',
-                borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                borderTop: '1px solid var(--border)',
                 fontSize: '0.68rem',
-                color: '#94a3b8',
+                color: 'var(--text-muted)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#8b5cf6' }} />
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--accent)' }} />
                 <span>Today</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--success)' }} />
                 <span>Completed</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#38bdf8' }} />
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--info)' }} />
                 <span>Has Tasks</span>
               </div>
             </div>
@@ -1486,30 +1399,21 @@ export default function PremiumHomeDashboard({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                marginBottom: '0.85rem',
+                marginBottom: 'var(--space-3-5)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <CalendarIcon size={16} color="#c084fc" />
-                <span style={{ fontSize: '0.92rem', fontWeight: 800, color: isLight ? '#0f172a' : '#f8fafc' }}>
+                <CalendarIcon size={16} style={{ color: 'var(--accent)' }} />
+                <span style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--text-primary)' }}>
                   Upcoming Tasks
                 </span>
               </div>
 
               <button
                 type="button"
+                className="btn btn-ghost btn-xs"
                 onClick={() => onNavigateSection && onNavigateSection('tasks')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#c084fc',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  cursor: 'pointer',
-                }}
+                style={{ color: 'var(--accent)' }}
               >
                 <span>View All</span>
                 <ArrowRight size={13} />
@@ -1518,7 +1422,7 @@ export default function PremiumHomeDashboard({
 
             {/* Upcoming List */}
             {upcomingTasks.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2-5)' }}>
                 {upcomingTasks.map((t) => {
                   const taskDateStr = (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10);
                   const formatted = taskDateStr ? format(parseISO(taskDateStr), 'MMM d, yyyy') : 'Upcoming';
@@ -1528,14 +1432,22 @@ export default function PremiumHomeDashboard({
                     <div
                       key={t.id}
                       onClick={() => onNavigateSection && onNavigateSection('tasks')}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          if (onNavigateSection) onNavigateSection('tasks');
+                        }
+                      }}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         padding: '8px 12px',
-                        borderRadius: '10px',
-                        background: isLight ? '#ffffff' : 'rgba(255, 255, 255, 0.03)',
-                        border: isLight ? '1px solid rgba(226, 232, 240, 0.95)' : '1px solid rgba(255, 255, 255, 0.06)',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-surface-2)',
+                        border: '1px solid var(--border)',
                         cursor: 'pointer',
                       }}
                     >
@@ -1544,7 +1456,7 @@ export default function PremiumHomeDashboard({
                           style={{
                             width: '26px',
                             height: '26px',
-                            borderRadius: '8px',
+                            borderRadius: 'var(--radius-sm)',
                             background: priStyle.bg,
                             display: 'flex',
                             alignItems: 'center',
@@ -1561,7 +1473,7 @@ export default function PremiumHomeDashboard({
                             style={{
                               fontSize: '0.82rem',
                               fontWeight: 600,
-                              color: isLight ? '#0f172a' : '#ffffff',
+                              color: 'var(--text-primary)',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
@@ -1569,7 +1481,7 @@ export default function PremiumHomeDashboard({
                           >
                             {t.title}
                           </div>
-                          <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                          <div className="tabular-nums" style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
                             {formatted} {t.priority && `• ${t.priority}`}
                           </div>
                         </div>
@@ -1579,7 +1491,7 @@ export default function PremiumHomeDashboard({
                 })}
               </div>
             ) : (
-              <div style={{ textAlign: 'center', padding: '0.85rem 0', color: '#94a3b8', fontSize: '0.78rem' }}>
+              <div style={{ textAlign: 'center', padding: '0.85rem 0', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
                 No upcoming scheduled tasks.
               </div>
             )}
@@ -1593,30 +1505,21 @@ export default function PremiumHomeDashboard({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                marginBottom: '0.85rem',
+                marginBottom: 'var(--space-3-5)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Clock size={16} color="#38bdf8" />
-                <span style={{ fontSize: '0.92rem', fontWeight: 800, color: isLight ? '#0f172a' : '#f8fafc' }}>
+                <Clock size={16} style={{ color: 'var(--info)' }} />
+                <span style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--text-primary)' }}>
                   Recent Activity
                 </span>
               </div>
 
               <button
                 type="button"
+                className="btn btn-ghost btn-xs"
                 onClick={() => onNavigateSection && onNavigateSection('tasks')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#c084fc',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  cursor: 'pointer',
-                }}
+                style={{ color: 'var(--accent)' }}
               >
                 <span>View All</span>
                 <ArrowRight size={13} />
@@ -1625,7 +1528,7 @@ export default function PremiumHomeDashboard({
 
             {/* Activity List */}
             {recentActivities.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2-5)' }}>
                 {recentActivities.map((act) => (
                   <div
                     key={act.id}
@@ -1634,9 +1537,9 @@ export default function PremiumHomeDashboard({
                       alignItems: 'center',
                       gap: '10px',
                       padding: '7px 10px',
-                      borderRadius: '10px',
-                      background: isLight ? '#ffffff' : 'rgba(255, 255, 255, 0.02)',
-                      border: isLight ? '1px solid rgba(226, 232, 240, 0.8)' : '1px solid transparent',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--bg-surface-2)',
+                      border: '1px solid var(--border)',
                     }}
                   >
                     <div
@@ -1659,7 +1562,7 @@ export default function PremiumHomeDashboard({
                         style={{
                           fontSize: '0.78rem',
                           fontWeight: 600,
-                          color: isLight ? '#0f172a' : '#f8fafc',
+                          color: 'var(--text-primary)',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -1667,7 +1570,7 @@ export default function PremiumHomeDashboard({
                       >
                         <span style={{ textTransform: 'capitalize' }}>{act.action}</span>: {act.title}
                       </div>
-                      <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                      <div className="tabular-nums" style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
                         {act.timeDisplay}
                       </div>
                     </div>
@@ -1675,7 +1578,7 @@ export default function PremiumHomeDashboard({
                 ))}
               </div>
             ) : (
-              <div style={{ textAlign: 'center', padding: '0.85rem 0', color: '#94a3b8', fontSize: '0.78rem' }}>
+              <div style={{ textAlign: 'center', padding: '0.85rem 0', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
                 No recent activity logged yet.
               </div>
             )}
@@ -1766,35 +1669,40 @@ export default function PremiumHomeDashboard({
           <form
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleSaveRoutineEditor}
+            role="dialog"
+            aria-modal="true"
+            aria-label={routineEditor.mode === 'edit' ? 'Edit Daily Routine' : 'New Daily Routine'}
             style={{
               width: '100%',
               maxWidth: '420px',
-              background: isLight ? '#ffffff' : '#120d26',
-              border: isLight ? '1px solid var(--border)' : '1px solid rgba(236, 72, 153, 0.35)',
-              borderRadius: '18px',
-              padding: '1.25rem',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-strong)',
+              borderRadius: 'var(--radius-lg)',
+              padding: 'var(--space-5)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.85rem',
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
+              gap: 'var(--space-3-5)',
+              boxShadow: 'var(--shadow-lg)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: isLight ? '#0f172a' : '#f8fafc', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <RotateCcw size={16} color="#ec4899" />
+              <h4 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <RotateCcw size={16} style={{ color: 'var(--accent)' }} />
                 {routineEditor.mode === 'edit' ? 'Edit Daily Routine' : 'New Daily Routine'}
               </h4>
               <button
                 type="button"
+                className="btn-icon"
                 onClick={() => setRoutineEditor(null)}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1.1rem' }}
+                aria-label="Close routine editor"
+                style={{ width: '28px', height: '28px', border: 'none', background: 'transparent' }}
               >
-                ×
+                <X size={16} />
               </button>
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: isLight ? '#475569' : '#94a3b8', marginBottom: '4px' }}>
+              <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                 Routine Title
               </label>
               <input
@@ -1806,24 +1714,24 @@ export default function PremiumHomeDashboard({
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="form-grid-2">
               <div>
-                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: isLight ? '#475569' : '#94a3b8', marginBottom: '4px' }}>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                   Time (Optional)
                 </label>
                 <input
-                  className="input"
+                  className="input tabular-nums"
                   type="time"
                   value={routineEditor.startTime}
                   onChange={(e) => setRoutineEditor({ ...routineEditor, startTime: e.target.value })}
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: isLight ? '#475569' : '#94a3b8', marginBottom: '4px' }}>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                   Category
                 </label>
                 <select
-                  className="input"
+                  className="input select"
                   value={routineEditor.lifeArea}
                   onChange={(e) => setRoutineEditor({ ...routineEditor, lifeArea: e.target.value })}
                 >
@@ -1837,7 +1745,7 @@ export default function PremiumHomeDashboard({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: isLight ? '#475569' : '#94a3b8', marginBottom: '4px' }}>
+              <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                 Notes
               </label>
               <input
@@ -1848,7 +1756,7 @@ export default function PremiumHomeDashboard({
               />
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', color: isLight ? '#0f172a' : '#e2e8f0', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', color: 'var(--text-primary)', cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={routineEditor.isRoutineActive}
@@ -1861,20 +1769,11 @@ export default function PremiumHomeDashboard({
               {routineEditor.mode === 'edit' && routineEditor.task ? (
                 <button
                   type="button"
+                  className="btn btn-danger btn-sm"
                   onClick={async () => {
                     if (routineEditor.task) await removeTask(routineEditor.task.id);
                     setRoutineEditor(null);
                     showToast('Routine moved to Recycle Bin');
-                  }}
-                  style={{
-                    background: 'rgba(239, 68, 68, 0.14)',
-                    border: '1px solid rgba(239, 68, 68, 0.35)',
-                    color: '#ef4444',
-                    borderRadius: '8px',
-                    padding: '0.45rem 0.75rem',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
                   }}
                 >
                   Delete
