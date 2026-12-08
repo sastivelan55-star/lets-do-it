@@ -67,7 +67,14 @@ import {
   generateConversationTitle,
   generateMessageId,
 } from '../../services/conversationService';
-import type { NewsContextItem, LifeOsContext } from '../../services/aiService';
+import {
+  checkAiConfig,
+  formatProviderDisplayName,
+  normalizeModelForProvider,
+  type AiStatusResult,
+  type NewsContextItem,
+  type LifeOsContext,
+} from '../../services/aiService';
 import { today } from '../../utils/dates';
 
 interface FloatingAiAssistantProps {
@@ -175,6 +182,23 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
   const [newsList, setNewsList] = useState<NewsContextItem[]>([]);
   const [selectedArticleId, setSelectedArticleId] = useState('');
   const [isArticleSelectorOpen, setIsArticleSelectorOpen] = useState(false);
+
+  // Real AI Provider & Intelligence Status
+  const [aiStatus, setAiStatus] = useState<AiStatusResult | null>(null);
+  const activeProvider: 'openai' | 'gemini' = settings.aiSettings?.provider || 'gemini';
+  const activeModel = normalizeModelForProvider(activeProvider, settings.aiSettings?.model);
+  const isProviderReady = Boolean(aiStatus?.providerConfigured?.[activeProvider]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    checkAiConfig().then((res) => {
+      if (!cancelled) setAiStatus(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeProvider]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1016,70 +1040,103 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
           {/* ── RIGHT MAIN CHAT AREA ── */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
             {/* ── HEADER ── */}
-            <div style={{ padding: '0.85rem 1.1rem', background: 'linear-gradient(90deg,rgba(30,41,59,0.7),rgba(15,23,42,0.8))', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div style={{ padding: '0.8rem 1rem', background: 'rgba(15, 23, 42, 0.96)', borderBottom: '1px solid rgba(148, 163, 184, 0.16)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
                 {/* History Sidebar Toggle */}
                 <button
                   type="button"
                   onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+                  aria-label={isHistoryOpen ? 'Close History' : 'Open History Panel'}
                   style={{
-                    background: isHistoryOpen ? 'rgba(99, 102, 241, 0.25)' : 'rgba(255, 255, 255, 0.06)',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    background: isHistoryOpen ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid rgba(148, 163, 184, 0.2)',
                     borderRadius: '8px',
                     width: '32px',
                     height: '32px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: isHistoryOpen ? '#38bdf8' : '#cbd5e1',
+                    color: isHistoryOpen ? '#818cf8' : '#cbd5e1',
                     cursor: 'pointer',
+                    flexShrink: 0,
                   }}
                   title={isHistoryOpen ? 'Close History' : 'Open History Panel'}
                 >
                   {isHistoryOpen ? <PanelLeftClose size={16} /> : <PanelLeft size={16} />}
                 </button>
 
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'linear-gradient(135deg,#2563eb,#7c3aed)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 15px rgba(124,58,237,0.5)', position: 'relative' }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#4338ca', border: '1px solid rgba(129, 140, 248, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', flexShrink: 0 }}>
                   <Bot size={18} color="#fff" />
-                  <span style={{ position: 'absolute', bottom: '-2px', right: '-2px', width: '9px', height: '9px', borderRadius: '50%', background: '#10b981', border: '2px solid #0f172a' }} />
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      bottom: '-2px',
+                      right: '-2px',
+                      width: '9px',
+                      height: '9px',
+                      borderRadius: '50%',
+                      background: aiStatus === null ? '#94a3b8' : isProviderReady ? '#10b981' : '#f59e0b',
+                      border: '2px solid #0f172a',
+                    }}
+                  />
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.01em', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.01em', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {activeConversation?.title || 'Nova Assistant'}
                     </h3>
-                    <span style={{ background: 'rgba(56,189,248,0.15)', color: '#38bdf8', fontSize: '0.62rem', fontWeight: 700, padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(56,189,248,0.3)' }}>LIVE</span>
+                    <span
+                      style={{
+                        background: aiStatus === null ? 'rgba(148,163,184,0.14)' : isProviderReady ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.14)',
+                        color: aiStatus === null ? '#cbd5e1' : isProviderReady ? '#34d399' : '#fbbf24',
+                        fontSize: '0.62rem',
+                        fontWeight: 700,
+                        padding: '1px 6px',
+                        borderRadius: '4px',
+                        border: `1px solid ${aiStatus === null ? 'rgba(148,163,184,0.28)' : isProviderReady ? 'rgba(16,185,129,0.32)' : 'rgba(245,158,11,0.32)'}`,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {aiStatus === null ? 'CHECKING' : isProviderReady ? 'READY' : 'UNCONFIGURED'}
+                    </span>
                   </div>
-                  <p style={{ margin: 0, fontSize: '0.7rem', color: '#94a3b8' }}>Life OS Tasks & Intelligence</p>
+                  <p style={{ margin: 0, fontSize: '0.7rem', color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    Nova · {formatProviderDisplayName(activeProvider)} ({activeModel})
+                  </p>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <button type="button" onClick={handleNewChat} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', color: '#38bdf8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="New Chat">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                <button type="button" onClick={handleNewChat} aria-label="New chat" style={{ background: 'rgba(255,255,255,0.06)', border: 'none', color: '#818cf8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="New Chat">
                   <Plus size={15} />
                 </button>
-                <button type="button" onClick={handleClearActiveConversation} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', color: '#94a3b8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="Clear messages in chat">
+                <button type="button" onClick={handleClearActiveConversation} aria-label="Clear messages in chat" style={{ background: 'rgba(255,255,255,0.05)', border: 'none', color: '#94a3b8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="Clear messages in chat">
                   <Trash2 size={13} />
                 </button>
-                <button type="button" onClick={() => setIsMinimized(true)} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', color: '#94a3b8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="Minimize">
+                <button type="button" onClick={() => setIsMinimized(true)} aria-label="Minimize Nova" style={{ background: 'rgba(255,255,255,0.05)', border: 'none', color: '#94a3b8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="Minimize">
                   <Minus size={14} />
                 </button>
-                <button type="button" onClick={() => setIsExpanded(!isExpanded)} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', color: '#94a3b8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title={isExpanded ? 'Restore' : 'Expand'}>
+                <button type="button" onClick={() => setIsExpanded(!isExpanded)} aria-label={isExpanded ? 'Restore size' : 'Expand size'} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', color: '#94a3b8', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title={isExpanded ? 'Restore' : 'Expand'}>
                   {isExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                 </button>
-                <button type="button" onClick={() => setIsOpen(false)} style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="Close">
+                <button type="button" onClick={() => setIsOpen(false)} aria-label="Close Nova" style={{ background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.28)', color: '#f87171', borderRadius: '6px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="Close">
                   <X size={14} />
                 </button>
               </div>
             </div>
 
-            {/* ── CONTEXT BANNER ── */}
-            <div style={{ padding: '0.45rem 1rem', background: 'rgba(99,102,241,0.07)', borderBottom: '1px solid rgba(129,140,248,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', color: '#cbd5e1' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <Newspaper size={13} color="#818cf8" />
-                <span>
-                  Active Tasks: <strong style={{ color: '#38bdf8' }}>{tasks.filter((t) => !t.isDeleted && t.status !== 'completed').length}</strong>
-                  <span style={{ color: '#94a3b8', marginLeft: '6px' }}>• {newsList.length} News Feeds</span>
+            {/* ── INTELLIGENCE STATUS STRIP ── */}
+            <div style={{ padding: '0.45rem 1rem', background: 'rgba(15, 23, 42, 0.72)', borderBottom: '1px solid rgba(148, 163, 184, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.73rem', color: '#cbd5e1', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <ListTree size={12} color="#818cf8" />
+                  <span><strong style={{ color: '#e2e8f0' }}>{tasks.filter((t) => !t.isDeleted && t.status !== 'completed').length}</strong> Pending</span>
+                </span>
+                <span style={{ color: 'rgba(148,163,184,0.4)' }}>•</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Newspaper size={12} color={newsList.length > 0 ? '#34d399' : '#94a3b8'} />
+                  <span>{newsList.length > 0 ? `${newsList.length} Live Feeds` : 'No Live Feeds'}</span>
                 </span>
               </div>
 
@@ -1329,8 +1386,9 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
                       </div>
                     </div>
 
-                    <span style={{ fontSize: '0.65rem', color: 'rgba(148,163,184,0.6)', marginTop: '2px', paddingLeft: isAssistant ? '36px' : '0', paddingRight: !isAssistant ? '4px' : '0' }}>
+                    <span style={{ fontSize: '0.67rem', color: 'rgba(148,163,184,0.72)', marginTop: '3px', paddingLeft: isAssistant ? '36px' : '0', paddingRight: !isAssistant ? '4px' : '0' }}>
                       {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {isAssistant && msg.provider ? ` · ${msg.provider}${msg.model ? ` (${msg.model})` : ''}` : ''}
                     </span>
                   </div>
                 );
@@ -1433,6 +1491,9 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
         @keyframes nova-pulse { 0%,100%{transform:scale(1);opacity:0.5}50%{transform:scale(1.15);opacity:0.8} }
         @keyframes nova-dot { 0%,100%{transform:scale(0.6);opacity:0.4}50%{transform:scale(1.2);opacity:1} }
         @keyframes nova-slide-in { from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)} }
+        @media (prefers-reduced-motion: reduce) {
+          .nova-floating-dialog * { animation: none !important; transition-duration: 0.01ms !important; }
+        }
         @media (max-width: 768px) {
           .nova-floating-trigger {
             bottom: calc(68px + env(safe-area-inset-bottom, 10px)) !important;

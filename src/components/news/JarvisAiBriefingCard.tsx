@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Sparkles, ChevronDown, ChevronUp, Bot, Clock, CheckCircle, RefreshCw } from 'lucide-react';
+import { Sparkles, ChevronDown, ChevronUp, Bot, Clock, CheckCircle, RefreshCw, ExternalLink } from 'lucide-react';
 import type { AiBriefingResponse } from '../../services/newsService';
+import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
 
 interface JarvisAiBriefingCardProps {
   briefing: AiBriefingResponse | null;
@@ -157,24 +158,58 @@ export default function JarvisAiBriefingCard({
                     Key Focus Story Summaries
                   </h4>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-3)' }}>
-                    {briefing.top_story_summaries.map((story, sIdx) => (
-                      <div
-                        key={sIdx}
-                        style={{
-                          background: 'var(--bg-surface-2)',
-                          borderRadius: 'var(--radius-md)',
-                          border: '1px solid var(--border)',
-                          padding: 'var(--space-3)',
-                        }}
-                      >
-                        <h5 style={{ margin: '0 0 0.35rem', fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {story.title}
-                        </h5>
-                        <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                          {story.summary}
-                        </p>
-                      </div>
-                    ))}
+                    {briefing.top_story_summaries.map((story: any, sIdx) => {
+                      const safeUrl = sanitizeExternalUrl(story.url);
+                      return (
+                        <div
+                          key={sIdx}
+                          style={{
+                            background: 'var(--bg-surface-2)',
+                            borderRadius: 'var(--radius-md)',
+                            border: '1px solid var(--border)',
+                            padding: 'var(--space-3)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.35rem',
+                          }}
+                        >
+                          <h5 style={{ margin: 0, fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.35 }}>
+                            {story.title}
+                          </h5>
+                          {(story.source || story.publishedAt || story.eventDate) && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                              {story.source && <span style={{ fontWeight: 600, color: 'var(--accent)' }}>{story.source}</span>}
+                              {story.publishedAt && <span>• Published: {story.publishedAt}</span>}
+                              {story.eventDate && <span>• Event: {story.eventDate}</span>}
+                            </div>
+                          )}
+                          <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                            {story.summary}
+                          </p>
+                          {safeUrl && (
+                            <a
+                              href={safeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                marginTop: 'auto',
+                                paddingTop: '0.25rem',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                color: 'var(--accent)',
+                                textDecoration: 'none',
+                              }}
+                            >
+                              <span>Inspect source</span>
+                              <ExternalLink size={11} />
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -196,11 +231,13 @@ export default function JarvisAiBriefingCard({
                   <Clock size={12} />
                   {briefing.cached
                     ? `Cached ~${briefing.cache_age_minutes}m ago (Auto-refreshes every 30m)`
-                    : 'Just generated via Claude AI'}
+                    : briefing.error
+                      ? 'Offline / Unverified'
+                      : 'Synthesized from live loaded feeds'}
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--accent)' }}>
                   <CheckCircle size={12} />
-                  Model: {briefing.model || 'Claude'}
+                  Model: {briefing.model || 'Gemini'}
                 </span>
               </div>
             </div>
