@@ -716,7 +716,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ── Apply Theme & Appearance ──────────────────────────────────────────────
   function applyTheme(theme: AppSettings['theme'], appearance?: AppearanceSettings) {
     const root = document.documentElement;
-    const isLight = theme === 'light' || appearance?.theme === 'light' || appearance?.themePreset === 'clean-light';
+    const systemPrefersLight =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: light)').matches;
+    const isLight =
+      theme === 'light' ||
+      appearance?.theme === 'light' ||
+      appearance?.themePreset === 'clean-light' ||
+      (theme === 'system' && appearance?.theme !== 'dark' && systemPrefersLight);
+
+    try {
+      localStorage.setItem(
+        'lifeos_theme_cache',
+        JSON.stringify({
+          mode: isLight ? 'light' : 'dark',
+          preset: isLight ? 'clean-light' : appearance?.themePreset || 'purple-fantasy',
+        })
+      );
+    } catch {
+      // ignore storage quota
+    }
 
     if (isLight) {
       root.classList.remove('dark');

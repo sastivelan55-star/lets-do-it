@@ -314,9 +314,12 @@ export type ThemePreset =
   | 'cyberpunk'
   | 'clean-light';
 
+export type ThemeSwitchStyle = 'earth' | 'galaxy' | 'constellation';
+
 export interface AppearanceSettings {
   theme: 'dark' | 'light' | 'system';
   themePreset: ThemePreset;
+  themeSwitchStyle?: ThemeSwitchStyle;
   accentColor: string; // e.g. '#818cf8'
   secondaryAccent?: string; // e.g. '#ec4899'
   glowIntensity?: number; // 0 to 100
@@ -472,6 +475,7 @@ export const DEFAULT_LIFE_AREAS: CustomLifeArea[] = [
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   theme: 'dark',
   themePreset: 'navy-purple',
+  themeSwitchStyle: 'earth',
   accentColor: '#6366f1',
   secondaryAccent: '#f472b6',
   wallpaperId: 'sakura-night',

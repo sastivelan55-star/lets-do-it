@@ -39,6 +39,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/ui/Modal';
 import EmptyStateCard from '../components/common/EmptyStateCard';
+import CelestialThemeSwitch from '../components/ui/CelestialThemeSwitch';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
 import {
   checkAiConfig,
@@ -54,6 +55,7 @@ import type {
   CustomLifeArea,
   AppearanceSettings,
   ThemePreset,
+  ThemeSwitchStyle,
   AiSettings
 } from '../types';
 
@@ -1100,6 +1102,7 @@ function AppearanceManager({
   onUploadBackground?: (file: File, desc?: string) => Promise<any>;
 }) {
   const [preset, setPreset] = useState<ThemePreset>(settings.themePreset || 'navy-purple');
+  const [switchStyle, setSwitchStyle] = useState<ThemeSwitchStyle>(settings.themeSwitchStyle || 'earth');
   const [accent, setAccent] = useState(settings.accentColor || '#818cf8');
   const [bgImage, setBgImage] = useState(settings.backgroundImageUrl || '');
   const [overlayOpacity, setOverlayOpacity] = useState<number>(() => {
@@ -1115,12 +1118,18 @@ function AppearanceManager({
 
   useEffect(() => {
     if (settings.themePreset) setPreset(settings.themePreset);
+    if (settings.themeSwitchStyle) setSwitchStyle(settings.themeSwitchStyle);
     if (settings.accentColor) setAccent(settings.accentColor);
-  }, [settings.themePreset, settings.accentColor]);
+  }, [settings.themePreset, settings.themeSwitchStyle, settings.accentColor]);
 
-  const buildPayload = (nextPreset: ThemePreset, nextAccent: string): AppearanceSettings => ({
+  const buildPayload = (
+    nextPreset: ThemePreset,
+    nextAccent: string,
+    nextSwitchStyle: ThemeSwitchStyle = switchStyle
+  ): AppearanceSettings => ({
     theme: nextPreset === 'clean-light' ? 'light' : 'dark',
     themePreset: nextPreset,
+    themeSwitchStyle: nextSwitchStyle,
     accentColor: nextAccent,
     backgroundImageUrl: bgImage.trim() || undefined,
     backgroundOverlayOpacity: overlayOpacity / 100,
@@ -1128,26 +1137,39 @@ function AppearanceManager({
 
   const handleSelectPreset = async (nextPreset: ThemePreset) => {
     setPreset(nextPreset);
-    await onSave(buildPayload(nextPreset, accent));
+    await onSave(buildPayload(nextPreset, accent, switchStyle));
+  };
+
+  const handleSelectSwitchStyle = async (nextStyle: ThemeSwitchStyle) => {
+    setSwitchStyle(nextStyle);
+    await onSave(buildPayload(preset, accent, nextStyle));
+  };
+
+  const handleToggleGlobalThemeFromPreview = async () => {
+    const nextPreset: ThemePreset = preset === 'clean-light' ? 'purple-fantasy' : 'clean-light';
+    setPreset(nextPreset);
+    await onSave(buildPayload(nextPreset, accent, switchStyle));
   };
 
   const handleSelectAccent = async (nextAccent: string) => {
     setAccent(nextAccent);
-    await onSave(buildPayload(preset, nextAccent));
+    await onSave(buildPayload(preset, nextAccent, switchStyle));
   };
 
   const handleApply = async () => {
-    await onSave(buildPayload(preset, accent));
+    await onSave(buildPayload(preset, accent, switchStyle));
   };
 
   const handleReset = async () => {
     setPreset('navy-purple');
+    setSwitchStyle('earth');
     setAccent('#818cf8');
     setBgImage('');
     setOverlayOpacity(25);
     await onSave({
       theme: 'dark',
       themePreset: 'navy-purple',
+      themeSwitchStyle: 'earth',
       accentColor: '#818cf8',
       backgroundImageUrl: undefined,
       backgroundOverlayOpacity: 0.25,
@@ -1265,6 +1287,66 @@ function AppearanceManager({
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginLeft: '0.5rem' }}>
               Current: <strong style={{ color: accent }}>{accent}</strong>
             </span>
+          </div>
+        </div>
+
+        {/* Choose Your Theme Switch */}
+        <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1.25rem', marginBottom: '1.25rem' }}>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: 700, margin: '0 0 0.35rem 0' }}>
+            Choose Your Theme Switch
+          </h3>
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '0 0 1rem 0' }}>
+            Select an animated celestial switch style for Nova&apos;s top bar. Every preview toggles the global application theme.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem' }}>
+            {(
+              [
+                { id: 'earth', name: 'Earth Toggle', desc: 'Navy globe & twinkling stars shifting to a sunny sky' },
+                { id: 'galaxy', name: 'Galaxy Toggle', desc: 'Cosmic spiral nebula transitioning to an orange sun' },
+                { id: 'constellation', name: 'Constellation Toggle', desc: 'Connected starlight pattern fading into daylight' },
+              ] as const
+            ).map((item) => {
+              const isSelected = switchStyle === item.id;
+              const isLightMode = preset === 'clean-light' || settings.theme === 'light';
+              return (
+                <div
+                  key={item.id}
+                  style={{
+                    padding: '0.95rem',
+                    borderRadius: 'var(--radius-md)',
+                    border: `2px solid ${isSelected ? 'var(--accent)' : 'var(--border)'}`,
+                    background: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface-2)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.65rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <strong style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>{item.name}</strong>
+                    {isSelected && <span className="badge badge-info">Active</span>}
+                  </div>
+                  <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.4 }}>
+                    {item.desc}
+                  </p>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginTop: 'auto', paddingTop: '0.25rem' }}>
+                    <CelestialThemeSwitch
+                      variant={item.id}
+                      isLight={isLightMode}
+                      onToggle={handleToggleGlobalThemeFromPreview}
+                      size="md"
+                      ariaLabel={`${item.name} preview (${isLightMode ? 'Light' : 'Dark'} mode)`}
+                    />
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => handleSelectSwitchStyle(item.id)}
+                    >
+                      {isSelected ? 'Selected' : 'Use Style'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

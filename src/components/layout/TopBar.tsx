@@ -1,13 +1,12 @@
 import {
   Search,
   Zap,
-  Moon,
-  Sun,
   WifiOff,
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
+import CelestialThemeSwitch from '../ui/CelestialThemeSwitch';
 import type { NavSection } from '../../App';
 
 interface TopBarProps {
@@ -140,16 +139,13 @@ export default function TopBar({
           <span className="hidden sm:inline">Quick Capture</span>
         </button>
 
-        {/* Light / Dark Mode Toggle */}
-        <button
-          type="button"
-          onClick={handleToggleTheme}
-          className="topbar-ctrl-btn"
-          title={isLight ? 'Switch to Dark mode' : 'Switch to Light mode'}
-          aria-label="Toggle light and dark theme"
-        >
-          {isLight ? <Sun size={15} /> : <Moon size={15} />}
-        </button>
+        {/* Animated Celestial Light / Dark Mode Switch */}
+        <CelestialThemeSwitch
+          variant={settings.appearance?.themeSwitchStyle || 'earth'}
+          isLight={isLight}
+          onToggle={handleToggleTheme}
+          size="sm"
+        />
 
         {/* User Account Pill */}
         <button
