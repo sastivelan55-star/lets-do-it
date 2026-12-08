@@ -24,6 +24,7 @@ import {
   type NewsContextItem,
   type LifeOsContext,
 } from './aiService';
+import { today } from '../utils/dates';
 import {
   createGoogleTask,
   isGoogleTasksConnected,
@@ -99,6 +100,7 @@ export interface NovaChatRequest {
     addNote?: (data: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Note>;
   };
   memory?: TaskContextMemory;
+  conversationId?: string;
   signal?: AbortSignal;
 }
 
@@ -150,19 +152,24 @@ const SAFE_TYPO_MAP: Record<string, string> = {
   tommorrow: 'tomorrow',
 };
 
-// In-memory session context tracker for follow-ups
-let globalSessionMemory: TaskContextMemory = {};
+// In-memory session context tracker scoped per conversationId
+const sessionMemoryMap = new Map<string, TaskContextMemory>();
 
-export function getSessionMemory(): TaskContextMemory {
-  return globalSessionMemory;
+export function getSessionMemory(conversationId = 'default'): TaskContextMemory {
+  return sessionMemoryMap.get(conversationId) || {};
 }
 
-export function updateSessionMemory(mem: Partial<TaskContextMemory>): void {
-  globalSessionMemory = { ...globalSessionMemory, ...mem };
+export function updateSessionMemory(mem: Partial<TaskContextMemory>, conversationId = 'default'): void {
+  const current = sessionMemoryMap.get(conversationId) || {};
+  sessionMemoryMap.set(conversationId, { ...current, ...mem });
 }
 
-export function resetSessionMemory(): void {
-  globalSessionMemory = {};
+export function resetSessionMemory(conversationId?: string): void {
+  if (conversationId) {
+    sessionMemoryMap.delete(conversationId);
+  } else {
+    sessionMemoryMap.clear();
+  }
 }
 
 // ─── Intent Recognition ───────────────────────────────────────────────────────
@@ -203,14 +210,14 @@ export function detectIntent(text: string, memory?: TaskContextMemory): NovaInte
   // 4. Follow-up task modifications: "move it to 5 PM", "shift it to evening", "push to tomorrow"
   if (
     (q.includes('move it') || q.includes('shift it') || q.includes('change it') || q.includes('reschedule it') || q.includes('push it')) &&
-    (memory?.lastTask || globalSessionMemory.lastTask)
+    memory?.lastTask
   ) {
     return 'TASK_UPDATE';
   }
 
-  // 5. Explicit Task Listing
+  // 5. Explicit Task Listing / Summary
   if (
-    /\b(show|list|view|what are)\b.*\b(tasks|pending|todos|schedule|agenda)\b/i.test(q) ||
+    /\b(show|list|view|what are|summarize)\b.*\b(tasks|pending|todos|schedule|agenda)\b/i.test(q) ||
     q === 'show my pending tasks' ||
     q === 'pending tasks' ||
     q === 'my tasks'
@@ -233,12 +240,14 @@ export function detectIntent(text: string, memory?: TaskContextMemory): NovaInte
     return 'TASK_UPDATE';
   }
 
-  // 9. Task Creation (Life OS or Google Tasks)
+  // 9. Task Creation (Life OS or Google Tasks) — exclude planning/summarizing questions
   if (
-    /\b(add|create|make|set up|schedule|remind me to|book|plan|new task)\b/i.test(q) ||
-    q.startsWith('add ') ||
-    q.startsWith('create ') ||
-    q.startsWith('remind me ')
+    !/\b(plan my day|summarize|prioritize)\b/i.test(q) &&
+    (/\b(add|create|make|set up|schedule|remind me to|book|new task)\b/i.test(q) ||
+      /^plan\s+(a\s+)?task\b/i.test(q) ||
+      q.startsWith('add ') ||
+      q.startsWith('create ') ||
+      q.startsWith('remind me '))
   ) {
     return 'TASK_CREATE';
   }
@@ -579,7 +588,8 @@ async function sendAiChatMessageLiveAdapter(
 export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChatResponse> {
   const startTime = Date.now();
   const query = (req.userQuery || req.messages[req.messages.length - 1]?.content || '').trim();
-  const memory = req.memory || globalSessionMemory;
+  const convId = req.conversationId || 'default';
+  const memory = req.memory || getSessionMemory(convId);
   const intent = detectIntent(query, memory);
 
   // ── 1. CASUAL CHAT / GREETING ──────────────────────────────────────────────
@@ -696,7 +706,7 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
           },
           lastIntent: 'TASK_CREATE',
         };
-        updateSessionMemory(mem);
+        updateSessionMemory(mem, convId);
 
         return {
           reply: `Done! I've added **${taskData.title}** to Google Tasks (${gResult.list || 'My Tasks'}).\n\nYou can access it at [tasks.google.com](https://tasks.google.com), in Google Calendar, or the Gmail side panel.`,
@@ -745,7 +755,7 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
           },
           lastIntent: 'TASK_CREATE',
         };
-        updateSessionMemory(mem);
+        updateSessionMemory(mem, convId);
 
         const dateSuffix = created.dueDate ? ` for ${created.dueDate}` : '';
         const timeSuffix = created.plannedStartTime ? ` at ${created.plannedStartTime}` : '';
@@ -797,9 +807,16 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
         const kw = words.join(' ').toLowerCase();
         targetTask = req.tasks.find((t) => !t.isDeleted && t.title.toLowerCase().includes(kw));
       }
-      if (!targetTask) {
-        targetTask = req.tasks.find((t) => !t.isDeleted && t.status !== 'completed');
-      }
+    }
+
+    if (!targetTask) {
+      return {
+        reply: `I couldn't find a matching pending task to update. Please specify the exact task name.`,
+        intent,
+        provider: 'Life OS Data Engine',
+        model: 'storage-query',
+        latencyMs: Date.now() - startTime,
+      };
     }
 
     if (targetTask && newTime && req.appOps?.updateTask) {
@@ -819,7 +836,7 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
           },
           lastIntent: 'TASK_UPDATE',
         };
-        updateSessionMemory(mem);
+        updateSessionMemory(mem, convId);
 
         return {
           reply: `Done! I've moved **${targetTask.title}** to **${newTime}**.`,
@@ -878,7 +895,7 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
   // ── 7. LIVE SERVERLESS LLM EXECUTION (GEMINI SEARCH GROUNDING / OPENAI) ─────
   const isVitest = Boolean(import.meta.env?.VITEST) || import.meta.env?.MODE === 'test';
   if (!isVitest) {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = today();
     const activeTasksList = (req.tasks || []).filter((t) => !t.isDeleted);
     const routines = activeTasksList
       .filter((t) => t.isRoutine || (t.recurring && t.recurring !== 'none'))

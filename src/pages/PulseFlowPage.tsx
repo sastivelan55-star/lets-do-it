@@ -871,6 +871,14 @@ export default function PulseFlowPage() {
 
         const merged = Array.from(titleMap.values());
         merged.sort((a, b) => b.timestamp - a.timestamp);
+        if (fetchedItems.length > 0) {
+          try {
+            localStorage.setItem('newspro_articles_cache_v2', JSON.stringify(merged.slice(0, 30)));
+            window.dispatchEvent(new CustomEvent('lifeos:news-updated'));
+          } catch {
+            // ignore storage quota errors
+          }
+        }
         return merged;
       });
 

@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { handleHttpAiRequest } from './api/ai.ts'
+import { handleHttpNewsRequest } from './api/news.ts'
 
 const SERVER_ENV_KEYS = [
   'GEMINI_API_KEY',
@@ -56,6 +57,25 @@ function attachAiMiddleware(
     }
     res.statusCode = 405;
     res.end();
+  });
+
+  middlewares.use('/api/news', async (req, res) => {
+    try {
+      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+      const query = Object.fromEntries(reqUrl.searchParams.entries());
+      const response = await handleHttpNewsRequest(req.method, query);
+      for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
+      res.statusCode = response.status;
+      if (response.body === null) {
+        res.end();
+        return;
+      }
+      res.end(JSON.stringify(response.body));
+    } catch {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: 'Unable to fetch news feeds at this time.' }));
+    }
   });
 }
 

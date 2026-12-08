@@ -1,6 +1,7 @@
 // Life OS & NewsPro AI Service (Client-Side Interface to Secure Serverless API)
 import type { Task, LifeArea, TaskPriority } from '../types';
 import { getSupabase } from './supabaseClient';
+import { today } from '../utils/dates';
 
 export interface AiTaskAction {
   intent: 'create_task' | 'edit_task' | 'assign_task' | 'add_subtasks' | 'reschedule_tasks' | 'summarize_progress' | 'clarify';
@@ -106,8 +107,31 @@ export interface NewsContextItem {
 export interface LifeOsContext {
   today?: string;
   totalTasks?: number;
-  todaysTasks?: Array<{ title: string; priority?: string; status?: string }>;
+  todaysTasks?: Array<{
+    id?: string;
+    title: string;
+    priority?: string;
+    status?: string;
+    dueDate?: string;
+    plannedStartTime?: string;
+    lifeArea?: string;
+    isRoutine?: boolean;
+  }>;
+  pendingTasks?: Array<{
+    id?: string;
+    title: string;
+    priority?: string;
+    status?: string;
+    dueDate?: string;
+    plannedStartTime?: string;
+    lifeArea?: string;
+  }>;
+  overdueTasks?: Array<{ title: string; dueDate?: string; priority?: string }>;
   overdueCount?: number;
+  schedules?: Array<{ title: string; date?: string; startTime?: string; endTime?: string; category?: string }>;
+  routines?: Array<{ title: string; completedToday: boolean; time?: string }>;
+  projects?: Array<{ name: string; status: string }>;
+  milestones?: Array<{ month: number; title: string; status: string }>;
 }
 
 /**
@@ -522,7 +546,7 @@ export async function runAiPrompt(
         messages: [{ role: 'user', content: fullPrompt }],
         newsContext: options?.newsContext,
         userContext: {
-          today: new Date().toISOString().slice(0, 10),
+          today: today(),
         },
       }),
       signal: controller.signal,
@@ -596,27 +620,74 @@ export async function sendLiveAiChat(
     signal.addEventListener('abort', () => controller.abort(), { once: true });
   }
 
-  // Enrich the last user message cleanly with live workspace context (routines/projects/roadmap)
+  // Enrich the last user message cleanly with live workspace context (today tasks/pending/overdue/routines/schedules/projects/roadmap)
+  const resolvedContext: LifeOsContext = {
+    today: userContext?.today || today(),
+    ...userContext,
+  };
   const extraParts: string[] = [];
-  if (userContext?.routines && userContext.routines.length > 0) {
+  extraParts.push(`Local Date: ${resolvedContext.today}`);
+  if (resolvedContext.todaysTasks) {
+    if (resolvedContext.todaysTasks.length > 0) {
+      extraParts.push(
+        `Today's Scheduled Missions (${resolvedContext.todaysTasks.length}):\n${resolvedContext.todaysTasks
+          .slice(0, 15)
+          .map(
+            (t) =>
+              `- "${t.title}" [${t.status || 'pending'}, ${t.priority || 'medium'}${t.plannedStartTime ? ` @ ${t.plannedStartTime}` : ''}${t.lifeArea ? `, ${t.lifeArea}` : ''}]`
+          )
+          .join('\n')}`
+      );
+    } else {
+      extraParts.push(`Today's Scheduled Missions: None for ${resolvedContext.today}`);
+    }
+  }
+  if (resolvedContext.pendingTasks && resolvedContext.pendingTasks.length > 0) {
     extraParts.push(
-      `Daily Routines Today:\n${userContext.routines
-        .slice(0, 10)
+      `Pending Tasks (${resolvedContext.pendingTasks.length}):\n${resolvedContext.pendingTasks
+        .slice(0, 20)
+        .map(
+          (t) =>
+            `- "${t.title}" [${t.priority || 'medium'}${t.dueDate ? `, due: ${t.dueDate}` : ', undated'}${t.plannedStartTime ? ` @ ${t.plannedStartTime}` : ''}${t.lifeArea ? `, ${t.lifeArea}` : ''}]`
+        )
+        .join('\n')}`
+    );
+  }
+  if (resolvedContext.overdueTasks && resolvedContext.overdueTasks.length > 0) {
+    extraParts.push(
+      `Overdue Tasks (${resolvedContext.overdueTasks.length}):\n${resolvedContext.overdueTasks
+        .slice(0, 12)
+        .map((t) => `- "${t.title}" [due: ${t.dueDate || 'prior'}, ${t.priority || 'medium'}]`)
+        .join('\n')}`
+    );
+  }
+  if (resolvedContext.routines && resolvedContext.routines.length > 0) {
+    extraParts.push(
+      `Daily Routines Today:\n${resolvedContext.routines
+        .slice(0, 12)
         .map((r) => `- ${r.title}${r.time ? ` @ ${r.time}` : ''} [${r.completedToday ? 'Done Today' : 'Pending'}]`)
         .join('\n')}`
     );
   }
-  if (userContext?.projects && userContext.projects.length > 0) {
+  if (resolvedContext.schedules && resolvedContext.schedules.length > 0) {
     extraParts.push(
-      `Active Projects:\n${userContext.projects
+      `Today's Time Blocks:\n${resolvedContext.schedules
+        .slice(0, 10)
+        .map((s) => `- ${s.startTime || ''}${s.endTime ? `-${s.endTime}` : ''}: ${s.title}`)
+        .join('\n')}`
+    );
+  }
+  if (resolvedContext.projects && resolvedContext.projects.length > 0) {
+    extraParts.push(
+      `Active Projects:\n${resolvedContext.projects
         .slice(0, 8)
         .map((p) => `- ${p.name} (${p.status})`)
         .join('\n')}`
     );
   }
-  if (userContext?.milestones && userContext.milestones.length > 0) {
+  if (resolvedContext.milestones && resolvedContext.milestones.length > 0) {
     extraParts.push(
-      `Roadmap Milestones:\n${userContext.milestones
+      `Roadmap Milestones:\n${resolvedContext.milestones
         .slice(0, 6)
         .map((m) => `- Month ${m.month}: ${m.title} (${m.status})`)
         .join('\n')}`
@@ -644,7 +715,7 @@ export async function sendLiveAiChat(
         model,
         messages: enrichedMessages,
         newsContext: newsContext.slice(0, 12),
-        userContext,
+        userContext: resolvedContext,
       }),
       signal: controller.signal,
     });
@@ -782,10 +853,7 @@ export function generateContextualAiResponse(
         `**Source:** ${art.source} | **Category:** ${art.category || 'Technology'}\n\n` +
         `${art.description}\n\n` +
         (art.content ? `**Deep Dive:** ${art.content}\n\n` : '')
-      ).join('---\n') +
-      `**Key Trends in Tech:**\n` +
-      `- Integration of speculative neural decoders and hierarchical tree search cutting inference overhead by over 40%.\n` +
-      `- Surging enterprise demand for silicon hardware and cloud-native AI pipelines.`;
+      ).join('---\n');
   }
 
   // 8. Life OS & Productivity Tasks
@@ -818,11 +886,8 @@ export function generateContextualAiResponse(
       `Would you like me to provide related context or connect this to your research notes?`;
   }
 
-  // 10. Intelligent General Knowledge Answer
-  return `### Information on "${userQuery}"\n\n` +
-    `I have analyzed your query regarding **${userQuery}**.\n\n` +
-    `As your AI assistant in **Life OS** and **NewsPro**, I am monitoring real-time news channels, Indian & international affairs, tech developments, and your daily execution schedules.\n\n` +
-    `To get the most accurate details, you can ask me to summarize breaking stories, check specific articles, or explain complex technical concepts.`;
+  // 10. Honest abstention when no verified source or workspace match exists
+  return `I couldn't verify this information from the available sources.\n\nYou can ask about your **Life OS Tasks** (e.g. *"show my pending tasks"*), **loaded news articles**, or retry with an active cloud AI provider.`;
 }
 
 /**

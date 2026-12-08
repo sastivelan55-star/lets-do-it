@@ -3,6 +3,7 @@
 // With fallback to verified open channels (Dev.to & Hacker News) when backend is offline.
 
 import type { NewsArticle } from '../types';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 
 export const BACKEND_BASE_URL =
   import.meta.env.VITE_NEWS_API_URL || 'http://127.0.0.1:8000';
@@ -54,15 +55,156 @@ export interface AiBriefingResponse {
   message?: string;
   error?: string;
   title?: string;
+  provider?: string;
   model?: string;
+  verified_source_count?: number;
   bullet_points?: string[];
   top_story_summaries?: Array<{
     title: string;
     summary: string;
+    publisher?: string;
+    publishedAt?: string;
+    eventDate?: string;
+    url?: string;
+    verified?: boolean;
   }>;
   cached?: boolean;
   cache_age_minutes?: number;
   generated_at?: string;
+}
+
+export interface CachedLiveNewsItem {
+  id: string;
+  title: string;
+  description: string;
+  content?: string;
+  category: string;
+  source: string;
+  publishedAt: string;
+  eventDate?: string;
+  fetchedAt?: string;
+  url?: string;
+  isVerifiedSource: boolean;
+}
+
+export const LIVE_NEWS_SNAPSHOT_KEY = 'lifeos_live_news_snapshot_v1';
+export const NEWS_UPDATED_EVENT = 'lifeos:news-updated';
+
+export function saveSharedLiveNews(articles: CachedLiveNewsItem[]): void {
+  if (typeof window === 'undefined' || !Array.isArray(articles) || articles.length === 0) return;
+  try {
+    const normalized = articles.slice(0, 40).map((item) => {
+      const safeUrl = sanitizeExternalUrl(item.url) ?? undefined;
+      return {
+        ...item,
+        url: safeUrl,
+        isVerifiedSource: Boolean(safeUrl && item.isVerifiedSource),
+      };
+    });
+    localStorage.setItem(
+      LIVE_NEWS_SNAPSHOT_KEY,
+      JSON.stringify({
+        updatedAt: new Date().toISOString(),
+        articles: normalized,
+      })
+    );
+    window.dispatchEvent(new CustomEvent(NEWS_UPDATED_EVENT));
+  } catch {
+    // Ignore localStorage quota issues
+  }
+}
+
+export function loadSharedLiveNews(): { articles: CachedLiveNewsItem[]; updatedAt?: string } {
+  if (typeof window === 'undefined') return { articles: [] };
+  try {
+    const raw = localStorage.getItem(LIVE_NEWS_SNAPSHOT_KEY);
+    if (!raw) return { articles: [] };
+    const parsed = JSON.parse(raw) as { updatedAt?: string; articles?: CachedLiveNewsItem[] };
+    if (!Array.isArray(parsed?.articles)) return { articles: [] };
+    const cleaned = parsed.articles
+      .filter((a) => a && typeof a.title === 'string' && a.title.trim())
+      .map((a) => {
+        const safeUrl = sanitizeExternalUrl(a.url) ?? undefined;
+        return {
+          ...a,
+          url: safeUrl,
+          isVerifiedSource: Boolean(safeUrl && a.isVerifiedSource),
+        };
+      });
+    return { articles: cleaned, updatedAt: parsed.updatedAt };
+  } catch {
+    return { articles: [] };
+  }
+}
+
+/**
+ * Fetches live news articles via `/api/news` (RSS allowlist) with NewsData & open-channel fallback,
+ * persisting strictly real fetched items into the canonical shared snapshot for Nova.
+ */
+export async function syncLiveNewsForAssistant(): Promise<{
+  articles: CachedLiveNewsItem[];
+  isLive: boolean;
+  sourceLabel: string;
+}> {
+  const vercelLive = await fetchVercelLiveNews();
+  if (vercelLive?.articles && vercelLive.articles.length > 0) {
+    const mapped: CachedLiveNewsItem[] = vercelLive.articles.map((art) => ({
+      id: art.id,
+      title: art.title,
+      description: art.description,
+      content: `${art.description} (Source: ${art.source})`,
+      category: art.category || 'General',
+      source: art.source,
+      publishedAt: art.published_at || art.fetched_at,
+      fetchedAt: art.fetched_at,
+      url: sanitizeExternalUrl(art.url) ?? undefined,
+      isVerifiedSource: Boolean(sanitizeExternalUrl(art.url)),
+    }));
+    saveSharedLiveNews(mapped);
+    return { articles: mapped, isLive: true, sourceLabel: 'Live RSS Feeds' };
+  }
+
+  const newsDataRes = await fetchNewsDataLatest({ country: 'in' });
+  if (newsDataRes.length > 0) {
+    const mapped: CachedLiveNewsItem[] = newsDataRes.map((art) => ({
+      id: art.id,
+      title: art.title,
+      description: art.description,
+      content: art.description,
+      category: art.category || 'National',
+      source: art.source || 'NewsData',
+      publishedAt: art.published_at,
+      fetchedAt: art.fetched_at,
+      url: sanitizeExternalUrl(art.url) ?? undefined,
+      isVerifiedSource: Boolean(sanitizeExternalUrl(art.url)),
+    }));
+    saveSharedLiveNews(mapped);
+    return { articles: mapped, isLive: true, sourceLabel: 'NewsData Live API' };
+  }
+
+  const openRes = await fetchFallbackOpenChannels(true);
+  if (openRes.articles && openRes.articles.length > 0) {
+    const mapped: CachedLiveNewsItem[] = openRes.articles.map((art) => ({
+      id: art.id,
+      title: art.title,
+      description: art.summary || art.title,
+      content: art.summary,
+      category: art.category === 'tech' ? 'Technology' : 'General',
+      source: art.source,
+      publishedAt: art.publishedAt,
+      url: sanitizeExternalUrl(art.url) ?? undefined,
+      isVerifiedSource: Boolean(sanitizeExternalUrl(art.url)),
+    }));
+    saveSharedLiveNews(mapped);
+    return { articles: mapped, isLive: !openRes.fromCache, sourceLabel: openRes.fromCache ? 'Cached Channels' : 'Open Tech Channels' };
+  }
+
+  const existing = loadSharedLiveNews();
+  return {
+    articles: existing.articles,
+    isLive: false,
+    sourceLabel: existing.articles.length > 0 ? 'Cached Snapshot' : 'Offline',
+  };
 }
 
 // ── FORMAT TIME AGO UTILITY ──────────────────────────────────────────────────

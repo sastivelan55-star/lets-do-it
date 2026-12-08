@@ -2199,6 +2199,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const overdueTasks = tasks.filter(
     (t) =>
+      Boolean(t.dueDate) &&
       t.dueDate < currentDate &&
       t.status !== 'completed' &&
       t.status !== 'rescheduled'

@@ -50,6 +50,36 @@ export type AiProviderErrorCode =
   | 'network_error'
   | 'parse_error';
 
+export interface LifeOsChatContextPayload {
+  today?: string;
+  totalTasks?: number;
+  todaysTasks?: Array<{
+    id?: string;
+    title: string;
+    priority?: string;
+    status?: string;
+    dueDate?: string;
+    plannedStartTime?: string;
+    lifeArea?: string;
+    isRoutine?: boolean;
+  }>;
+  pendingTasks?: Array<{
+    id?: string;
+    title: string;
+    priority?: string;
+    status?: string;
+    dueDate?: string;
+    plannedStartTime?: string;
+    lifeArea?: string;
+  }>;
+  overdueTasks?: Array<{ title: string; dueDate?: string; priority?: string }>;
+  overdueCount?: number;
+  schedules?: Array<{ title: string; date?: string; startTime?: string; endTime?: string; category?: string }>;
+  routines?: Array<{ title: string; completedToday: boolean; time?: string }>;
+  projects?: Array<{ name: string; status: string }>;
+  milestones?: Array<{ month: number; title: string; status: string }>;
+}
+
 export interface AiApiRequest {
   action: 'status' | 'test' | 'parse_instruction' | 'summarize' | 'chat';
   provider?: AiProviderName;
@@ -58,6 +88,7 @@ export interface AiApiRequest {
   prompt?: string;
   messages?: ChatMessage[];
   newsContext?: NewsContextItem[];
+  userContext?: LifeOsChatContextPayload;
   context?: {
     today: string;
     tasks?: Array<{ id: string; title: string; lifeArea: string; dueDate: string; priority: string; status: string; roadmapMonth?: number }>;
@@ -223,13 +254,124 @@ async function fetchWithTimeout(
   }
 }
 
+interface GeminiTurnContent {
+  role: 'user' | 'model';
+  parts: Array<{ text: string }>;
+}
+
+function buildGeminiConversationContents(rawMessages: ChatMessage[]): GeminiTurnContent[] {
+  const turns: GeminiTurnContent[] = [];
+  for (const m of rawMessages) {
+    const cleanText = String(m.content || '').replace(/\[NO_SEARCH\]\s*/g, '').trim();
+    if (!cleanText) continue;
+    const role: 'user' | 'model' = m.role === 'assistant' ? 'model' : 'user';
+    const prev = turns[turns.length - 1];
+    if (prev && prev.role === role) {
+      prev.parts[0].text += `\n\n${cleanText}`;
+    } else {
+      turns.push({ role, parts: [{ text: cleanText }] });
+    }
+  }
+  if (turns.length === 0) {
+    return [{ role: 'user', parts: [{ text: 'Hello' }] }];
+  }
+  if (turns[0].role !== 'user') {
+    turns.unshift({ role: 'user', parts: [{ text: 'Continue conversation.' }] });
+  }
+  return turns;
+}
+
+function formatWorkspaceContextForPrompt(userContext?: LifeOsChatContextPayload): string {
+  if (!userContext) return '';
+  const lines: string[] = [];
+  if (userContext.today) {
+    lines.push(`Current Local Workspace Date: ${userContext.today}`);
+  }
+  if (typeof userContext.totalTasks === 'number') {
+    lines.push(`Total Active Tasks: ${userContext.totalTasks} | Overdue Tasks Count: ${userContext.overdueCount ?? 0}`);
+  }
+  if (Array.isArray(userContext.todaysTasks)) {
+    if (userContext.todaysTasks.length > 0) {
+      lines.push(
+        `Today's Scheduled Missions (${userContext.todaysTasks.length}):\n` +
+          userContext.todaysTasks
+            .slice(0, 20)
+            .map(
+              (t, idx) =>
+                `${idx + 1}. "${t.title}" [status: ${t.status || 'pending'}, priority: ${t.priority || 'medium'}${t.plannedStartTime ? `, time: ${t.plannedStartTime}` : ''}${t.lifeArea ? `, area: ${t.lifeArea}` : ''}]`
+            )
+            .join('\n')
+      );
+    } else {
+      lines.push(`Today's Scheduled Missions: None scheduled specifically for today.`);
+    }
+  }
+  if (Array.isArray(userContext.pendingTasks) && userContext.pendingTasks.length > 0) {
+    lines.push(
+      `All Pending Tasks (${userContext.pendingTasks.length} shown):\n` +
+        userContext.pendingTasks
+          .slice(0, 25)
+          .map(
+            (t, idx) =>
+              `${idx + 1}. "${t.title}" [priority: ${t.priority || 'medium'}${t.dueDate ? `, due: ${t.dueDate}` : ', undated'}${t.plannedStartTime ? `, time: ${t.plannedStartTime}` : ''}${t.lifeArea ? `, area: ${t.lifeArea}` : ''}]`
+          )
+          .join('\n')
+    );
+  }
+  if (Array.isArray(userContext.overdueTasks) && userContext.overdueTasks.length > 0) {
+    lines.push(
+      `Overdue Tasks (${userContext.overdueTasks.length}):\n` +
+        userContext.overdueTasks
+          .slice(0, 15)
+          .map((t, idx) => `${idx + 1}. "${t.title}" [due: ${t.dueDate || 'prior'}, priority: ${t.priority || 'medium'}]`)
+          .join('\n')
+    );
+  }
+  if (Array.isArray(userContext.routines) && userContext.routines.length > 0) {
+    lines.push(
+      `Daily Routines (${userContext.routines.length}):\n` +
+        userContext.routines
+          .slice(0, 15)
+          .map((r) => `- "${r.title}"${r.time ? ` @ ${r.time}` : ''} [${r.completedToday ? 'Done Today' : 'Pending'}]`)
+          .join('\n')
+    );
+  }
+  if (Array.isArray(userContext.schedules) && userContext.schedules.length > 0) {
+    lines.push(
+      `Today's Time Blocks / Schedules (${userContext.schedules.length}):\n` +
+        userContext.schedules
+          .slice(0, 15)
+          .map((s) => `- ${s.startTime || ''}${s.endTime ? `-${s.endTime}` : ''}: "${s.title}"${s.category ? ` (${s.category})` : ''}`)
+          .join('\n')
+    );
+  }
+  if (Array.isArray(userContext.projects) && userContext.projects.length > 0) {
+    lines.push(
+      `Active Projects:\n` +
+        userContext.projects.slice(0, 10).map((p) => `- ${p.name} (${p.status})`).join('\n')
+    );
+  }
+  if (Array.isArray(userContext.milestones) && userContext.milestones.length > 0) {
+    lines.push(
+      `Roadmap Milestones:\n` +
+        userContext.milestones.slice(0, 8).map((m) => `- Month ${m.month}: ${m.title} (${m.status})`).join('\n')
+    );
+  }
+  return lines.length > 0 ? `\n\n### LIVE LIFE OS WORKSPACE DATA (GROUND TRUTH):\n${lines.join('\n\n')}` : '';
+}
+
 // Helper to execute Gemini generateContent with valid fallback models & explicit error classification
 async function callGeminiApi(
   geminiKey: string,
   systemInstruction: string,
   userPrompt: string,
   preferredModel?: string,
-  options?: { maxOutputTokens?: number; timeoutMs?: number; allowModelFallback?: boolean }
+  options?: {
+    maxOutputTokens?: number;
+    timeoutMs?: number;
+    allowModelFallback?: boolean;
+    contents?: GeminiTurnContent[];
+  }
 ): Promise<ProviderCallResult> {
   const primaryModel = resolveGeminiModel(preferredModel);
   const candidateList =
@@ -241,6 +383,10 @@ async function callGeminiApi(
 
   const timeoutMs = options?.timeoutMs ?? AI_PROVIDER_TIMEOUT_MS;
   const maxOutputTokens = options?.maxOutputTokens ?? 2000;
+  const contentsPayload =
+    options?.contents && options.contents.length > 0
+      ? options.contents
+      : [{ role: 'user' as const, parts: [{ text: userPrompt }] }];
 
   let lastErrorCode: AiProviderErrorCode = 'provider_error';
   let lastError = 'Gemini service is temporarily unavailable. Please try again.';
@@ -251,7 +397,7 @@ async function callGeminiApi(
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${safeModel}:generateContent?key=${geminiKey}`;
       const basePayload = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ parts: [{ text: userPrompt }] }],
+        contents: contentsPayload,
         generationConfig: {
           temperature: 0.7,
           maxOutputTokens,
@@ -643,6 +789,13 @@ export function validateAiRequestPayload(
   }
 
   if (
+    candidate.userContext !== undefined &&
+    (!candidate.userContext || typeof candidate.userContext !== 'object' || Array.isArray(candidate.userContext))
+  ) {
+    return { valid: false, status: 400, error: 'Invalid userContext format.' };
+  }
+
+  if (
     candidate.context !== undefined &&
     (!candidate.context || typeof candidate.context !== 'object' || Array.isArray(candidate.context))
   ) {
@@ -845,6 +998,7 @@ interface ExecuteWithFallbackParams {
   openaiKey: string;
   systemInstruction: string;
   userPrompt: string;
+  geminiContents?: GeminiTurnContent[];
   openAiMessages: ChatMessage[];
   allowFallback: boolean;
   allowModelFallback: boolean;
@@ -879,6 +1033,7 @@ async function executeWithProviderFallback(
     openaiKey,
     systemInstruction,
     userPrompt,
+    geminiContents,
     openAiMessages,
     allowFallback,
     allowModelFallback,
@@ -895,6 +1050,7 @@ async function executeWithProviderFallback(
         maxOutputTokens,
         timeoutMs,
         allowModelFallback,
+        contents: geminiContents,
       });
     }
     return callOpenAiApi(openaiKey, systemInstruction, openAiMessages, modelOverride, {
@@ -1074,12 +1230,14 @@ export async function handleAiRequest(
         ).join('\n---\n');
     }
 
-    // Format the multi-turn conversation into a prompt
+    // Format the multi-turn conversation cleanly
     const rawConversationPrompt = rawMessages
       .map((m) => `${m.role === 'assistant' ? 'Assistant (Nova)' : 'User'}: ${m.content}`)
       .join('\n\n');
     const useSearchGrounding = !rawConversationPrompt.includes('[NO_SEARCH]');
     const conversationPrompt = rawConversationPrompt.replace(/\[NO_SEARCH\]\s*/g, '');
+    const geminiContents = buildGeminiConversationContents(rawMessages);
+    const workspaceSection = formatWorkspaceContextForPrompt(body.userContext);
 
     const nowTimestamp = new Date().toLocaleString('en-US', {
       dateStyle: 'full',
@@ -1087,13 +1245,13 @@ export async function handleAiRequest(
     });
     const systemPromptChat = `You are Nova, an intelligent, articulate, and accurate AI Assistant in Life OS & NewsPro.
 ${useSearchGrounding ? 'LIVE DATE & REAL-TIME GROUNDING:' : 'LIVE DATE & TIME CONTEXT:'}
-Current local date and time: ${nowTimestamp}
+Current server timestamp: ${nowTimestamp}
 Key Capabilities and Knowledge:
-1. General Knowledge & Real-Time Facts: Use live Google Search grounding (when available) and current date awareness (${nowTimestamp}) to answer questions accurately across Indian and international politics, world history, sciences, arts, geography, and current events. Never rely on outdated knowledge cutoffs when answering about current officeholders, recent events, or live facts.
-2. Technology & AI: Explain software concepts, artificial intelligence, machine learning, systems architecture, coding, and practical engineering clearly.
-3. News & Real-Time Events: Use the LIVE LOADED REAL-TIME NEWS ARTICLES CONTEXT provided below (plus live search grounding) to answer questions about breaking stories, tech breakthroughs, markets, sports, or world events with accurate citations and sources.
-4. Life OS Productivity: Assist the user with time management, routines, tasks, projects, notes, grocery planning, roadmap milestones, and daily execution using the Life OS workspace context provided in the conversation.
-5. Formatting: Format all answers with clean GitHub-flavored markdown (bullet points, bold highlights, concise headers), unless the prompt explicitly asks for raw JSON—in which case output valid JSON only. Never invent facts or citations. Be friendly, direct, and helpful.${newsPromptSection}`;
+1. General Knowledge & Real-Time Facts: Use live Google Search grounding (when available) and current date awareness (${nowTimestamp}) to answer questions accurately across politics, history, sciences, arts, geography, and current events. Never rely on stale cutoffs when answering about current officeholders or live facts.
+2. Technology & AI: Explain software concepts, AI/ML, architecture, coding, and engineering clearly.
+3. News & Real-Time Events (STRICT GROUNDING): Use the LIVE LOADED REAL-TIME NEWS ARTICLES CONTEXT provided below (plus live search grounding when enabled). When citing an article, report ONLY facts present in the source, state Publisher, Publication Date, and include its markdown link cleanly when provided. Never guess missing dates — if an event date is not explicitly stated in the article, state that it is unconfirmed/unspecified rather than guessing. Clearly distinguish verified reporting from uncertain details.
+4. Life OS Productivity (STRICT GROUNDING): Use ONLY the actual tasks, routines, schedules, projects, and milestones under LIVE LIFE OS WORKSPACE DATA below. Never invent task titles, times, deadlines, or completion statuses. If no tasks exist for today or pending, say so explicitly.
+5. Formatting: Format responses with clear GitHub-flavored markdown (concise headings, bullet points, markdown tables when comparing, bold highlights). Never invent facts or citations.${workspaceSection}${newsPromptSection}`;
 
     const chatResult = await executeWithProviderFallback({
       requestedProvider: preferredProvider,
@@ -1102,6 +1260,7 @@ Key Capabilities and Knowledge:
       openaiKey,
       systemInstruction: systemPromptChat,
       userPrompt: conversationPrompt,
+      geminiContents,
       openAiMessages: rawMessages.map((m) => ({
         role: m.role,
         content: m.content.replace(/\[NO_SEARCH\]\s*/g, ''),

@@ -68,37 +68,11 @@ import {
   generateMessageId,
 } from '../../services/conversationService';
 import type { NewsContextItem, LifeOsContext } from '../../services/aiService';
+import { today } from '../../utils/dates';
 
 interface FloatingAiAssistantProps {
   onNavigate?: (section: any) => void;
 }
-
-const DEFAULT_NEWS_STORIES: NewsContextItem[] = [
-  {
-    id: 'art-0',
-    title: 'Global Leaders Agree on New Climate Action Plan',
-    category: 'Breaking',
-    source: 'Reuters',
-    publishedAt: 'Recently',
-    description: 'World leaders have reached a historic agreement to accelerate climate action and achieve net-zero emissions by 2050.',
-  },
-  {
-    id: 'art-1',
-    title: 'AI Revolution: New Breakthrough Brings Smarter Solutions',
-    category: 'Technology',
-    source: 'TechCrunch',
-    publishedAt: 'Recently',
-    description: 'Researchers unveil a major advancement in artificial intelligence, promising more human-like and helpful AI systems.',
-  },
-  {
-    id: 'art-2',
-    title: 'Stock Markets Rally as Tech Shares Soar',
-    category: 'Business',
-    source: 'Bloomberg',
-    publishedAt: 'Recently',
-    description: 'Global markets saw strong gains today, led by technology stocks and renewed investor confidence.',
-  },
-];
 
 const QUICK_PROMPTS = [
   { label: '⚡ Plan My Day', query: 'Plan my day based on my pending tasks, daily routines, and schedule' },
@@ -206,16 +180,40 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Life OS context for Nova
-  const userContext: LifeOsContext = useMemo(
-    () => ({
-      today: new Date().toISOString().slice(0, 10),
+  // Life OS context for Nova (authoritative local date & real task/overdue snapshot)
+  const userContext: LifeOsContext = useMemo(() => {
+    const todayIds = new Set(todaysTasks.map((t) => t.id));
+    const overdueIds = new Set(overdueTasks.map((t) => t.id));
+    const upcomingPendingTasks = tasks
+      .filter((t) => !t.isDeleted && t.status !== 'completed' && !todayIds.has(t.id) && !overdueIds.has(t.id))
+      .slice(0, 12)
+      .map((t) => ({
+        title: t.title,
+        dueDate: t.dueDate,
+        priority: t.priority,
+        lifeArea: t.lifeArea,
+      }));
+
+    return {
+      today: today(),
       totalTasks: tasks.length,
-      todaysTasks: todaysTasks.map((t) => ({ title: t.title, priority: t.priority, status: t.status })),
+      todaysTasks: todaysTasks.map((t) => ({
+        title: t.title,
+        priority: t.priority,
+        status: t.status,
+        dueDate: t.dueDate,
+        plannedStartTime: t.plannedStartTime,
+        lifeArea: t.lifeArea,
+      })),
       overdueCount: overdueTasks.length,
-    }),
-    [tasks.length, todaysTasks, overdueTasks.length]
-  );
+      overdueTasks: overdueTasks.map((t) => ({
+        title: t.title,
+        dueDate: t.dueDate,
+        priority: t.priority,
+      })),
+      upcomingPendingTasks,
+    };
+  }, [tasks, todaysTasks, overdueTasks]);
 
   // ─── Sync Conversations to Storage ─────────────────────────────────────────
 
@@ -258,12 +256,16 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
       } catch {
         // ignore
       }
-      setNewsList(DEFAULT_NEWS_STORIES);
+      setNewsList([]);
     };
 
     loadNews();
     window.addEventListener('storage', loadNews);
-    return () => window.removeEventListener('storage', loadNews);
+    window.addEventListener('lifeos:news-updated', loadNews);
+    return () => {
+      window.removeEventListener('storage', loadNews);
+      window.removeEventListener('lifeos:news-updated', loadNews);
+    };
   }, []);
 
   // Escape closes inner popovers/editors first, then closes the Nova AI drawer
@@ -413,12 +415,13 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
 
     try {
       const chatHistory = nextMessages
-        .filter((m) => m.id !== 'msg-welcome')
+        .filter((m) => m.id !== 'msg-welcome' && !m.isError)
         .map((m) => ({ role: m.role, content: m.content }));
 
       const response = await processNovaMessage({
         messages: chatHistory,
         userQuery: prompt,
+        conversationId: activeConvId,
         newsContext: newsList,
         lifeOsContext: userContext,
         tasks,
