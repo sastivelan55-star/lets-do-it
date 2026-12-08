@@ -259,10 +259,15 @@ export async function handleHttpNewsRequest(
   const rawOrigin = headers?.origin;
   const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
   const allowedOrigin = resolveAllowedCorsOrigin(origin);
+  const requestId =
+    (Array.isArray(headers?.['x-request-id']) ? headers?.['x-request-id'][0] : headers?.['x-request-id']) ||
+    `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const startedAt = Date.now();
 
   const baseHeaders: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'X-Request-Id': requestId,
     Vary: 'Origin',
   };
   if (allowedOrigin) {
@@ -374,6 +379,17 @@ export async function handleHttpNewsRequest(
     }
 
     combined.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+
+    console.info(
+      JSON.stringify({
+        level: 'info',
+        event: 'api.news.success',
+        requestId,
+        status: 200,
+        count: combined.length,
+        durationMs: Date.now() - startedAt,
+      })
+    );
 
     return {
       status: 200,

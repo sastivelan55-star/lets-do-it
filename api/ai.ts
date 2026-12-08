@@ -1533,6 +1533,11 @@ export async function handleHttpAiRequest(
 
 // Vercel Serverless Function Handler
 export default async function handler(req: any, res: any) {
+  const startedAt = Date.now();
+  const rawReqId = req?.headers?.['x-request-id'];
+  const requestId =
+    (Array.isArray(rawReqId) ? rawReqId[0] : rawReqId) ||
+    `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   try {
     const response = await handleHttpAiRequest(
       req?.method,
@@ -1540,13 +1545,33 @@ export default async function handler(req: any, res: any) {
       req?.socket?.remoteAddress,
       req?.body
     );
-    for (const [key, value] of Object.entries(response.headers)) {
-      if (typeof res.setHeader === 'function') {
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('X-Request-Id', requestId);
+      for (const [key, value] of Object.entries(response.headers)) {
         res.setHeader(key, value);
       }
     }
+    console.info(
+      JSON.stringify({
+        level: response.status >= 400 ? 'warn' : 'info',
+        event: 'api.ai.request',
+        requestId,
+        method: req?.method || 'UNKNOWN',
+        status: response.status,
+        durationMs: Date.now() - startedAt,
+      })
+    );
     return res.status(response.status).json(response.body);
   } catch {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: 'api.ai.unhandled_error',
+        requestId,
+        status: 500,
+        durationMs: Date.now() - startedAt,
+      })
+    );
     return res.status(500).json({ success: false, error: 'Internal server error.' });
   }
 }
