@@ -44,6 +44,70 @@ const DISALLOWED_URL_QUERY_KEYS = new Set([
 ]);
 
 const MAX_QUERY_PARAM_LENGTH = 200;
+const NEWS_RATE_LIMIT_MAX = 30;
+const NEWS_RATE_LIMIT_WINDOW_MS = 60_000;
+const newsRateLimitStore = new Map<string, { count: number; resetAt: number }>();
+
+export function resetNewsRateLimits(): void {
+  newsRateLimitStore.clear();
+}
+
+export function checkNewsRateLimit(
+  ipKey: string,
+  now = Date.now()
+): { allowed: boolean; limit: number; remaining: number; resetAt: number; retryAfterSeconds: number } {
+  if (newsRateLimitStore.size > 1000) {
+    for (const [k, bucket] of newsRateLimitStore.entries()) {
+      if (bucket.resetAt <= now) newsRateLimitStore.delete(k);
+    }
+  }
+  let bucket = newsRateLimitStore.get(ipKey);
+  if (!bucket || bucket.resetAt <= now) {
+    bucket = { count: 0, resetAt: now + NEWS_RATE_LIMIT_WINDOW_MS };
+    newsRateLimitStore.set(ipKey, bucket);
+  }
+  if (bucket.count >= NEWS_RATE_LIMIT_MAX) {
+    return {
+      allowed: false,
+      limit: NEWS_RATE_LIMIT_MAX,
+      remaining: 0,
+      resetAt: bucket.resetAt,
+      retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+    };
+  }
+  bucket.count += 1;
+  return {
+    allowed: true,
+    limit: NEWS_RATE_LIMIT_MAX,
+    remaining: Math.max(0, NEWS_RATE_LIMIT_MAX - bucket.count),
+    resetAt: bucket.resetAt,
+    retryAfterSeconds: 0,
+  };
+}
+
+export function resolveAllowedCorsOrigin(origin?: string): string | null {
+  if (!origin || typeof origin !== 'string') return null;
+  const normalized = origin.trim();
+  if (!normalized) return null;
+
+  const allowlist = new Set<string>([
+    'http://localhost:5173',
+    'http://localhost:4173',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:4173',
+  ]);
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  if (env?.VERCEL_URL) {
+    allowlist.add(`https://${env.VERCEL_URL}`);
+  }
+  if (env?.ALLOWED_ORIGINS) {
+    for (const entry of env.ALLOWED_ORIGINS.split(',')) {
+      const trimmed = entry.trim();
+      if (trimmed && trimmed !== '*') allowlist.add(trimmed);
+    }
+  }
+  return allowlist.has(normalized) ? normalized : null;
+}
 
 export interface LiveNewsArticle {
   id: string;
@@ -184,19 +248,29 @@ function parseRssItems(xml: string, feed: RssFeedSource, fetchedAt: string): Liv
 
 export async function handleHttpNewsRequest(
   method: string | undefined,
-  query: Record<string, unknown> | undefined
+  query: Record<string, unknown> | undefined,
+  headers?: Record<string, string | string[] | undefined>,
+  remoteIp?: string
 ): Promise<{
   status: number;
   headers: Record<string, string>;
   body: Record<string, unknown> | null;
 }> {
+  const rawOrigin = headers?.origin;
+  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+  const allowedOrigin = resolveAllowedCorsOrigin(origin);
+
   const baseHeaders: Record<string, string> = {
-    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    Vary: 'Origin',
   };
+  if (allowedOrigin) {
+    baseHeaders['Access-Control-Allow-Origin'] = allowedOrigin;
+  }
 
   if (method === 'OPTIONS') {
-    return { status: 200, headers: baseHeaders, body: null };
+    return { status: 204, headers: baseHeaders, body: null };
   }
 
   if (method !== 'GET') {
@@ -204,6 +278,31 @@ export async function handleHttpNewsRequest(
       status: 405,
       headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
       body: { error: 'Method not allowed' },
+    };
+  }
+
+  const forwarded = headers?.['x-forwarded-for'];
+  const forwardedIp = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const clientIp = (forwardedIp?.split(',')[0] || remoteIp || 'unknown').trim();
+  const rateResult = checkNewsRateLimit(`news:${clientIp}`);
+  const rateHeaders: Record<string, string> = {
+    ...baseHeaders,
+    'X-RateLimit-Limit': String(rateResult.limit),
+    'X-RateLimit-Remaining': String(rateResult.remaining),
+    'X-RateLimit-Reset': String(Math.ceil(rateResult.resetAt / 1000)),
+  };
+  if (!rateResult.allowed) {
+    return {
+      status: 429,
+      headers: {
+        ...rateHeaders,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        'Retry-After': String(rateResult.retryAfterSeconds),
+      },
+      body: {
+        error: `Too Many Requests: exceeded ${rateResult.limit} requests/minute. Retry in ${rateResult.retryAfterSeconds}s.`,
+      },
     };
   }
 
@@ -300,7 +399,12 @@ export async function handleHttpNewsRequest(
 
 export default async function handler(req: any, res: any) {
   try {
-    const response = await handleHttpNewsRequest(req?.method, req?.query);
+    const response = await handleHttpNewsRequest(
+      req?.method,
+      req?.query,
+      req?.headers,
+      req?.socket?.remoteAddress
+    );
     if (typeof res.setHeader === 'function') {
       for (const [key, value] of Object.entries(response.headers)) {
         res.setHeader(key, value);
