@@ -1,0 +1,109 @@
+.aquarium-404-tank {
+  --bg: #05090f;
+  --ink: #eef6fb;
+  --muted: #8fa7b8;
+  --water1: #0b3a57;
+  --water2: #04131f;
+  --sand: #c9b58a;
+  --btn: rgba(255, 255, 255, 0.1);
+  --btnb: rgba(255, 255, 255, 0.25);
+  position: fixed;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: linear-gradient(#0a2c44 0%, var(--water1) 18%, var(--water2) 100%);
+  color: var(--ink);
+  font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: filter 1.2s;
+  z-index: 9999;
+}
+
+.aquarium-404-tank.winter {
+  background: linear-gradient(#cfe8f5 0%, #6fa6c4 22%, #0d3550 100%);
+}
+
+.aquarium-404-tank header {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 18px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  z-index: 5;
+  pointer-events: none;
+  padding: 0 16px;
+}
+
+.aquarium-404-tank h1 {
+  margin: 0;
+  font-size: clamp(34px, 7vw, 64px);
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.aquarium-404-tank header p {
+  margin: 6px auto 0;
+  max-width: 30ch;
+  color: var(--muted);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.aquarium-404-tank.winter header p {
+  color: #1f4a63;
+}
+
+.aquarium-404-tank.winter h1 {
+  color: #0c2a3d;
+}
+
+.aquarium-404-tank canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.aquarium-404-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  z-index: 6;
+  flex-wrap: wrap;
+  padding: 0 12px;
+}
+
+.aquarium-404-bar button,
+.aquarium-404-bar a {
+  font: 600 14px system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--btn);
+  border: 1px solid var(--btnb);
+  border-radius: 999px;
+  padding: 10px 18px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aquarium-404-bar button:focus-visible,
+.aquarium-404-bar a:focus-visible {
+  outline: 2px solid #7fd4ff;
+  outline-offset: 2px;
+}
+
+.aquarium-404-tank.winter .aquarium-404-bar button,
+.aquarium-404-tank.winter .aquarium-404-bar a {
+  color: #06202f;
+  background: rgba(255, 255, 255, 0.55);
+}

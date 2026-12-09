@@ -11,6 +11,7 @@ import { getDocumentTitle } from './utils/documentTitle';
 
 // Lazy-loaded routes & global overlays to keep initial JS bundle fast & lean
 const AuthPage = React.lazy(() => import('./components/auth/AuthPage'));
+const NotFound = React.lazy(() => import('./pages/NotFound'));
 const HomePage = React.lazy(() => import('./pages/HomePage'));
 const TaskBuilderPage = React.lazy(() => import('./pages/TaskBuilderPage'));
 const UniversalSearchModal = React.lazy(() => import('./components/search/UniversalSearchModal'));
@@ -370,15 +371,29 @@ function AppContent() {
 
 function MainRouter() {
   const { user, isGuest, isLoading } = useAuth();
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const isKnownRoute = pathname === '/' || pathname === '/index.html';
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    if (!isKnownRoute) {
+      document.title = '404 · Lost at Sea';
+      return;
+    }
     if (isLoading) {
       document.title = 'Life OS';
     } else if (!user && !isGuest) {
       document.title = 'Sign In — Life OS';
     }
-  }, [user, isGuest, isLoading]);
+  }, [user, isGuest, isLoading, isKnownRoute]);
+
+  if (!isKnownRoute) {
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <NotFound />
+      </Suspense>
+    );
+  }
 
   if (isLoading) {
     return <LoadingScreen />;
