@@ -4,10 +4,16 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
+  getEligibleBulkCompleteOccurrences,
+  executeBulkComplete,
+  undoBulkComplete,
+} from '../../utils/bulkCompleteUtils';
+import {
   ChevronLeft,
   ChevronRight,
   Calendar as CalendarIcon,
   CheckCircle2,
+  CheckCheck,
   Circle,
   Clock,
   Star,
@@ -145,6 +151,51 @@ export default function PremiumHomeDashboard({
 
   // Daily Execution engine hook for the selected date
   const { occurrences, toggleCompletion, completions } = useDailyExecution(selectedDate);
+  const eligiblePendingOccurrences = useMemo(
+    () => getEligibleBulkCompleteOccurrences(occurrences),
+    [occurrences]
+  );
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [lastBulkCompleted, setLastBulkCompleted] = useState<typeof eligiblePendingOccurrences>([]);
+
+  const handleConfirmBulkComplete = async () => {
+    if (bulkLoading || eligiblePendingOccurrences.length === 0) return;
+    setBulkLoading(true);
+    try {
+      const { succeeded, failed } = await executeBulkComplete(
+        eligiblePendingOccurrences,
+        toggleCompletion
+      );
+      setBulkConfirmOpen(false);
+      if (succeeded.length > 0) {
+        setLastBulkCompleted(succeeded);
+        showToast(
+          failed.length > 0
+            ? `${succeeded.length} tasks completed (${failed.length} failed).`
+            : `${succeeded.length} ${succeeded.length === 1 ? 'task' : 'tasks'} completed successfully.`
+        );
+      } else if (failed.length > 0) {
+        showToast('Failed to complete tasks. Please try again.');
+      }
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleUndoBulkComplete = async () => {
+    if (bulkLoading || lastBulkCompleted.length === 0) return;
+    setBulkLoading(true);
+    try {
+      const { succeeded } = await undoBulkComplete(lastBulkCompleted, toggleCompletion);
+      setLastBulkCompleted([]);
+      if (succeeded.length > 0) {
+        showToast(`Restored ${succeeded.length} ${succeeded.length === 1 ? 'task' : 'tasks'}.`);
+      }
+    } finally {
+      setBulkLoading(false);
+    }
+  };
 
   const handleCompleteMission = useCallback(
     async (taskId: string, isCurrentlyDone: boolean) => {
@@ -861,6 +912,58 @@ export default function PremiumHomeDashboard({
                   <Sparkles size={12} className={aiFocusLoading ? 'animate-spin' : ''} />
                   <span>{aiFocusLoading ? 'Analyzing…' : 'AI Focus'}</span>
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs"
+                  disabled={eligiblePendingOccurrences.length === 0 || bulkLoading}
+                  onClick={() => setBulkConfirmOpen(true)}
+                  title={
+                    eligiblePendingOccurrences.length === 0
+                      ? 'No pending tasks to complete'
+                      : `Complete all ${eligiblePendingOccurrences.length} pending tasks`
+                  }
+                  style={{
+                    color: eligiblePendingOccurrences.length > 0 ? '#34d399' : 'var(--text-muted)',
+                    borderColor:
+                      eligiblePendingOccurrences.length > 0
+                        ? 'rgba(16, 185, 129, 0.35)'
+                        : 'var(--border)',
+                    background:
+                      eligiblePendingOccurrences.length > 0
+                        ? 'rgba(16, 185, 129, 0.12)'
+                        : 'transparent',
+                    opacity: eligiblePendingOccurrences.length === 0 ? 0.5 : 1,
+                    cursor:
+                      eligiblePendingOccurrences.length === 0 || bulkLoading
+                        ? 'not-allowed'
+                        : 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <CheckCheck size={12} />
+                  <span>
+                    {bulkLoading
+                      ? 'Completing…'
+                      : `Complete All (${eligiblePendingOccurrences.length})`}
+                  </span>
+                </button>
+                {lastBulkCompleted.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    disabled={bulkLoading}
+                    onClick={handleUndoBulkComplete}
+                    title="Undo last bulk completion"
+                    style={{
+                      color: '#fbbf24',
+                      borderColor: 'rgba(251, 191, 36, 0.35)',
+                      background: 'rgba(251, 191, 36, 0.12)',
+                    }}
+                  >
+                    <RotateCcw size={12} />
+                    <span>Undo ({lastBulkCompleted.length})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary btn-xs"
@@ -1834,6 +1937,72 @@ export default function PremiumHomeDashboard({
           setEditingMissionTask(null);
         }}
       />
+      {bulkConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bulk-complete-title"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(2, 6, 23, 0.72)',
+            backdropFilter: 'blur(6px)',
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '400px',
+              borderRadius: '16px',
+              background: 'var(--bg-surface, #0f172a)',
+              border: '1px solid var(--border, rgba(255,255,255,0.12))',
+              padding: '20px',
+              boxShadow: '0 24px 48px rgba(0,0,0,0.45)',
+            }}
+          >
+            <h3
+              id="bulk-complete-title"
+              style={{ margin: '0 0 8px', fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}
+            >
+              Complete all pending tasks?
+            </h3>
+            <p style={{ margin: '0 0 18px', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              You are about to complete {eligiblePendingOccurrences.length} pending{' '}
+              {eligiblePendingOccurrences.length === 1 ? 'task' : 'tasks'} in Today&apos;s Missions.
+              This action will update their completion status.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={bulkLoading}
+                onClick={() => setBulkConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={bulkLoading}
+                onClick={handleConfirmBulkComplete}
+                style={{
+                  background: '#10b981',
+                  borderColor: '#10b981',
+                  color: '#022c22',
+                  fontWeight: 700,
+                }}
+              >
+                {bulkLoading ? 'Completing…' : 'Complete All'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

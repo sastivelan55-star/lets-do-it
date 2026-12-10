@@ -1,0 +1,57 @@
+export interface BulkCompletableOccurrence {
+  taskId: string;
+  title: string;
+  completed?: boolean;
+  isDone?: boolean;
+  isRoutine?: boolean;
+  isDeleted?: boolean;
+}
+
+export function getEligibleBulkCompleteOccurrences<T extends BulkCompletableOccurrence>(
+  occurrences: readonly T[]
+): T[] {
+  return occurrences.filter((occ) => !occ.completed && !occ.isDone && !occ.isDeleted);
+}
+
+export interface BulkCompleteResult<T extends BulkCompletableOccurrence> {
+  succeeded: T[];
+  failed: T[];
+}
+
+export async function executeBulkComplete<T extends BulkCompletableOccurrence>(
+  eligible: readonly T[],
+  toggleCompletion: (taskId: string, currentlyDone: boolean) => Promise<void>
+): Promise<BulkCompleteResult<T>> {
+  const succeeded: T[] = [];
+  const failed: T[] = [];
+
+  for (const occ of eligible) {
+    try {
+      await toggleCompletion(occ.taskId, false);
+      succeeded.push(occ);
+    } catch {
+      failed.push(occ);
+    }
+  }
+
+  return { succeeded, failed };
+}
+
+export async function undoBulkComplete<T extends BulkCompletableOccurrence>(
+  completed: readonly T[],
+  toggleCompletion: (taskId: string, currentlyDone: boolean) => Promise<void>
+): Promise<BulkCompleteResult<T>> {
+  const succeeded: T[] = [];
+  const failed: T[] = [];
+
+  for (const occ of completed) {
+    try {
+      await toggleCompletion(occ.taskId, true);
+      succeeded.push(occ);
+    } catch {
+      failed.push(occ);
+    }
+  }
+
+  return { succeeded, failed };
+}
