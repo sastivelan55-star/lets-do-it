@@ -175,13 +175,13 @@ export default function PremiumHomeDashboard({
   const handleConfirmBulkComplete = async () => {
     if (bulkLoading || eligiblePendingOccurrences.length === 0) return;
     setBulkLoading(true);
+    setBulkConfirmOpen(false);
     try {
       const { succeeded, failed } = await executeBulkComplete(
         eligiblePendingOccurrences,
         toggleCompletion,
         removeTask
       );
-      setBulkConfirmOpen(false);
       if (succeeded.length > 0) {
         setLastBulkCompleted(succeeded);
         showToast(
