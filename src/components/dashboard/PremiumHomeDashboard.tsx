@@ -33,7 +33,6 @@ import {
   RotateCcw,
   Trash2,
   MoreVertical,
-  AlertCircle,
   X,
 } from 'lucide-react';
 import {
@@ -99,7 +98,7 @@ export default function PremiumHomeDashboard({
   onOpenTaskBuilder: _onOpenTaskBuilder,
 }: PremiumHomeDashboardProps) {
   const { user } = useAuth();
-  const { tasks, deletedTasks, settings, updateTask, addTask, batchUpdateTasks, removeTask, showRecycleUndoToast } = useApp();
+  const { tasks, deletedTasks, settings, updateTask, addTask, removeTask, showRecycleUndoToast } = useApp();
 
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
 
@@ -120,7 +119,6 @@ export default function PremiumHomeDashboard({
   // Today's Missions Filter ('all' | 'pending' | 'completed')
   const [missionsFilter] = useState<'all' | 'pending' | 'completed'>('all');
 
-  const [isCarryingForward, setIsCarryingForward] = useState(false);
 
   // Floating time picker popover state
   const [timePickerTask, setTimePickerTask] = useState<DailyTaskOccurrence | Task | null>(null);
@@ -373,15 +371,6 @@ export default function PremiumHomeDashboard({
     return new Set(overdueTasks.map((t) => t.id));
   }, [overdueTasks]);
 
-  // Pending overdue tasks count for the Carry Forward banner
-  const pendingOverdueTasks = useMemo(() => {
-    return overdueTasks.filter((t) => {
-      if (completionMap.get(t.id) === true) return false;
-      if (t.status === 'completed') return false;
-      return true;
-    });
-  }, [overdueTasks, completionMap]);
-
   // All missions for selected date:
   // When viewing today, automatically include any pending overdue missions from previous days
   // so the user never sees an empty "0 of 0 completed" when there are pending missions waiting!
@@ -428,30 +417,6 @@ export default function PremiumHomeDashboard({
           : allMissions;
     return sortTasks(matching, missionsSortBy);
   }, [allMissions, missionsFilter, missionsSortBy]);
-
-  // Handle carry forward all overdue tasks to selected date using batchUpdateTasks
-  const handleCarryForwardAll = async () => {
-    if (pendingOverdueTasks.length === 0 || isCarryingForward) return;
-    setIsCarryingForward(true);
-    try {
-      const updatedList: Task[] = pendingOverdueTasks.map((t) => ({
-        ...t,
-        targetDate: selectedDate,
-        dueDate: selectedDate,
-        scheduledDate: selectedDate,
-        rescheduledFrom: t.scheduledDate || t.targetDate || t.dueDate,
-        rescheduledTo: selectedDate,
-        updatedAt: new Date().toISOString(),
-      }));
-
-      await batchUpdateTasks(updatedList);
-      showToast(`Carried forward ${updatedList.length} missions to today.`);
-    } catch {
-      showToast('Failed to carry forward missions');
-    } finally {
-      setIsCarryingForward(false);
-    }
-  };
 
   // ─── CACHED COMPLETIONS FOR CALENDAR DOT INDICATORS ────────────────────────
   const [allCompletions, setAllCompletions] = useState<DailyTaskCompletion[]>([]);
@@ -1034,30 +999,6 @@ export default function PremiumHomeDashboard({
             )}
 
             {/* Overdue Banner if prior tasks are pending */}
-            {pendingOverdueTasks.length > 0 && (
-              <div
-                className="alert alert-error"
-                style={{
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 'var(--space-3-5)',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
-                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
-                  <span>You have {pendingOverdueTasks.length} pending missions from previous days.</span>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-danger btn-xs"
-                  onClick={handleCarryForwardAll}
-                  disabled={isCarryingForward}
-                >
-                  {isCarryingForward ? 'Carrying Forward...' : 'Carry Forward All'}
-                </button>
-              </div>
-            )}
 
             {/* Mission Items List */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
