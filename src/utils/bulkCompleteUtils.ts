@@ -25,14 +25,16 @@ export async function executeBulkComplete<T extends BulkCompletableOccurrence>(
   const succeeded: T[] = [];
   const failed: T[] = [];
 
-  for (const occ of eligible) {
-    try {
-      await toggleCompletion(occ.taskId, false);
-      succeeded.push(occ);
-    } catch {
-      failed.push(occ);
-    }
-  }
+  await Promise.all(
+    eligible.map(async (occ) => {
+      try {
+        await toggleCompletion(occ.taskId, false);
+        succeeded.push(occ);
+      } catch {
+        failed.push(occ);
+      }
+    })
+  );
 
   return { succeeded, failed };
 }
@@ -44,14 +46,16 @@ export async function undoBulkComplete<T extends BulkCompletableOccurrence>(
   const succeeded: T[] = [];
   const failed: T[] = [];
 
-  for (const occ of completed) {
-    try {
-      await toggleCompletion(occ.taskId, true);
-      succeeded.push(occ);
-    } catch {
-      failed.push(occ);
-    }
-  }
+  await Promise.all(
+    completed.map(async (occ) => {
+      try {
+        await toggleCompletion(occ.taskId, true);
+        succeeded.push(occ);
+      } catch {
+        failed.push(occ);
+      }
+    })
+  );
 
   return { succeeded, failed };
 }

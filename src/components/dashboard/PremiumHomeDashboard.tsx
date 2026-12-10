@@ -8,6 +8,14 @@ import {
   executeBulkComplete,
   undoBulkComplete,
 } from '../../utils/bulkCompleteUtils';
+import SortButton from '../ui/SortButton';
+import {
+  TASK_SORT_OPTIONS,
+  loadSortPreference,
+  saveSortPreference,
+  sortTasks,
+  type TaskSortOption,
+} from '../../utils/sortUtils';
 import {
   ChevronLeft,
   ChevronRight,
@@ -158,6 +166,13 @@ export default function PremiumHomeDashboard({
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [lastBulkCompleted, setLastBulkCompleted] = useState<typeof eligiblePendingOccurrences>([]);
+  const [missionsSortBy, setMissionsSortBy] = useState<TaskSortOption>(() =>
+    loadSortPreference('dashboard_missions', 'created_desc', TASK_SORT_OPTIONS.map((o) => o.value))
+  );
+  const handleMissionsSortChange = (next: TaskSortOption) => {
+    setMissionsSortBy(next);
+    saveSortPreference('dashboard_missions', next);
+  };
 
   const handleConfirmBulkComplete = async () => {
     if (bulkLoading || eligiblePendingOccurrences.length === 0) return;
@@ -405,14 +420,14 @@ export default function PremiumHomeDashboard({
   // ─── TODAY'S MISSIONS LIST & FILTERS ───────────────────────────────────────
 
   const filteredMissions = useMemo(() => {
-    if (missionsFilter === 'completed') {
-      return allMissions.filter((o) => o.isCompleted);
-    }
-    if (missionsFilter === 'pending') {
-      return allMissions.filter((o) => !o.isCompleted);
-    }
-    return allMissions;
-  }, [allMissions, missionsFilter]);
+    const matching =
+      missionsFilter === 'completed'
+        ? allMissions.filter((o) => o.isCompleted)
+        : missionsFilter === 'pending'
+          ? allMissions.filter((o) => !o.isCompleted)
+          : allMissions;
+    return sortTasks(matching, missionsSortBy);
+  }, [allMissions, missionsFilter, missionsSortBy]);
 
   // Handle carry forward all overdue tasks to selected date using batchUpdateTasks
   const handleCarryForwardAll = async () => {
@@ -964,6 +979,11 @@ export default function PremiumHomeDashboard({
                     <span>Undo ({lastBulkCompleted.length})</span>
                   </button>
                 )}
+                <SortButton
+                  value={missionsSortBy}
+                  options={TASK_SORT_OPTIONS}
+                  onChange={handleMissionsSortChange}
+                />
                 <button
                   type="button"
                   className="btn btn-secondary btn-xs"
