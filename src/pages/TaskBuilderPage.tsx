@@ -1,4 +1,12 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import SortButton from '../components/ui/SortButton';
+import {
+  TASK_SORT_OPTIONS,
+  loadSortPreference,
+  saveSortPreference,
+  sortTasks,
+  type TaskSortOption,
+} from '../utils/sortUtils';
 import {
   Zap,
   Crosshair,
@@ -79,6 +87,13 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
   const [filterRank, setFilterRank] = useState<'ALL' | 'S' | 'A' | 'B' | 'C'>('ALL');
   const [filterElem, setFilterElem] = useState<'all' | 'Void' | 'Tech' | 'Fire'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<TaskSortOption>(() =>
+    loadSortPreference('tasks', 'created_desc', TASK_SORT_OPTIONS.map((o) => o.value))
+  );
+  const handleSortChange = (next: TaskSortOption) => {
+    setSortBy(next);
+    saveSortPreference('tasks', next);
+  };
 
   // Target task for Awaken Focus
   const [targetQuestId, setTargetQuestId] = useState<string | null>(null);
@@ -340,7 +355,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
 
   // Filtered Quests
   const filteredQuests = useMemo(() => {
-    return quests.filter((q) => {
+    const matching = quests.filter((q) => {
       if (filterRank !== 'ALL' && q.rank !== filterRank) return false;
       if (filterElem !== 'all' && q.element !== filterElem) return false;
       if (searchQuery.trim()) {
@@ -351,7 +366,8 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
       }
       return true;
     });
-  }, [quests, filterRank, filterElem, searchQuery]);
+    return sortTasks(matching, sortBy);
+  }, [quests, filterRank, filterElem, searchQuery, sortBy]);
 
   const activeQuests = useMemo(() => filteredQuests.filter((q) => !q.cleared), [filteredQuests]);
   const completedQuests = useMemo(() => filteredQuests.filter((q) => q.cleared), [filteredQuests]);
@@ -1549,6 +1565,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
+              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <select
@@ -1696,6 +1713,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
+              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
             </div>
           </div>
 
@@ -2552,6 +2570,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
+              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10px', fontFamily: 'monospace', textTransform: 'uppercase', color: '#00F0FF', marginBottom: '4px' }}>
@@ -2730,6 +2749,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
+              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)', paddingTop: '0.85rem' }}>
                 <button
@@ -2837,6 +2857,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
+              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10px', fontFamily: 'monospace', textTransform: 'uppercase', color: '#00F0FF', marginBottom: '4px' }}>
@@ -3034,6 +3055,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
+              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)', paddingTop: '0.85rem' }}>
                 <button

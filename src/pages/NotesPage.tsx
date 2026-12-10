@@ -1,4 +1,12 @@
 import { useState, useMemo } from 'react';
+import SortButton from '../components/ui/SortButton';
+import {
+  NOTE_SORT_OPTIONS,
+  loadSortPreference,
+  saveSortPreference,
+  sortNotes,
+  type NoteSortOption,
+} from '../utils/sortUtils';
 import {
   FileText,
   BookOpen,
@@ -53,6 +61,13 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
   const { notes, addNote, updateNote, removeNote, addTask, settings, error } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<NoteSortOption>(() =>
+    loadSortPreference('notes', 'updated_desc', NOTE_SORT_OPTIONS.map((o) => o.value))
+  );
+  const handleSortChange = (next: NoteSortOption) => {
+    setSortBy(next);
+    saveSortPreference('notes', next);
+  };
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
@@ -146,26 +161,24 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
   // Filter notes based on search query and selected category
   const filteredNotes = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return scopedNotes
-      .filter((note) => {
-        const matchesCategory =
-          selectedCategory === 'All' || note.category === selectedCategory;
-        const matchesQuery =
-          !q ||
-          note.title.toLowerCase().includes(q) ||
-          note.content.toLowerCase().includes(q) ||
-          (note.category && note.category.toLowerCase().includes(q));
+    const matching = scopedNotes.filter((note) => {
+      const matchesCategory =
+        selectedCategory === 'All' || note.category === selectedCategory;
+      const matchesQuery =
+        !q ||
+        note.title.toLowerCase().includes(q) ||
+        note.content.toLowerCase().includes(q) ||
+        (note.category && note.category.toLowerCase().includes(q));
 
-        return matchesCategory && matchesQuery;
-      })
-      .sort((a, b) => {
-        // Pinned notes first
-        if (a.isPinned && !b.isPinned) return -1;
-        if (!a.isPinned && b.isPinned) return 1;
-        // Then by updated_at descending
-        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
-      });
-  }, [scopedNotes, searchQuery, selectedCategory]);
+      return matchesCategory && matchesQuery;
+    });
+    const sorted = sortNotes(matching, sortBy);
+    return sorted.sort((a, b) => {
+      if (a.isPinned && !b.isPinned) return -1;
+      if (!a.isPinned && b.isPinned) return 1;
+      return 0;
+    });
+  }, [scopedNotes, searchQuery, selectedCategory, sortBy]);
 
   const handleAddSubmit = async (data: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => {
     await addNote(data);
@@ -289,6 +302,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
               </button>
             )}
           </div>
+          <SortButton value={sortBy} options={NOTE_SORT_OPTIONS} onChange={handleSortChange} />
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             <span className="badge tabular-nums">

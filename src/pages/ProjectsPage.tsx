@@ -1,4 +1,12 @@
 import { useState, useMemo } from 'react';
+import SortButton from '../components/ui/SortButton';
+import {
+  PROJECT_SORT_OPTIONS,
+  loadSortPreference,
+  saveSortPreference,
+  sortProjects,
+  type ProjectSortOption,
+} from '../utils/sortUtils';
 import {
   Plus,
   FolderOpen,
@@ -56,6 +64,13 @@ export default function ProjectsPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [filterStatus, setFilterStatus] = useState<ProjectStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<ProjectSortOption>(() =>
+    loadSortPreference('projects', 'updated_desc', PROJECT_SORT_OPTIONS.map((o) => o.value))
+  );
+  const handleSortChange = (next: ProjectSortOption) => {
+    setSortBy(next);
+    saveSortPreference('projects', next);
+  };
   const [assignExistingProjId, setAssignExistingProjId] = useState<string | null>(null);
   const [taskToMove, setTaskToMove] = useState<Task | null>(null);
 
@@ -75,7 +90,7 @@ export default function ProjectsPage() {
 
   // Filter and search
   const filtered = useMemo(() => {
-    return projects.filter((p) => {
+    const matching = projects.filter((p) => {
       const matchStatus = filterStatus === 'all' || p.status === filterStatus;
       const matchSearch =
         !searchQuery.trim() ||
@@ -84,7 +99,8 @@ export default function ProjectsPage() {
         p.technologies.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()));
       return matchStatus && matchSearch;
     });
-  }, [projects, filterStatus, searchQuery]);
+    return sortProjects(matching, sortBy);
+  }, [projects, filterStatus, searchQuery, sortBy]);
 
   const inProgressCount = projects.filter((p) => p.status === 'in-progress').length;
   const completedCount = projects.filter((p) => p.status === 'completed').length;
@@ -204,7 +220,8 @@ export default function ProjectsPage() {
           />
         </div>
 
-        <div className="tabular-nums" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+        <div className="tabular-nums" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <SortButton value={sortBy} options={PROJECT_SORT_OPTIONS} onChange={handleSortChange} />
           <button
             type="button"
             className={`btn btn-sm ${filterStatus === 'all' ? 'btn-primary' : 'btn-secondary'}`}
