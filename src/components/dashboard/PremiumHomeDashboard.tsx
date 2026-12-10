@@ -161,6 +161,15 @@ export default function PremiumHomeDashboard({
     () => getEligibleBulkCompleteOccurrences(occurrences),
     [occurrences]
   );
+  const completedNonRoutineOccurrences = useMemo(
+    () =>
+      occurrences.filter((o) => {
+        if (!o.isCompleted) return false;
+        const t = tasks.find((task) => task.id === o.taskId);
+        return !t?.isRoutine;
+      }),
+    [occurrences, tasks]
+  );
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [lastBulkCompleted, setLastBulkCompleted] = useState<typeof eligiblePendingOccurrences>([]);
@@ -206,6 +215,21 @@ export default function PremiumHomeDashboard({
       if (succeeded.length > 0) {
         showToast(`Restored ${succeeded.length} ${succeeded.length === 1 ? 'task' : 'tasks'}.`);
       }
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleMoveCompletedToRecycle = async () => {
+    if (bulkLoading || completedNonRoutineOccurrences.length === 0) return;
+    setBulkLoading(true);
+    try {
+      await Promise.all(completedNonRoutineOccurrences.map((o) => removeTask(o.taskId)));
+      showToast(
+        `Moved ${completedNonRoutineOccurrences.length} completed ${
+          completedNonRoutineOccurrences.length === 1 ? 'task' : 'tasks'
+        } to Recycle Bin.`
+      );
     } finally {
       setBulkLoading(false);
     }
@@ -950,6 +974,23 @@ export default function PremiumHomeDashboard({
                   options={TASK_SORT_OPTIONS}
                   onChange={handleMissionsSortChange}
                 />
+                {completedNonRoutineOccurrences.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    disabled={bulkLoading}
+                    onClick={handleMoveCompletedToRecycle}
+                    title="Move ticked non-routine tasks to Recycle Bin"
+                    style={{
+                      color: '#f87171',
+                      borderColor: 'rgba(248, 113, 113, 0.35)',
+                      background: 'rgba(248, 113, 113, 0.12)',
+                    }}
+                  >
+                    <Trash2 size={12} />
+                    <span>Move Completed ({completedNonRoutineOccurrences.length})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary btn-xs"
