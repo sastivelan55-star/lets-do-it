@@ -20,7 +20,8 @@ export interface BulkCompleteResult<T extends BulkCompletableOccurrence> {
 
 export async function executeBulkComplete<T extends BulkCompletableOccurrence>(
   eligible: readonly T[],
-  toggleCompletion: (taskId: string, currentlyDone: boolean) => Promise<void>
+  toggleCompletion: (taskId: string, currentlyDone: boolean) => Promise<void>,
+  onNonRoutineComplete?: (taskId: string) => Promise<void>
 ): Promise<BulkCompleteResult<T>> {
   const succeeded: T[] = [];
   const failed: T[] = [];
@@ -29,6 +30,9 @@ export async function executeBulkComplete<T extends BulkCompletableOccurrence>(
     eligible.map(async (occ) => {
       try {
         await toggleCompletion(occ.taskId, false);
+        if (!occ.isRoutine && onNonRoutineComplete) {
+          await onNonRoutineComplete(occ.taskId);
+        }
         succeeded.push(occ);
       } catch {
         failed.push(occ);

@@ -178,7 +178,8 @@ export default function PremiumHomeDashboard({
     try {
       const { succeeded, failed } = await executeBulkComplete(
         eligiblePendingOccurrences,
-        toggleCompletion
+        toggleCompletion,
+        removeTask
       );
       setBulkConfirmOpen(false);
       if (succeeded.length > 0) {
