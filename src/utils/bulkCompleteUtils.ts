@@ -1,6 +1,7 @@
 export interface BulkCompletableOccurrence {
   taskId: string;
   title: string;
+  isCompleted?: boolean;
   completed?: boolean;
   isDone?: boolean;
   isRoutine?: boolean;
@@ -10,7 +11,9 @@ export interface BulkCompletableOccurrence {
 export function getEligibleBulkCompleteOccurrences<T extends BulkCompletableOccurrence>(
   occurrences: readonly T[]
 ): T[] {
-  return occurrences.filter((occ) => !occ.completed && !occ.isDone && !occ.isDeleted);
+  return occurrences.filter(
+    (occ) => !occ.isCompleted && !occ.completed && !occ.isDone && !occ.isDeleted
+  );
 }
 
 export interface BulkCompleteResult<T extends BulkCompletableOccurrence> {
