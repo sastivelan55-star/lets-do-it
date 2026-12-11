@@ -3,6 +3,7 @@
 // Upcoming Tasks, and Recent Activity on the right.
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import RecycleBinPopover from './RecycleBinPopover';
 import {
   getEligibleBulkCompleteOccurrences,
   executeBulkComplete,
@@ -98,7 +99,18 @@ export default function PremiumHomeDashboard({
   onOpenTaskBuilder: _onOpenTaskBuilder,
 }: PremiumHomeDashboardProps) {
   const { user } = useAuth();
-  const { tasks, deletedTasks, settings, updateTask, addTask, removeTask, showRecycleUndoToast } = useApp();
+  const {
+    tasks,
+    deletedTasks,
+    settings,
+    updateTask,
+    addTask,
+    removeTask,
+    restoreTask,
+    permanentDeleteTask,
+    emptyRecycleBin,
+    showRecycleUndoToast,
+  } = useApp();
 
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
 
@@ -173,6 +185,8 @@ export default function PremiumHomeDashboard({
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [lastBulkCompleted, setLastBulkCompleted] = useState<typeof eligiblePendingOccurrences>([]);
+  const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
+  const recycleBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const [missionsSortBy, setMissionsSortBy] = useState<TaskSortOption>(() =>
     loadSortPreference('dashboard_missions', 'created_desc', TASK_SORT_OPTIONS.map((o) => o.value))
   );
@@ -992,10 +1006,13 @@ export default function PremiumHomeDashboard({
                   </button>
                 )}
                 <button
+                  ref={recycleBtnRef}
                   type="button"
                   className="btn btn-secondary btn-xs"
-                  onClick={() => onNavigateSection && onNavigateSection('settings')}
-                  title="Open Recycle Bin to inspect or restore completed/deleted tasks"
+                  aria-haspopup="dialog"
+                  aria-expanded={isRecycleBinOpen}
+                  onClick={() => setIsRecycleBinOpen((prev) => !prev)}
+                  title="Inspect or restore completed/deleted tasks"
                 >
                   <Trash2 size={12} style={{ color: 'var(--danger)' }} />
                   <span>Recycle Bin</span>
@@ -1939,6 +1956,16 @@ export default function PremiumHomeDashboard({
           });
           setEditingMissionTask(null);
         }}
+      />
+      <RecycleBinPopover
+        isOpen={isRecycleBinOpen}
+        anchorRef={recycleBtnRef}
+        deletedTasks={deletedTasks}
+        onClose={() => setIsRecycleBinOpen(false)}
+        onRestore={(id) => restoreTask(id, { revertCompletion: true })}
+        onPermanentDelete={permanentDeleteTask}
+        onEmptyBin={emptyRecycleBin}
+        onToast={showToast}
       />
       {bulkConfirmOpen && (
         <div
