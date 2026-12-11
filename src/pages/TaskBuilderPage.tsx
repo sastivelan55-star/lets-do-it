@@ -1528,7 +1528,6 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
-              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <select
@@ -2510,7 +2509,6 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
-              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10px', fontFamily: 'monospace', textTransform: 'uppercase', color: '#00F0FF', marginBottom: '4px' }}>
@@ -2689,7 +2687,6 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
-              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)', paddingTop: '0.85rem' }}>
                 <button
@@ -2797,7 +2794,6 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
-              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10px', fontFamily: 'monospace', textTransform: 'uppercase', color: '#00F0FF', marginBottom: '4px' }}>
@@ -2995,7 +2991,6 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   }}
                 />
               </div>
-              <SortButton value={sortBy} options={TASK_SORT_OPTIONS} onChange={handleSortChange} />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)', paddingTop: '0.85rem' }}>
                 <button
