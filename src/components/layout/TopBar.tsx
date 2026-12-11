@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import CelestialThemeSwitch from '../ui/CelestialThemeSwitch';
+import NotificationCenterBell from '../notifications/NotificationCenterBell';
 import type { NavSection } from '../../App';
 
 interface TopBarProps {
@@ -145,6 +146,14 @@ export default function TopBar({
           isLight={isLight}
           onToggle={handleToggleTheme}
           size="sm"
+        />
+
+        {/* In-App Notification Center Bell */}
+        <NotificationCenterBell
+          onOpenTask={() => onNavigate('tasks')}
+          onRescheduleTask={(taskId) =>
+            window.dispatchEvent(new CustomEvent('lifeos:reschedule-task', { detail: { taskId } }))
+          }
         />
 
         {/* User Account Pill */}

@@ -12,6 +12,7 @@ import { getDocumentTitle } from './utils/documentTitle';
 // Lazy-loaded routes & global overlays to keep initial JS bundle fast & lean
 const AuthPage = React.lazy(() => import('./components/auth/AuthPage'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
+const RescheduleSheetModal = React.lazy(() => import('./components/notifications/RescheduleSheetModal'));
 const HomePage = React.lazy(() => import('./pages/HomePage'));
 const TaskBuilderPage = React.lazy(() => import('./pages/TaskBuilderPage'));
 const UniversalSearchModal = React.lazy(() => import('./components/search/UniversalSearchModal'));
@@ -210,6 +211,19 @@ function AppContent() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
+  const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('rescheduleTask');
+  });
+
+  useEffect(() => {
+    const onReschedule = (e: Event) => {
+      const detail = (e as CustomEvent<{ taskId?: string }>).detail;
+      if (detail?.taskId) setRescheduleTaskId(detail.taskId);
+    };
+    window.addEventListener('lifeos:reschedule-task', onReschedule);
+    return () => window.removeEventListener('lifeos:reschedule-task', onReschedule);
+  }, []);
 
   const pendingTasksCount = useMemo(
     () => tasks.filter((t) => !t.isDeleted && t.status !== 'completed').length,
@@ -359,6 +373,21 @@ function AppContent() {
       <Suspense fallback={null}>
         <FloatingAiAssistant onNavigate={setSection} />
       </Suspense>
+
+      {/* Notification Reschedule & Snooze Modal */}
+      {rescheduleTaskId && (
+        <Suspense fallback={null}>
+          <RescheduleSheetModal
+            taskId={rescheduleTaskId}
+            onClose={() => {
+              setRescheduleTaskId(null);
+              if (typeof window !== 'undefined' && window.location.search.includes('rescheduleTask')) {
+                window.history.replaceState({}, '', window.location.pathname);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Global 4s Recycle Bin Undo Toast */}
       <RecycleBinUndoToast isMobile={isMobile} />

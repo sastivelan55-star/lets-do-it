@@ -40,6 +40,7 @@ import { useAuth } from '../context/AuthContext';
 import Modal from '../components/ui/Modal';
 import EmptyStateCard from '../components/common/EmptyStateCard';
 import CelestialThemeSwitch from '../components/ui/CelestialThemeSwitch';
+import PushNotificationSettingsCard from '../components/notifications/PushNotificationSettingsCard';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
 import {
   checkAiConfig,
@@ -647,7 +648,9 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
       )}
 
       {activeTab === 'account' && (
-        <AccountAndProfileSection
+        <>
+          <PushNotificationSettingsCard />
+          <AccountAndProfileSection
           displayName={settings.displayName}
           user={user}
           isGuest={isGuest}
@@ -660,6 +663,7 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
           onPasswordReset={resetPassword}
           onSignOut={signOut}
         />
+        </>
       )}
 
       {activeTab === 'recycle-bin' && (
