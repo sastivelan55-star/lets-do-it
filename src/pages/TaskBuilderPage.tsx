@@ -866,7 +866,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   whiteSpace: 'nowrap',
                 }}
               >
-                ギルド・OS
+                GUILD OS
               </span>
             </div>
             <div style={{ fontSize: '10px', fontFamily: 'monospace', color: isLight ? '#64748b' : '#94a3b8', letterSpacing: '0.08em' }}>
@@ -895,10 +895,10 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
         >
           {[
             { id: 'manager', label: 'TASKS HUB', icon: <ListTodo size={13} /> },
-            { id: 'board', label: '任務 QUESTS', icon: <Scroll size={13} /> },
-            { id: 'bounty', label: '討伐 BOUNTY', icon: <Skull size={13} /> },
-            { id: 'matrix', label: '作戦 RAID ZONES', icon: <Shield size={13} /> },
-            { id: 'hunterCard', label: '冒険者 HUNTER LICENCE', icon: <IdCard size={13} /> },
+            { id: 'board', label: 'QUESTS', icon: <Scroll size={13} /> },
+            { id: 'bounty', label: 'BOUNTIES', icon: <Skull size={13} /> },
+            { id: 'matrix', label: 'RAID ZONES', icon: <Shield size={13} /> },
+            { id: 'hunterCard', label: 'HUNTER LICENSE', icon: <IdCard size={13} /> },
           ].map((tab) => {
             const active = currentView === tab.id;
             return (
@@ -1174,7 +1174,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
             {/* EXP Gauge */}
             <div style={{ marginBottom: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontFamily: 'monospace', marginBottom: '4px' }}>
-                <span style={{ color: '#94a3b8' }}>EXP GAUGE 経験値</span>
+                <span style={{ color: '#94a3b8' }}>EXP GAUGE</span>
                 <span style={{ color: '#00FFA3', fontWeight: 800 }}>
                   {hunter.currentExp} / {hunter.maxExp}
                 </span>
@@ -1239,7 +1239,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Zap size={14} color="#FF2A85" />
                 <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: '0.75rem', fontWeight: 800, color: '#ffffff' }}>
-                  覚醒 AWAKEN FOCUS
+                  AWAKEN FOCUS
                 </span>
               </div>
               <span
@@ -1408,7 +1408,6 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
           <div className="anime-glass" style={{ borderRadius: '20px', padding: '1rem' }}>
             <div style={{ fontSize: '10px', fontFamily: 'monospace', color: '#94a3b8', display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.5rem', marginBottom: '0.75rem' }}>
               <span>ELEMENTAL GUILD TAGS</span>
-              <span style={{ color: '#00F0FF' }}>属性</span>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', fontSize: '11px', fontFamily: 'monospace' }}>
@@ -1450,7 +1449,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   cursor: 'pointer',
                 }}
               >
-                <span>Void 虚無</span>
+                <span>Void</span>
                 <span style={{ color: '#94a3b8' }}>{quests.filter((q) => q.element === 'Void').length}</span>
               </button>
 
@@ -1471,7 +1470,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   cursor: 'pointer',
                 }}
               >
-                <span>Tech 機電</span>
+                <span>Tech</span>
                 <span style={{ color: '#94a3b8' }}>{quests.filter((q) => q.element === 'Tech').length}</span>
               </button>
 
@@ -1492,7 +1491,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   cursor: 'pointer',
                 }}
               >
-                <span>Flame 劫火</span>
+                <span>Flame</span>
                 <span style={{ color: '#94a3b8' }}>{quests.filter((q) => q.element === 'Fire').length}</span>
               </button>
             </div>
@@ -2197,9 +2196,9 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
           {currentView === 'bounty' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', minHeight: '480px' }} className="cal-layout-grid">
               {[
-                { key: 'notice', label: '手配 NOTICE BOARD', desc: 'Awaiting Hunter engagement', borderTop: '3px solid #00F0FF' },
-                { key: 'combat', label: '交戦 IN COMBAT', desc: 'Active execution in field', borderTop: '3px solid #FF2A85' },
-                { key: 'victory', label: '討伐完了 VICTORY', desc: 'Bounty claimed & verified', borderTop: '3px solid #00FFA3' },
+                { key: 'notice', label: 'NOTICE BOARD', desc: 'Awaiting Hunter engagement', borderTop: '3px solid #00F0FF' },
+                { key: 'combat', label: 'IN COMBAT', desc: 'Active execution in field', borderTop: '3px solid #FF2A85' },
+                { key: 'victory', label: 'VICTORY', desc: 'Bounty claimed & verified', borderTop: '3px solid #00FFA3' },
               ].map((st) => {
                 const stageTasks = filteredQuests.filter((q) => q.stage === st.key);
                 return (
@@ -2269,10 +2268,10 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
           {currentView === 'matrix' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }} className="cal-layout-grid">
               {[
-                { title: 'BOSS RAID 討伐 (Urgent & Major)', rank: 'S', desc: 'Critical path blockers requiring ultimate skills', badge: 'bg-pink-500/20 text-pink-400 border-pink-500/40', items: filteredQuests.filter((q) => q.rank === 'S' && !q.cleared) },
-                { title: 'TRAINING ARC 修業 (Important, Planned)', rank: 'A', desc: 'Core architecture and long-term mastery', badge: 'bg-amber-400/20 text-amber-300 border-amber-400/40', items: filteredQuests.filter((q) => q.rank === 'A' && !q.cleared) },
-                { title: 'SKIRMISH 掃討 (Tactical, Fast)', rank: 'B', desc: 'Immediate quick tasks and minor bugs', badge: 'bg-cyan-400/20 text-cyan-300 border-cyan-400/40', items: filteredQuests.filter((q) => q.rank === 'B' && !q.cleared) },
-                { title: 'TAVERN REST 酒場 (Low Impact)', rank: 'C', desc: 'Routine housekeeping and leisure reading', badge: 'bg-emerald-400/20 text-emerald-300 border-emerald-400/40', items: filteredQuests.filter((q) => q.rank === 'C' && !q.cleared) },
+                { title: 'BOSS RAID (Urgent & Major)', rank: 'S', desc: 'Critical path blockers requiring ultimate skills', badge: 'bg-pink-500/20 text-pink-400 border-pink-500/40', items: filteredQuests.filter((q) => q.rank === 'S' && !q.cleared) },
+                { title: 'TRAINING ARC (Important, Planned)', rank: 'A', desc: 'Core architecture and long-term mastery', badge: 'bg-amber-400/20 text-amber-300 border-amber-400/40', items: filteredQuests.filter((q) => q.rank === 'A' && !q.cleared) },
+                { title: 'SKIRMISH (Tactical, Fast)', rank: 'B', desc: 'Immediate quick tasks and minor bugs', badge: 'bg-cyan-400/20 text-cyan-300 border-cyan-400/40', items: filteredQuests.filter((q) => q.rank === 'B' && !q.cleared) },
+                { title: 'TAVERN REST (Low Impact)', rank: 'C', desc: 'Routine housekeeping and leisure reading', badge: 'bg-emerald-400/20 text-emerald-300 border-emerald-400/40', items: filteredQuests.filter((q) => q.rank === 'C' && !q.cleared) },
               ].map((z) => (
                 <div key={z.title} className="anime-glass" style={{ borderRadius: '20px', padding: '1.25rem', minHeight: '220px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255, 255, 255, 0.1)', paddingBottom: '0.65rem', marginBottom: '0.85rem' }}>
@@ -2473,7 +2472,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Scroll size={16} color="#FFD700" />
                 <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: '0.9rem', fontWeight: 800, color: '#ffffff' }}>
-                  ISSUE GUILD CONTRACT 討伐依頼
+                  ISSUE GUILD CONTRACT
                 </span>
               </div>
               <button
@@ -2632,10 +2631,10 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                       outline: 'none',
                     }}
                   >
-                    <option value="Void">Void (虚無)</option>
-                    <option value="Tech">Tech (機電)</option>
-                    <option value="Fire">Flame (劫火)</option>
-                    <option value="Shadow">Shadow (影法)</option>
+                    <option value="Void">Void</option>
+                    <option value="Tech">Tech</option>
+                    <option value="Fire">Flame</option>
+                    <option value="Shadow">Shadow</option>
                   </select>
                 </div>
 
@@ -2759,7 +2758,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Edit3 size={16} color="#00F0FF" />
                 <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: '0.9rem', fontWeight: 800, color: '#ffffff' }}>
-                  RECONFIGURE DIRECTIVE 任務変更
+                  RECONFIGURE DIRECTIVE
                 </span>
               </div>
               <button
@@ -2936,10 +2935,10 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                       outline: 'none',
                     }}
                   >
-                    <option value="Void">Void (虚無)</option>
-                    <option value="Tech">Tech (機電)</option>
-                    <option value="Fire">Flame (劫火)</option>
-                    <option value="Shadow">Shadow (影法)</option>
+                    <option value="Void">Void</option>
+                    <option value="Tech">Tech</option>
+                    <option value="Fire">Flame</option>
+                    <option value="Shadow">Shadow</option>
                   </select>
                 </div>
 
