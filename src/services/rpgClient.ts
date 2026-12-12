@@ -1,0 +1,50 @@
+import { supabase } from './supabaseClient';
+import type { HunterProgressSummary, XpLedgerEntry } from '../utils/rpgEngine';
+
+async function getBearerToken(): Promise<string | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+export interface ServerRpgSnapshot {
+  progress: HunterProgressSummary;
+  ledger: XpLedgerEntry[];
+  profile: {
+    equipped_title?: string;
+    unlocked_cosmetics?: string[];
+  };
+}
+
+export async function fetchServerRpgSnapshot(): Promise<ServerRpgSnapshot | null> {
+  const token = await getBearerToken();
+  if (!token) return null;
+  try {
+    const res = await fetch('/api/rpg/progression', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as ServerRpgSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+export async function postServerRpgAction(payload: Record<string, unknown>): Promise<ServerRpgSnapshot | null> {
+  const token = await getBearerToken();
+  if (!token) return null;
+  try {
+    const res = await fetch('/api/rpg/progression', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as ServerRpgSnapshot;
+  } catch {
+    return null;
+  }
+}

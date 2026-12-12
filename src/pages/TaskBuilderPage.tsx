@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
+import { fetchServerRpgSnapshot, postServerRpgAction } from '../services/rpgClient';
 import {
   applyLedgerAward,
   buildTaskRewardKey,
@@ -207,7 +208,25 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
 
   useEffect(() => {
     setRpgState(loadRpgState(activeUserId, settings.displayName || 'Hunter'));
-  }, [activeUserId, settings.displayName]);
+    if (user?.id) {
+      void fetchServerRpgSnapshot().then((snap) => {
+        if (snap && Array.isArray(snap.ledger)) {
+          setRpgState((prev) => {
+            const next: PersistentRpgState = {
+              ...prev,
+              ledger: snap.ledger,
+              equippedTitle: snap.profile?.equipped_title || prev.equippedTitle,
+              unlockedCosmetics: Array.isArray(snap.profile?.unlocked_cosmetics)
+                ? snap.profile.unlocked_cosmetics
+                : prev.unlockedCosmetics,
+            };
+            saveRpgState(next);
+            return next;
+          });
+        }
+      });
+    }
+  }, [activeUserId, user?.id, settings.displayName]);
 
   const commitRpgState = useCallback((updater: (prev: PersistentRpgState) => PersistentRpgState) => {
     setRpgState((prev) => {
@@ -322,6 +341,24 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
       }
       return next;
     });
+
+    if (user?.id) {
+      const serverAction =
+        sourceType === 'task' && taskId
+          ? { action: 'complete_task', taskId, dateStr: today() }
+          : sourceType === 'quest'
+            ? { action: 'claim_quest', sourceKey, xp, gold, reason }
+            : sourceType === 'project_raid'
+              ? { action: 'claim_raid', sourceKey, xp, gold, reason }
+              : null;
+      if (serverAction) {
+        void postServerRpgAction(serverAction).then((snap) => {
+          if (snap && Array.isArray(snap.ledger)) {
+            commitRpgState((prev) => ({ ...prev, ledger: snap.ledger }));
+          }
+        });
+      }
+    }
   };
 
   // ── AWAKEN FOCUS (POMODORO) ENGINE ──────────────────────────────────────────
@@ -503,6 +540,13 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
         if (original) {
           const rewardKey = buildTaskRewardKey(original, today());
           commitRpgState((prev) => reverseTaskRewardInLedger(prev, rewardKey, original.title).state);
+          if (user?.id) {
+            void postServerRpgAction({
+              action: 'reverse_task',
+              taskId: original.id,
+              dateStr: today(),
+            });
+          }
           await updateTask({
             ...original,
             status: 'not-started',
@@ -2809,6 +2853,9 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                                   equippedTitle: item.titleGrant,
                                 };
                               });
+                              if (!owned && user?.id && hunter.gold >= item.costGold) {
+                                void postServerRpgAction({ action: 'spend_cosmetic', cosmeticId: item.id });
+                              }
                             }}
                             style={{
                               padding: '5px 10px',
