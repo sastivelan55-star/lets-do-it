@@ -37,6 +37,21 @@ import {
   ListTodo,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import {
+  applyLedgerAward,
+  buildTaskRewardKey,
+  computeDynamicQuests,
+  computeHunterProgress,
+  computeProjectRaids,
+  COSMETIC_CATALOG,
+  getTaskRewardValues,
+  HUNTER_ACHIEVEMENTS,
+  loadRpgState,
+  reverseTaskRewardInLedger,
+  saveRpgState,
+  type PersistentRpgState,
+} from '../utils/rpgEngine';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import TaskRecycleBinModal from '../components/taskBuilder/TaskRecycleBinModal';
 import { today } from '../utils/dates';
@@ -68,6 +83,7 @@ interface QuestItem {
 export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSection?: (section: string) => void } = {}) {
   const {
     tasks,
+    projects,
     deletedTasks,
     addTask,
     updateTask,
@@ -78,6 +94,8 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
     emptyRecycleBin,
     settings,
   } = useApp();
+  const { user } = useAuth();
+  const activeUserId = user?.id || 'guest';
 
   // Navigation tab
   const [currentView, setCurrentView] = useState<'manager' | 'board' | 'bounty' | 'matrix' | 'hunterCard'>('manager');
@@ -181,48 +199,128 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
     } catch {}
   }, [soundEnabled]);
 
-  // ── RPG HUNTER STATE ────────────────────────────────────────────────────────
-  const [hunter, setHunter] = useState(() => {
-    const saved = localStorage.getItem('quest_zero_hunter_v3');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {}
+  // ── PERSISTENT RPG HUNTER STATE (LEDGER-BACKED) ───────────────────────────
+  const [rpgState, setRpgState] = useState<PersistentRpgState>(() =>
+    loadRpgState(activeUserId, settings.displayName || 'Hunter')
+  );
+  const [rpgFeedback, setRpgFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRpgState(loadRpgState(activeUserId, settings.displayName || 'Hunter'));
+  }, [activeUserId, settings.displayName]);
+
+  const commitRpgState = useCallback((updater: (prev: PersistentRpgState) => PersistentRpgState) => {
+    setRpgState((prev) => {
+      const next = updater(prev);
+      saveRpgState(next);
+      return next;
+    });
+  }, []);
+
+  const activityStats = useMemo(() => {
+    const completed = tasks.filter((t) => !t.isDeleted && t.status === 'completed');
+    const completedHigh = completed.filter(
+      (t) => t.priority === 'high' || t.priority === 'critical'
+    );
+    const completedProjects = projects.filter((p) => p.status === 'completed').length;
+    const uniqueDays = Array.from(
+      new Set(completed.map((t) => (t.completedAt || '').slice(0, 10)).filter(Boolean))
+    ).sort();
+    let streak = 0;
+    if (uniqueDays.length > 0) {
+      const todayStr = today();
+      const d = new Date(`${todayStr}T00:00:00Z`);
+      for (let i = 0; i < 365; i++) {
+        const key = d.toISOString().slice(0, 10);
+        if (uniqueDays.includes(key)) {
+          streak += 1;
+          d.setUTCDate(d.getUTCDate() - 1);
+        } else if (i === 0) {
+          d.setUTCDate(d.getUTCDate() - 1);
+        } else {
+          break;
+        }
+      }
     }
     return {
-      name: settings.displayName || 'SHADOW MONARCH',
-      level: 28,
-      currentExp: 1820,
-      maxExp: 2500,
-      gold: 2450,
-      streak: 4,
-      rank: 'S-RANK',
+      completedTasks: completed.length,
+      completedHighPriority: completedHigh.length,
+      completedProjects,
+      streak,
     };
-  });
+  }, [tasks, projects]);
 
-  const gainRewards = (exp: number, gold: number) => {
-    setHunter((prev: typeof hunter) => {
-      let currentExp = prev.currentExp + exp;
-      let level = prev.level;
-      let maxExp = prev.maxExp;
+  const progress = useMemo(() => computeHunterProgress(rpgState.ledger), [rpgState.ledger]);
+  const dynamicQuests = useMemo(
+    () => computeDynamicQuests(tasks, rpgState.ledger, today()),
+    [tasks, rpgState.ledger]
+  );
+  const projectRaids = useMemo(
+    () => computeProjectRaids(projects, tasks, rpgState.ledger),
+    [projects, tasks, rpgState.ledger]
+  );
 
-      if (currentExp >= maxExp) {
-        level += 1;
-        currentExp -= maxExp;
-        maxExp = Math.floor(maxExp * 1.35);
-        playAnimeSound('levelup');
+  const hunter = useMemo(
+    () => ({
+      name: settings.displayName || rpgState.hunterName || 'Hunter',
+      level: progress.level,
+      currentExp: progress.currentLevelXp,
+      maxExp: progress.nextLevelRequiredXp,
+      gold: progress.goldBalance,
+      streak: activityStats.streak,
+      rank: progress.rank,
+      nextRank: progress.nextRank,
+      totalXp: progress.totalXp,
+    }),
+    [settings.displayName, rpgState.hunterName, progress, activityStats.streak]
+  );
+
+  const handleAwardAndCheckAchievements = (
+    sourceKey: string,
+    sourceType: 'task' | 'quest' | 'bounty' | 'project_raid',
+    xp: number,
+    gold: number,
+    reason: string,
+    taskId?: string
+  ) => {
+    const prevLevel = progress.level;
+    commitRpgState((prev) => {
+      let next = applyLedgerAward(prev, {
+        sourceKey,
+        sourceType,
+        taskId,
+        xpDelta: xp,
+        goldDelta: gold,
+        reason,
+      }).state;
+
+      const updatedProgress = computeHunterProgress(next.ledger);
+      for (const ach of HUNTER_ACHIEVEMENTS) {
+        const currentVal = ach.getProgress({
+          completedTasks: activityStats.completedTasks + (sourceType === 'task' ? 1 : 0),
+          completedHighPriority: activityStats.completedHighPriority,
+          completedProjects: activityStats.completedProjects,
+          level: updatedProgress.level,
+          bestStreak: activityStats.streak,
+        });
+        if (currentVal >= ach.target) {
+          next = applyLedgerAward(next, {
+            sourceKey: `achievement:${ach.id}`,
+            sourceType: 'achievement',
+            xpDelta: ach.rewardXp,
+            goldDelta: ach.rewardGold,
+            reason: `Achievement unlocked: ${ach.title}`,
+          }).state;
+        }
       }
-
-      const updated = {
-        ...prev,
-        level,
-        currentExp,
-        maxExp,
-        gold: prev.gold + gold,
-        streak: prev.streak + 1,
-      };
-      localStorage.setItem('quest_zero_hunter_v3', JSON.stringify(updated));
-      return updated;
+      const finalProgress = computeHunterProgress(next.ledger);
+      if (finalProgress.level > prevLevel) {
+        playAnimeSound('levelup');
+        setRpgFeedback(`Level Up! Reached Lv.${finalProgress.level} (${finalProgress.rank})`);
+      } else {
+        setRpgFeedback(`+${xp} XP, +${gold} Gold — ${reason}`);
+      }
+      return next;
     });
   };
 
@@ -384,7 +482,17 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
         el.appendChild(slash);
         setTimeout(() => slash.remove(), 450);
       }
-      gainRewards(q.expReward, q.goldReward);
+      const realTask = q.realTaskId ? tasks.find((t) => t.id === q.realTaskId) : undefined;
+      const rewardKey = realTask ? buildTaskRewardKey(realTask, today()) : `quest_item:${q.id}`;
+      const rewards = realTask ? getTaskRewardValues(realTask.priority) : { xp: q.expReward, gold: q.goldReward };
+      handleAwardAndCheckAchievements(
+        rewardKey,
+        'task',
+        rewards.xp,
+        rewards.gold,
+        `Completed: ${q.title}`,
+        q.realTaskId
+      );
       if (q.realTaskId) {
         await completeTask(q.realTaskId);
       }
@@ -393,6 +501,8 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
       if (q.realTaskId) {
         const original = tasks.find((t) => t.id === q.realTaskId);
         if (original) {
+          const rewardKey = buildTaskRewardKey(original, today());
+          commitRpgState((prev) => reverseTaskRewardInLedger(prev, rewardKey, original.title).state);
           await updateTask({
             ...original,
             status: 'not-started',
@@ -1678,9 +1788,124 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
             </div>
           </div>
 
+          {rpgFeedback && (
+            <div
+              role="status"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '10px 14px',
+                borderRadius: '12px',
+                marginBottom: '0.85rem',
+                background: 'rgba(16, 185, 129, 0.14)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                color: '#6ee7b7',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}
+            >
+              <span>{rpgFeedback}</span>
+              <button
+                type="button"
+                onClick={() => setRpgFeedback(null)}
+                style={{ background: 'none', border: 'none', color: '#6ee7b7', cursor: 'pointer', fontWeight: 700 }}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* ── VIEW 1: QUEST LOG BOARD ───────────────────────────────────────── */}
           {currentView === 'board' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {/* Live Daily & Weekly Challenge Quests */}
+              <div className="anime-glass" style={{ borderRadius: '18px', padding: '1rem 1.25rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: '0.82rem', fontWeight: 800, color: '#ffffff' }}>
+                      DAILY &amp; WEEKLY CHALLENGES
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                      Live progress tracked from completed tasks and daily routines
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.65rem' }}>
+                  {dynamicQuests.map((dq) => {
+                    const ready = dq.progress >= dq.target && !dq.claimed;
+                    const pct = Math.min(100, Math.round((dq.progress / dq.target) * 100));
+                    return (
+                      <div
+                        key={dq.id}
+                        style={{
+                          padding: '0.75rem',
+                          borderRadius: '12px',
+                          background: 'rgba(12, 16, 31, 0.78)',
+                          border: dq.claimed
+                            ? '1px solid rgba(16, 185, 129, 0.35)'
+                            : ready
+                              ? '1px solid rgba(168, 85, 247, 0.5)'
+                              : '1px solid rgba(255, 255, 255, 0.08)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', fontFamily: 'monospace' }}>
+                          <span style={{ color: dq.period === 'daily' ? '#38bdf8' : '#c084fc', fontWeight: 700, textTransform: 'uppercase' }}>
+                            {dq.period}
+                          </span>
+                          <span style={{ color: '#FFD700', fontWeight: 700 }}>
+                            +{dq.rewardXp} XP · +{dq.rewardGold}G
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#f8fafc' }}>{dq.title}</div>
+                        <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{dq.description}</div>
+                        <div style={{ height: '5px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                          <div style={{ width: `${pct}%`, height: '100%', background: dq.claimed ? '#10b981' : '#8b5cf6' }} />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2px', fontSize: '11px', fontFamily: 'monospace' }}>
+                          <span style={{ color: '#cbd5e1' }}>
+                            {dq.progress} / {dq.target}
+                          </span>
+                          {dq.claimed ? (
+                            <span style={{ color: '#34d399', fontWeight: 700 }}>Claimed</span>
+                          ) : ready ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleAwardAndCheckAchievements(
+                                  dq.id,
+                                  'quest',
+                                  dq.rewardXp,
+                                  dq.rewardGold,
+                                  `Quest completed: ${dq.title}`
+                                )
+                              }
+                              style={{
+                                background: '#8b5cf6',
+                                border: 'none',
+                                borderRadius: '6px',
+                                padding: '3px 9px',
+                                color: '#fff',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Claim
+                            </button>
+                          ) : (
+                            <span style={{ color: '#64748b' }}>In Progress</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
               {activeQuests.length === 0 ? (
                 completedQuests.length === 0 ? (
                   <div className="anime-glass" style={{ borderRadius: '20px', padding: '3rem', textAlign: 'center' }}>
@@ -2264,9 +2489,93 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
             </div>
           )}
 
-          {/* ── VIEW 3: RAID MATRIX (EISENHOWER TACTICAL ZONES) ───────────────── */}
+          {/* ── VIEW 3: RAID MATRIX (PROJECT RAIDS & TACTICAL ZONES) ────────────── */}
           {currentView === 'matrix' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }} className="cal-layout-grid">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {projectRaids.length > 0 && (
+                <div className="anime-glass" style={{ borderRadius: '20px', padding: '1.25rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
+                    <div>
+                      <h4 style={{ margin: 0, fontFamily: 'Orbitron, sans-serif', fontSize: '0.86rem', fontWeight: 800, color: '#ffffff' }}>
+                        PROJECT RAID CAMPAIGNS
+                      </h4>
+                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                        Live multi-task progression derived from your actual projects
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
+                    {projectRaids.map((raid) => {
+                      const canClaim =
+                        (raid.project.status === 'completed' || raid.progressPct >= 100) &&
+                        !raid.rewardClaimed;
+                      return (
+                        <div
+                          key={raid.project.id}
+                          style={{
+                            padding: '0.9rem',
+                            borderRadius: '14px',
+                            background: 'rgba(12, 16, 31, 0.85)',
+                            border: raid.rewardClaimed
+                              ? '1px solid rgba(16, 185, 129, 0.4)'
+                              : '1px solid rgba(0, 240, 255, 0.25)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.85rem', color: '#f8fafc' }}>{raid.project.name}</span>
+                            <span style={{ fontSize: '10px', fontFamily: 'monospace', color: '#00F0FF' }}>
+                              {raid.progressPct}%
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                            {raid.completedTasks} / {raid.totalTasks} linked missions complete
+                          </div>
+                          <div style={{ height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                            <div style={{ width: `${raid.progressPct}%`, height: '100%', background: '#00F0FF' }} />
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', fontSize: '11px' }}>
+                            <span style={{ color: '#64748b', textTransform: 'capitalize' }}>{raid.project.status}</span>
+                            {raid.rewardClaimed ? (
+                              <span style={{ color: '#34d399', fontWeight: 700 }}>Raid Cleared</span>
+                            ) : canClaim ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleAwardAndCheckAchievements(
+                                    raid.rewardKey,
+                                    'project_raid',
+                                    150,
+                                    75,
+                                    `Project Raid Cleared: ${raid.project.name}`
+                                  )
+                                }
+                                style={{
+                                  background: '#00F0FF',
+                                  color: '#020617',
+                                  border: 'none',
+                                  borderRadius: '6px',
+                                  padding: '3px 9px',
+                                  fontWeight: 800,
+                                  fontSize: '11px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Claim +150 XP
+                              </button>
+                            ) : (
+                              <span style={{ color: '#FFD700', fontFamily: 'monospace' }}>+150 XP Reward</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }} className="cal-layout-grid">
               {[
                 { title: 'BOSS RAID (Urgent & Major)', rank: 'S', desc: 'Critical path blockers requiring ultimate skills', badge: 'bg-pink-500/20 text-pink-400 border-pink-500/40', items: filteredQuests.filter((q) => q.rank === 'S' && !q.cleared) },
                 { title: 'TRAINING ARC (Important, Planned)', rank: 'A', desc: 'Core architecture and long-term mastery', badge: 'bg-amber-400/20 text-amber-300 border-amber-400/40', items: filteredQuests.filter((q) => q.rank === 'A' && !q.cleared) },
@@ -2321,6 +2630,7 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                 </div>
               ))}
             </div>
+            </div>
           )}
 
           {/* ── VIEW 4: HOLOGRAPHIC HUNTER LICENCE ────────────────────────────── */}
@@ -2356,18 +2666,18 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(0, 240, 255, 0.3)', paddingBottom: '1rem', marginBottom: '1.5rem' }}>
                 <div>
                   <div style={{ fontSize: '10px', fontFamily: 'monospace', letterSpacing: '0.12em', color: '#00F0FF', textTransform: 'uppercase' }}>
-                    INTERNATIONAL HUNTER GUILD FEDERATION
+                    LIFE OS HUNTER LICENSE
                   </div>
                   <h2 style={{ margin: '4px 0 0', fontFamily: 'Orbitron, sans-serif', fontSize: '1.35rem', fontWeight: 900, color: '#ffffff', letterSpacing: '0.04em' }}>
-                    RANK S HUNTER LICENCE
+                    {hunter.rank.toUpperCase()}
                   </h2>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: '1.6rem', fontWeight: 900, color: '#FFD700' }}>
-                    S-RANK
+                  <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: '1.4rem', fontWeight: 900, color: '#FFD700' }}>
+                    LV. {hunter.level}
                   </div>
-                  <div style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8' }}>
-                    CLASS: AWAKENED
+                  <div style={{ fontSize: '10px', fontFamily: 'monospace', color: '#94a3b8' }}>
+                    TITLE: {rpgState.equippedTitle.toUpperCase()}
                   </div>
                 </div>
               </div>
@@ -2413,24 +2723,125 @@ export default function TaskBuilderPage({ onNavigateSection }: { onNavigateSecti
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '8px' }}>
                     <span style={{ color: '#94a3b8' }}>Hunter Alias:</span>
                     <span style={{ color: '#ffffff', fontWeight: 800 }}>{hunter.name}</span>
-                    <span style={{ color: '#94a3b8' }}>Level Rank:</span>
-                    <span style={{ color: '#00FFA3', fontWeight: 800 }}>LVL {hunter.level}</span>
-                    <span style={{ color: '#94a3b8' }}>Affinity:</span>
-                    <span style={{ color: '#a855f7', fontWeight: 800 }}>Void / Sovereign</span>
-                    <span style={{ color: '#94a3b8' }}>Gold Treasury:</span>
-                    <span style={{ color: '#FFD700', fontWeight: 800 }}>{hunter.gold.toLocaleString()}G</span>
+                    <span style={{ color: '#94a3b8' }}>Level &amp; Next Rank:</span>
+                    <span style={{ color: '#00FFA3', fontWeight: 800 }}>Lv.{hunter.level} → {hunter.nextRank}</span>
+                    <span style={{ color: '#94a3b8' }}>Completed Missions:</span>
+                    <span style={{ color: '#38bdf8', fontWeight: 800 }}>{activityStats.completedTasks} · Streak {hunter.streak}d</span>
+                    <span style={{ color: '#94a3b8' }}>Earned Gold / Total XP:</span>
+                    <span style={{ color: '#FFD700', fontWeight: 800 }}>{hunter.gold.toLocaleString()}G · {hunter.totalXp.toLocaleString()} XP</span>
                   </div>
 
-                  <p style={{ margin: 0, fontSize: '11px', color: '#94a3b8', lineHeight: 1.5, fontFamily: 'Rajdhani, sans-serif' }}>
-                    Authorized for planetary raids, complex system deployments, and sovereign deep-work campaigns.
-                  </p>
+                  {/* Verified Achievements */}
+                  <div style={{ marginTop: '6px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#00F0FF', marginBottom: '6px' }}>
+                      ACHIEVEMENTS
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '6px' }}>
+                      {HUNTER_ACHIEVEMENTS.map((ach) => {
+                        const unlocked = rpgState.ledger.some(
+                          (e) => e.sourceKey === `achievement:${ach.id}` && e.xpDelta > 0
+                        );
+                        const prog = Math.min(
+                          ach.target,
+                          ach.getProgress({
+                            completedTasks: activityStats.completedTasks,
+                            completedHighPriority: activityStats.completedHighPriority,
+                            completedProjects: activityStats.completedProjects,
+                            level: hunter.level,
+                            bestStreak: activityStats.streak,
+                          })
+                        );
+                        return (
+                          <div
+                            key={ach.id}
+                            style={{
+                              padding: '7px 9px',
+                              borderRadius: '10px',
+                              background: unlocked ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255,255,255,0.03)',
+                              border: unlocked
+                                ? '1px solid rgba(16, 185, 129, 0.35)'
+                                : '1px solid rgba(255,255,255,0.08)',
+                              fontSize: '11px',
+                            }}
+                          >
+                            <div style={{ fontWeight: 700, color: unlocked ? '#34d399' : '#e2e8f0' }}>
+                              {ach.title} ({prog}/{ach.target})
+                            </div>
+                            <div style={{ fontSize: '10px', color: '#94a3b8' }}>
+                              {ach.description} · +{ach.rewardXp} XP
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Gold Cosmetics Store */}
+                  <div style={{ marginTop: '8px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#FFD700', marginBottom: '6px' }}>
+                      GOLD TITLE SHOP (COSMETIC REWARDS)
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {COSMETIC_CATALOG.map((item) => {
+                        const owned = rpgState.unlockedCosmetics.includes(item.id);
+                        const equipped = rpgState.equippedTitle === item.titleGrant;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={!owned && hunter.gold < item.costGold}
+                            onClick={() => {
+                              commitRpgState((prev) => {
+                                if (owned) {
+                                  return { ...prev, equippedTitle: item.titleGrant };
+                                }
+                                if (hunter.gold < item.costGold) return prev;
+                                const spent = applyLedgerAward(prev, {
+                                  sourceKey: `cosmetic_spend:${item.id}`,
+                                  sourceType: 'cosmetic_spend',
+                                  xpDelta: 0,
+                                  goldDelta: -item.costGold,
+                                  reason: `Unlocked title: ${item.titleGrant}`,
+                                }).state;
+                                return {
+                                  ...spent,
+                                  unlockedCosmetics: [...spent.unlockedCosmetics, item.id],
+                                  equippedTitle: item.titleGrant,
+                                };
+                              });
+                            }}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: '8px',
+                              border: equipped
+                                ? '1px solid #10b981'
+                                : '1px solid rgba(255, 215, 0, 0.35)',
+                              background: equipped
+                                ? 'rgba(16, 185, 129, 0.16)'
+                                : 'rgba(255, 215, 0, 0.08)',
+                              color: '#f8fafc',
+                              fontSize: '11px',
+                              cursor: !owned && hunter.gold < item.costGold ? 'not-allowed' : 'pointer',
+                              opacity: !owned && hunter.gold < item.costGold ? 0.45 : 1,
+                            }}
+                          >
+                            {equipped
+                              ? `Equipped: ${item.titleGrant}`
+                              : owned
+                                ? `Equip ${item.titleGrant}`
+                                : `Unlock ${item.titleGrant} (${item.costGold}G)`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
 
               {/* Card Footer */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', fontFamily: 'monospace', color: '#94a3b8', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '1rem', marginTop: '1.5rem' }}>
-                <span>REGISTRATION CODE: #QZ-99042-S</span>
-                <span style={{ color: '#00F0FF' }}>GUILD DIRECTIVE OS 4.0</span>
+                <span>HUNTER ID: #QZ-{activeUserId.slice(0, 8).toUpperCase()}</span>
+                <span style={{ color: '#00F0FF' }}>LEDGER ENTRIES: {rpgState.ledger.length}</span>
               </div>
             </div>
           )}
