@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Pin, AlertCircle } from 'lucide-react';
 import type { Note } from '../../types';
+import { htmlToMarkdown } from '../../utils/htmlToMarkdown';
+import RichMarkdownRenderer from './RichMarkdownRenderer';
 
 interface NoteFormProps {
   initial?: Partial<Note>;
@@ -26,7 +28,33 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
   const [customCategory, setCustomCategory] = useState('');
   const [isPinned, setIsPinned] = useState(initial.isPinned ?? false);
   const [error, setError] = useState('');
+  const [editorMode, setEditorMode] = useState<'edit' | 'preview' | 'split'>('edit');
+  const [plainPaste, setPlainPaste] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const handleSmartPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (plainPaste) return;
+    const html = e.clipboardData?.getData('text/html');
+    if (!html || !html.trim()) return;
+
+    const md = htmlToMarkdown(html);
+    if (!md) return;
+
+    e.preventDefault();
+    const ta = e.currentTarget;
+    const start = ta.selectionStart ?? content.length;
+    const end = ta.selectionEnd ?? content.length;
+    const next = `${content.slice(0, start)}${md}${content.slice(end)}`;
+    setContent(next);
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        const cursor = start + md.length;
+        textareaRef.current.selectionStart = cursor;
+        textareaRef.current.selectionEnd = cursor;
+      }
+    });
+  };
 
   useEffect(() => {
     const focusTitle = () => titleInputRef.current?.focus();
@@ -153,15 +181,71 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
       </div>
 
       <div>
-        <label htmlFor="note-content">Note Content</label>
-        <textarea
-          id="note-content"
-          className="input"
-          style={{ resize: 'vertical', minHeight: '160px', fontFamily: 'inherit', lineHeight: 1.5 }}
-          placeholder="Write your notes, insights, code snippets, algorithm steps, or learning takeaways here…"
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '6px' }}>
+          <label htmlFor="note-content" style={{ margin: 0 }}>Note Content</label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setPlainPaste((p) => !p)}
+              className="btn btn-secondary btn-xs"
+              title="Toggle Smart HTML-to-Markdown paste (or use Ctrl+Shift+V for plain paste)"
+              style={{
+                fontSize: '0.7rem',
+                color: !plainPaste ? 'var(--accent)' : 'var(--text-muted)',
+                borderColor: !plainPaste ? 'var(--accent-border)' : undefined,
+              }}
+            >
+              {plainPaste ? 'Plain Paste' : 'Smart Paste'}
+            </button>
+            {(['edit', 'preview', 'split'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setEditorMode(m)}
+                className={`btn btn-xs ${editorMode === m ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ fontSize: '0.7rem', textTransform: 'capitalize' }}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: editorMode === 'split' ? '1fr 1fr' : '1fr',
+            gap: '0.75rem',
+          }}
+        >
+          {(editorMode === 'edit' || editorMode === 'split') && (
+            <textarea
+              ref={textareaRef}
+              id="note-content"
+              className="input"
+              style={{ resize: 'vertical', minHeight: '200px', fontFamily: 'inherit', lineHeight: 1.5 }}
+              placeholder="Write Markdown or paste formatted text/URLs from anywhere…"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              onPaste={handleSmartPaste}
+            />
+          )}
+          {(editorMode === 'preview' || editorMode === 'split') && (
+            <div
+              style={{
+                minHeight: '200px',
+                maxHeight: '340px',
+                overflowY: 'auto',
+                padding: '0.85rem 1rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-surface-2, var(--bg-surface))',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <RichMarkdownRenderer content={content} />
+            </div>
+          )}
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>

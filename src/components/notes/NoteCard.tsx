@@ -3,6 +3,7 @@ import { Pin, Edit3, Trash2, Calendar } from 'lucide-react';
 import type { Note } from '../../types';
 
 import { format, parseISO } from 'date-fns';
+import { stripMarkdownToSummary } from '../../utils/htmlToMarkdown';
 
 interface NoteCardProps {
   note: Note;
@@ -148,7 +149,7 @@ export default function NoteCard({ note, onEdit, onDelete, onView }: NoteCardPro
               whiteSpace: 'pre-wrap',
             }}
           >
-            {note.content}
+            {stripMarkdownToSummary(note.content) || note.content}
           </p>
         ) : (
           <p

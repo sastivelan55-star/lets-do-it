@@ -22,6 +22,7 @@ import { useApp } from '../context/AppContext';
 import Modal from '../components/ui/Modal';
 import NoteForm from '../components/notes/NoteForm';
 import NoteCard from '../components/notes/NoteCard';
+import RichMarkdownRenderer from '../components/notes/RichMarkdownRenderer';
 import EmptyStateCard from '../components/common/EmptyStateCard';
 import type { Note } from '../types';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
@@ -473,7 +474,6 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                 fontSize: '0.92rem',
                 lineHeight: 1.65,
                 color: 'var(--text-primary)',
-                whiteSpace: 'pre-wrap',
                 background: 'var(--bg-surface-2)',
                 padding: '1.25rem',
                 borderRadius: 'var(--radius-md)',
@@ -482,7 +482,7 @@ export default function NotesPage({ mode = 'all', hideHeader = false }: NotesPag
                 overflowY: 'auto',
               }}
             >
-              {viewingNote.content || '(Empty content)'}
+              <RichMarkdownRenderer content={viewingNote.content || ''} />
             </div>
 
             {(aiNoteSummary || aiExtractedTasks.length > 0 || aiNoteError) && (
