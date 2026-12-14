@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import FileUploadZone from '../components/uploads/FileUploadZone';
+import AnimatedVaultUploader from '../components/vault/AnimatedVaultUploader';
 import UploadCard from '../components/uploads/UploadCard';
 import MediaPreviewModal from '../components/uploads/MediaPreviewModal';
 import EditUploadModal from '../components/uploads/EditUploadModal';
@@ -45,7 +45,8 @@ export default function UploadsPage({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [sortOption, setSortOption] = useState<SortOption>('newest');
-  const [showUploadZone, setShowUploadZone] = useState(false);
+  const [showUploadZone, setShowUploadZone] = useState(true);
+  const [newlyUploadedIds, setNewlyUploadedIds] = useState<Set<string>>(() => new Set());
   const [showSetupModal, setShowSetupModal] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
 
@@ -115,7 +116,7 @@ export default function UploadsPage({
       onValidationError?.(msg);
       throw new Error(msg);
     }
-    await uploadFile(file, description, onProgress);
+    return await uploadFile(file, description, onProgress);
   };
 
   const handleCopySql = async () => {
@@ -299,14 +300,17 @@ export default function UploadsPage({
         </div>
       </div>
 
-      {/* Upload Zone (Collapsible or Triggered) */}
+      {/* Animated Cloud Dropzone & Live Upload Queue */}
       {showUploadZone && (
-        <div className="card" style={{ marginBottom: 'var(--space-6)', padding: 'var(--space-5)' }}>
-          <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <UploadCloud size={18} style={{ color: 'var(--accent)' }} /> Add Files to Vault
-          </h2>
-          <FileUploadZone
+        <div style={{ marginBottom: 'var(--space-6)' }}>
+          <AnimatedVaultUploader
             onUpload={handleUploadSubmit}
+            onUploadComplete={(uploaded) => {
+              const id = (uploaded as { id?: string } | null)?.id;
+              if (id) {
+                setNewlyUploadedIds((prev) => new Set(prev).add(id));
+              }
+            }}
             disabled={!user}
             onValidationError={onValidationError}
           />
@@ -418,16 +422,37 @@ export default function UploadsPage({
           }}
         >
           {filteredUploads.map((upload) => (
-            <UploadCard
-              key={upload.id}
-              upload={upload}
-              onPreview={(u, url) => {
-                setPreviewUpload(u);
-                setPreviewSignedUrl(url);
-              }}
-              onEdit={(u) => setEditingUpload(u)}
-              onDelete={(u) => setDeletingUpload(u)}
-            />
+            <div key={upload.id} style={{ position: 'relative' }}>
+              {newlyUploadedIds.has(upload.id) && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '8px',
+                    left: '8px',
+                    zIndex: 4,
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    background: '#10b981',
+                    color: '#022c22',
+                    fontSize: '10px',
+                    fontWeight: 800,
+                    letterSpacing: '0.04em',
+                    boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)',
+                  }}
+                >
+                  NEW
+                </span>
+              )}
+              <UploadCard
+                upload={upload}
+                onPreview={(u, url) => {
+                  setPreviewUpload(u);
+                  setPreviewSignedUrl(url);
+                }}
+                onEdit={(u) => setEditingUpload(u)}
+                onDelete={(u) => setDeletingUpload(u)}
+              />
+            </div>
           ))}
         </div>
       ) : (
