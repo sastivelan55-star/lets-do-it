@@ -292,6 +292,19 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
     };
   }, []);
 
+  useEffect(() => {
+    const onOpenAiPrompt = (e: Event) => {
+      const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
+      if (prompt) {
+        setIsOpen(true);
+        setIsMinimized(false);
+        void handleSend(prompt);
+      }
+    };
+    window.addEventListener('lifeos:open-ai-prompt', onOpenAiPrompt);
+    return () => window.removeEventListener('lifeos:open-ai-prompt', onOpenAiPrompt);
+  });
+
   // Escape closes inner popovers/editors first, then closes the Nova AI drawer
   useEscapeKey(isOpen, () => setIsOpen(false));
   useEscapeKey(isOpen && isArticleSelectorOpen, () => setIsArticleSelectorOpen(false));

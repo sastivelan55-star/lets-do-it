@@ -19,7 +19,9 @@ import {
   Check,
   MoreVertical,
   ChevronDown,
+  Target,
 } from 'lucide-react';
+import FocusModeOverlay from '../focus/FocusModeOverlay';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -100,6 +102,7 @@ export default function ModernTaskManager({
 
   // Detailed Task Panel / Modal State
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [focusTask, setFocusTask] = useState<Task | null>(null);
 
   // New List Modal State
   const [isNewListOpen, setIsNewListOpen] = useState(false);
@@ -1450,8 +1453,35 @@ export default function ModernTaskManager({
                       )}
                     </div>
 
-                    {/* Right Interactive Buttons: [Daily] and [Set Time] */}
+                    {/* Right Interactive Buttons: [Focus], [Daily] and [Set Time] */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      {task.status !== 'completed' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFocusTask(task);
+                          }}
+                          title="Deep Work Focus Mode"
+                          aria-label={`Focus on ${task.title}`}
+                          style={{
+                            background: 'rgba(168, 85, 247, 0.14)',
+                            border: '1px solid rgba(168, 85, 247, 0.35)',
+                            borderRadius: '8px',
+                            padding: '2px 7px',
+                            color: '#c084fc',
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px',
+                          }}
+                        >
+                          <Target size={11} />
+                          <span>Focus</span>
+                        </button>
+                      )}
                       {/* Individual Daily Recurrence Button */}
                       <DailyRecurrenceToggle task={task} onUpdate={updateTask} compact />
 
@@ -2001,6 +2031,17 @@ export default function ModernTaskManager({
           </form>
         </div>
       )}
+      <FocusModeOverlay
+        task={focusTask}
+        onClose={() => setFocusTask(null)}
+        onUpdateTask={async (updated) => {
+          await updateTask(updated);
+          setFocusTask(updated);
+        }}
+        onCompleteTask={async (t) => {
+          await completeTask(t.id, Boolean(t.isRoutine));
+        }}
+      />
     </div>
   );
 }

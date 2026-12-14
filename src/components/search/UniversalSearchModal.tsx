@@ -16,8 +16,13 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { NavSection } from '../../App';
+import { matchingSlashHints, parseSlashCommand } from '../../utils/commandPalette';
+import { today } from '../../utils/dates';
+import { loadGroceryData, saveGroceryData, syncGroceryDataToCloud } from '../../services/groceryService';
+import { nanoid } from '../../utils/nanoid';
 
 export interface SearchResultItem {
   id: string;
@@ -42,7 +47,9 @@ export default function UniversalSearchModal({
   onClose,
   onNavigate,
 }: UniversalSearchModalProps) {
-  const { tasks, notes, projects, milestones, schedules } = useApp();
+  const { tasks, notes, projects, milestones, schedules, settings, updateSettings, addTask, addNote } = useApp();
+  const { user } = useAuth();
+  const [, setCommandToast] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -178,9 +185,122 @@ export default function UniversalSearchModal({
     },
   ], [onNavigate, onClose]);
 
-  // Search Results across all live entities
+  // Search Results across all live entities & slash commands
   const results: SearchResultItem[] = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const rawTrimmed = query.trim();
+    if (rawTrimmed.startsWith('/')) {
+      const parsed = parseSlashCommand(rawTrimmed);
+      const hints = matchingSlashHints(rawTrimmed);
+      const cmdItems: SearchResultItem[] = [];
+
+      if (parsed) {
+        const executeParsed = async () => {
+          if (parsed.type === 'task') {
+            await addTask({
+              title: parsed.arg,
+              lifeArea: 'growth',
+              priority: 'medium',
+              status: 'not-started',
+              dueDate: today(),
+            });
+            setCommandToast(`Task created: ${parsed.arg}`);
+          } else if (parsed.type === 'routine') {
+            await addTask({
+              title: parsed.arg,
+              lifeArea: 'health',
+              priority: 'medium',
+              status: 'not-started',
+              dueDate: today(),
+              isRoutine: true,
+              recurring: 'daily',
+            });
+            setCommandToast(`Routine added: ${parsed.arg}`);
+          } else if (parsed.type === 'note') {
+            await addNote({
+              title: parsed.arg,
+              content: '',
+              category: 'Quick Note',
+              isPinned: false,
+            });
+            setCommandToast(`Note created: ${parsed.arg}`);
+          } else if (parsed.type === 'grocery') {
+            const state = loadGroceryData(user?.id);
+            const activeListId = state.lists[0]?.id || 'default';
+            const nowIso = new Date().toISOString();
+            const newItem = {
+              id: nanoid(),
+              listId: activeListId,
+              name: parsed.arg,
+              quantity: 1,
+              unit: 'pcs' as const,
+              category: 'other' as const,
+              isPurchased: false,
+              priority: 'medium' as const,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            };
+            const nextState = { ...state, items: [newItem, ...state.items] };
+            saveGroceryData(user?.id, nextState);
+            if (user?.id) {
+              void syncGroceryDataToCloud(user.id, nextState);
+            }
+            setCommandToast(`Grocery item added: ${parsed.arg}`);
+          } else if (parsed.type === 'theme') {
+            const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
+            const nextTheme = isLight ? 'dark' : 'light';
+            const currentPreset = settings.appearance?.themePreset;
+            const nextDarkPreset = currentPreset && currentPreset !== 'clean-light' ? currentPreset : 'purple-fantasy';
+            await updateSettings({
+              theme: nextTheme,
+              appearance: {
+                ...settings.appearance,
+                theme: nextTheme,
+                themePreset: nextTheme === 'light' ? 'clean-light' : nextDarkPreset,
+              },
+            });
+          } else if (parsed.type === 'ai') {
+            window.dispatchEvent(
+              new CustomEvent('lifeos:open-ai-prompt', { detail: { prompt: parsed.arg } })
+            );
+          }
+          onClose();
+        };
+
+        cmdItems.push({
+          id: `cmd-exec-${parsed.type}`,
+          type: 'navigation',
+          title: `Run /${parsed.type}${parsed.arg ? `: ${parsed.arg}` : ''}`,
+          subtitle: 'Press Enter to execute immediately',
+          icon: <Sparkles size={15} color="#a855f7" />,
+          color: '#a855f7',
+          destination: 'home',
+          badge: 'Execute',
+          action: () => {
+            void executeParsed();
+          },
+        });
+      }
+
+      for (const h of hints) {
+        cmdItems.push({
+          id: `cmd-hint-${h.type}`,
+          type: 'navigation',
+          title: h.usage,
+          subtitle: h.description,
+          icon: <Sparkles size={15} color="#38bdf8" />,
+          color: '#38bdf8',
+          destination: 'home',
+          badge: 'Slash Cmd',
+          action: () => {
+            setQuery(h.requiresArg ? `${h.command} ` : h.command);
+            inputRef.current?.focus();
+          },
+        });
+      }
+      return cmdItems;
+    }
+
+    const q = rawTrimmed.toLowerCase();
     if (!q) {
       return NAV_DESTINATIONS;
     }
@@ -272,7 +392,7 @@ export default function UniversalSearchModal({
       ...matchedMilestones,
       ...matchedSchedules,
     ];
-  }, [query, NAV_DESTINATIONS, tasks, notes, projects, milestones, schedules, onNavigate, onClose]);
+  }, [query, NAV_DESTINATIONS, tasks, notes, projects, milestones, schedules, onNavigate, onClose, addTask, addNote, user?.id, settings.appearance, updateSettings]);
 
   // Reset selected index when query changes
   useEffect(() => {

@@ -13,6 +13,7 @@ import { getDocumentTitle } from './utils/documentTitle';
 const AuthPage = React.lazy(() => import('./components/auth/AuthPage'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
 const RescheduleSheetModal = React.lazy(() => import('./components/notifications/RescheduleSheetModal'));
+const KeyboardShortcutsModal = React.lazy(() => import('./components/common/KeyboardShortcutsModal'));
 const HomePage = React.lazy(() => import('./pages/HomePage'));
 const TaskBuilderPage = React.lazy(() => import('./pages/TaskBuilderPage'));
 const UniversalSearchModal = React.lazy(() => import('./components/search/UniversalSearchModal'));
@@ -211,6 +212,9 @@ function AppContent() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const gChordTimerRef = React.useRef<number | null>(null);
+  const gChordActiveRef = React.useRef(false);
   const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('rescheduleTask');
@@ -263,6 +267,54 @@ function AppContent() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        Boolean(target) &&
+        (target!.tagName === 'INPUT' ||
+          target!.tagName === 'TEXTAREA' ||
+          target!.tagName === 'SELECT' ||
+          target!.isContentEditable);
+      if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setIsShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key === 'Escape' && isShortcutsOpen) {
+        setIsShortcutsOpen(false);
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      if (gChordActiveRef.current) {
+        gChordActiveRef.current = false;
+        if (gChordTimerRef.current) window.clearTimeout(gChordTimerRef.current);
+        const chordMap: Record<string, NavSection> = {
+          h: 'home',
+          t: 'tasks',
+          n: 'pulse',
+          v: 'vault',
+          p: 'projects',
+          r: 'roadmap',
+        };
+        if (chordMap[lower]) {
+          e.preventDefault();
+          setSection(chordMap[lower]);
+        }
+        return;
+      }
+
+      if (lower === 'g') {
+        gChordActiveRef.current = true;
+        if (gChordTimerRef.current) window.clearTimeout(gChordTimerRef.current);
+        gChordTimerRef.current = window.setTimeout(() => {
+          gChordActiveRef.current = false;
+        }, 900);
       }
     };
 
@@ -272,8 +324,9 @@ function AppContent() {
       window.removeEventListener('lifeos:open-quick-capture', handleOpenCapture);
       window.removeEventListener('lifeos:navigate', handleNavigate as EventListener);
       window.removeEventListener('keydown', handleKeyDown);
+      if (gChordTimerRef.current) window.clearTimeout(gChordTimerRef.current);
     };
-  }, []);
+  }, [isShortcutsOpen]);
 
   const PAGE_MAP: Record<NavSection, React.ReactNode> = {
     home: (
@@ -385,6 +438,16 @@ function AppContent() {
                 window.history.replaceState({}, '', window.location.pathname);
               }
             }}
+          />
+        </Suspense>
+      )}
+
+      {/* Keyboard Shortcuts Cheatsheet (?) */}
+      {isShortcutsOpen && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal
+            isOpen={isShortcutsOpen}
+            onClose={() => setIsShortcutsOpen(false)}
           />
         </Suspense>
       )}

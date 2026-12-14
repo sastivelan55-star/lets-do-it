@@ -30,6 +30,7 @@ import { nanoid } from '../utils/nanoid';
 import { today } from '../utils/dates';
 import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 import TaskAssignmentModal from '../components/tasks/TaskAssignmentModal';
+import AnimatedVaultUploader from '../components/vault/AnimatedVaultUploader';
 import { runAiPrompt, parseAiJsonArray } from '../services/aiService';
 
 const STATUS_CONFIG: Record<ProjectStatus, { label: string; color: string; bg: string }> = {
@@ -466,6 +467,14 @@ function ProjectCard({
   onMoveTask: (task: Task) => void;
   aiSettings?: { provider?: 'openai' | 'gemini'; model?: string };
 }) {
+  const { uploads, uploadFile } = useApp();
+  const projectDeliverables = useMemo(
+    () =>
+      uploads.filter((u) =>
+        (u.description || '').includes(`[Project:${project.id}]`)
+      ),
+    [uploads, project.id]
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskArea, setNewTaskArea] = useState<LifeArea>('technical');
@@ -526,7 +535,9 @@ function ProjectCard({
   const projectTasks = allTasks.filter((t) => t.projectId === project.id && !t.parentId);
   const completedCount = projectTasks.filter((t) => t.status === 'completed').length;
   const totalCount = projectTasks.length;
-  const progressPct = totalCount ? Math.round((completedCount / totalCount) * 100) : 0;
+  const totalUnits = totalCount + projectDeliverables.length;
+  const doneUnits = completedCount + projectDeliverables.length;
+  const progressPct = totalUnits ? Math.round((doneUnits / totalUnits) * 100) : 0;
 
   const handleAddProjectTask = async () => {
     if (!newTaskTitle.trim()) return;
@@ -636,10 +647,13 @@ function ProjectCard({
           {/* Progress bar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.6rem' }}>
             <div className="progress-bar-track" style={{ flex: 1, height: 5 }}>
-              <div className="progress-bar-fill" style={{ width: `${progressPct}%`, background: cfg.color }} />
+              <div
+                className="progress-bar-fill"
+                style={{ width: `${progressPct}%`, background: cfg.color, transition: 'width 0.35s ease' }}
+              />
             </div>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-              {completedCount}/{totalCount} tasks ({progressPct}%)
+              {completedCount}/{totalCount} tasks · {projectDeliverables.length} files ({progressPct}%)
             </span>
           </div>
         </div>
@@ -920,6 +934,35 @@ function ProjectCard({
               📝 {project.notes}
             </p>
           )}
+
+          {/* Deliverables / Attachments Uploader */}
+          <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border)' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
+              Deliverables &amp; Attachments ({projectDeliverables.length})
+            </div>
+            {projectDeliverables.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '0.75rem' }}>
+                {projectDeliverables.map((d) => (
+                  <span
+                    key={d.id}
+                    className="badge badge-info"
+                    style={{ fontSize: '0.72rem' }}
+                  >
+                    {d.fileName}
+                  </span>
+                ))}
+              </div>
+            )}
+            <AnimatedVaultUploader
+              onUpload={(file, desc, onProgress) =>
+                uploadFile(
+                  file,
+                  `[Project:${project.id}] ${desc ? desc : file.name}`,
+                  onProgress
+                )
+              }
+            />
+          </div>
         </div>
       )}
     </div>

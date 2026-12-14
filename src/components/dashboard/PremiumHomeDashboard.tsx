@@ -34,8 +34,10 @@ import {
   RotateCcw,
   Trash2,
   MoreVertical,
+  Target,
   X,
 } from 'lucide-react';
+import FocusModeOverlay from '../focus/FocusModeOverlay';
 import {
   format,
   parseISO,
@@ -187,6 +189,7 @@ export default function PremiumHomeDashboard({
   const [lastBulkCompleted, setLastBulkCompleted] = useState<typeof eligiblePendingOccurrences>([]);
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
   const recycleBtnRef = React.useRef<HTMLButtonElement | null>(null);
+  const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [missionsSortBy, setMissionsSortBy] = useState<TaskSortOption>(() =>
     loadSortPreference('dashboard_missions', 'created_desc', TASK_SORT_OPTIONS.map((o) => o.value))
   );
@@ -1119,6 +1122,21 @@ export default function PremiumHomeDashboard({
                           >
                             {getCompactCategoryIcon(occ.lifeArea, sourceTask, 18)}
                           </span>
+                          {!isDone && occ.originalTask && (
+                            <button
+                              type="button"
+                              className="mobile-task-menu-btn"
+                              aria-label={`Focus on ${occ.title}`}
+                              title="Deep Work Focus Mode"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setFocusTask(occ.originalTask || null);
+                              }}
+                              style={{ color: '#a855f7' }}
+                            >
+                              <Target size={16} />
+                            </button>
+                          )}
                           {sourceTask && (
                             <button
                               type="button"
@@ -1196,6 +1214,19 @@ export default function PremiumHomeDashboard({
 
                       {/* Right: Badges & Actions */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, flexWrap: 'wrap' }}>
+                        {!isDone && occ.originalTask && (
+                          <button
+                            type="button"
+                            onClick={() => setFocusTask(occ.originalTask || null)}
+                            className="btn btn-secondary btn-xs"
+                            title="Launch Deep Work Focus Mode"
+                            aria-label={`Focus on ${occ.title}`}
+                            style={{ color: '#c084fc', borderColor: 'rgba(168, 85, 247, 0.3)', padding: '3px 7px' }}
+                          >
+                            <Target size={12} />
+                            <span>Focus</span>
+                          </button>
+                        )}
                         {Boolean(occ.originalTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && (
                           <>
                             <span
@@ -1955,6 +1986,17 @@ export default function PremiumHomeDashboard({
             updatedAt: new Date().toISOString(),
           });
           setEditingMissionTask(null);
+        }}
+      />
+      <FocusModeOverlay
+        task={focusTask}
+        onClose={() => setFocusTask(null)}
+        onUpdateTask={async (updated) => {
+          await updateTask(updated);
+          setFocusTask(updated);
+        }}
+        onCompleteTask={async (t) => {
+          await handleCompleteMission(t.id, false);
         }}
       />
       <RecycleBinPopover
