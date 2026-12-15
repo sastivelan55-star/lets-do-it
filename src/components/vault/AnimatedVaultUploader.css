@@ -1,0 +1,723 @@
+.avu-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+    gap: 18px;
+    align-items: stretch;
+    font-family: inherit;
+}
+
+@media (max-width: 920px) {
+    .avu-shell {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ---------- LEFT: CLOUD DROPZONE ---------- */
+.avu-dropzone {
+    position: relative;
+    min-height: 360px;
+    border-radius: 22px;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    cursor: pointer;
+    background: linear-gradient(180deg, #eff6ff 0%, #e0efff 55%, #f5f9ff 100%);
+    border: 1.5px solid rgba(59, 130, 246, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 30px rgba(37, 99, 235, 0.06);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.35s ease;
+}
+
+[data-theme-mode="dark"] .avu-dropzone {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.96) 100%);
+    border-color: rgba(96, 165, 250, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.avu-dropzone.is-dragging {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16), inset 0 0 36px rgba(59, 130, 246, 0.12);
+}
+
+.avu-dropzone.is-done {
+    background: linear-gradient(180deg, #ecfdf5 0%, #dcfce7 55%, #f0fdf4 100%);
+    border-color: rgba(34, 197, 94, 0.32);
+}
+
+[data-theme-mode="dark"] .avu-dropzone.is-done {
+    background: linear-gradient(180deg, rgba(6, 78, 59, 0.42) 0%, rgba(15, 23, 42, 0.96) 100%);
+    border-color: rgba(52, 211, 153, 0.35);
+}
+
+.avu-dropzone.is-disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.avu-top-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #475569;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    padding: 5px 10px;
+    border-radius: 999px;
+    width: fit-content;
+    backdrop-filter: blur(8px);
+}
+
+[data-theme-mode="dark"] .avu-top-pill {
+    color: #cbd5e1;
+    background: rgba(30, 41, 59, 0.75);
+    border-color: rgba(148, 163, 184, 0.2);
+}
+
+/* ---------- CENTER STAGE & 3D CLOUD ---------- */
+.avu-stage {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 0;
+}
+
+.avu-sonar {
+    position: absolute;
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: 2px solid rgba(59, 130, 246, 0.28);
+    pointer-events: none;
+    opacity: 0;
+}
+
+.avu-stage.is-uploading .avu-sonar {
+    animation: avuSonar 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.avu-stage.is-uploading .avu-sonar.delay {
+    animation-delay: 0.9s;
+}
+
+.avu-stage.is-done .avu-sonar {
+    border-color: rgba(34, 197, 94, 0.38);
+    animation: avuSonarOnce 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes avuSonar {
+    0% {
+        transform: scale(0.75);
+        opacity: 0.65;
+    }
+
+    100% {
+        transform: scale(2.1);
+        opacity: 0;
+    }
+}
+
+@keyframes avuSonarOnce {
+    0% {
+        transform: scale(0.8);
+        opacity: 0.85;
+    }
+
+    100% {
+        transform: scale(2.25);
+        opacity: 0;
+    }
+}
+
+.avu-cloud-wrap {
+    position: relative;
+    z-index: 3;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    filter: drop-shadow(0 18px 26px rgba(37, 99, 235, 0.28));
+}
+
+.avu-stage.is-uploading .avu-cloud-wrap {
+    animation: avuCloudFloat 2.2s ease-in-out infinite;
+}
+
+.avu-stage.is-error .avu-cloud-wrap {
+    animation: avuCloudShake 0.42s ease-in-out;
+    filter: drop-shadow(0 18px 26px rgba(239, 68, 68, 0.28));
+}
+
+.avu-stage.is-done .avu-cloud-wrap {
+    animation: avuCloudPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    filter: drop-shadow(0 18px 28px rgba(22, 163, 74, 0.32));
+}
+
+@keyframes avuCloudFloat {
+
+    0%,
+    100% {
+        transform: translateY(0px) scale(1);
+    }
+
+    50% {
+        transform: translateY(-7px) scale(1.03);
+    }
+}
+
+@keyframes avuCloudShake {
+
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    20% {
+        transform: translateX(-7px);
+    }
+
+    45% {
+        transform: translateX(7px);
+    }
+
+    70% {
+        transform: translateX(-4px);
+    }
+}
+
+@keyframes avuCloudPop {
+    0% {
+        transform: scale(0.9);
+    }
+
+    55% {
+        transform: scale(1.09);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+/* Red error badge on cloud */
+.avu-error-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #ef4444;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    border: 2px solid #fff;
+    box-shadow: 0 4px 10px rgba(239, 68, 68, 0.4);
+    animation: avuCloudPop 0.3s ease;
+}
+
+/* Animated SVG checkmark stroke */
+.avu-check-path {
+    stroke-dasharray: 48;
+    stroke-dashoffset: 48;
+    animation: avuDrawCheck 0.45s cubic-bezier(0.65, 0, 0.35, 1) 0.1s forwards;
+}
+
+@keyframes avuDrawCheck {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+/* Vertical blue suction light beam */
+.avu-suction-beam {
+    position: absolute;
+    top: 52%;
+    width: 72px;
+    height: 92px;
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.34) 0%, rgba(59, 130, 246, 0) 100%);
+    filter: blur(8px);
+    z-index: 1;
+    pointer-events: none;
+    animation: avuBeamPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes avuBeamPulse {
+
+    0%,
+    100% {
+        opacity: 0.55;
+        transform: scaleX(0.92);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scaleX(1.08);
+    }
+}
+
+/* Flying file card getting sucked into the cloud */
+.avu-flying-card {
+    position: absolute;
+    bottom: 18px;
+    z-index: 2;
+    width: 58px;
+    height: 58px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 2px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 12px 24px rgba(37, 99, 235, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    pointer-events: none;
+    animation: avuSuctionFly 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.avu-flying-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+@keyframes avuSuctionFly {
+    0% {
+        transform: translateY(34px) scale(0.95) rotate(-5deg);
+        opacity: 0;
+    }
+
+    20% {
+        transform: translateY(18px) scale(1) rotate(-2deg);
+        opacity: 1;
+    }
+
+    85% {
+        transform: translateY(-56px) scale(0.55) rotate(3deg);
+        opacity: 0.9;
+    }
+
+    100% {
+        transform: translateY(-74px) scale(0.25) rotate(0deg);
+        opacity: 0;
+    }
+}
+
+.avu-drop-title {
+    margin-top: 14px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #0f172a;
+}
+
+[data-theme-mode="dark"] .avu-drop-title {
+    color: #f8fafc;
+}
+
+.avu-drop-sub {
+    margin-top: 4px;
+    font-size: 13px;
+    color: #64748b;
+}
+
+.avu-drop-sub span {
+    color: #2563eb;
+    font-weight: 600;
+}
+
+.avu-footer-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11px;
+    color: #64748b;
+    letter-spacing: 0.03em;
+}
+
+.avu-format-chips {
+    display: flex;
+    gap: 8px;
+    font-weight: 600;
+    opacity: 0.8;
+}
+
+/* ---------- RIGHT: UPLOAD QUEUE CARD ---------- */
+.avu-queue-card {
+    border-radius: 22px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    background: var(--bg-card, #ffffff);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.24));
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+}
+
+.avu-queue-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.avu-queue-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+}
+
+.avu-queue-sub {
+    font-size: 12px;
+    color: var(--text-secondary, #64748b);
+    margin-top: 2px;
+}
+
+.avu-encrypted-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary, #64748b);
+    background: var(--bg-surface, #f8fafc);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.24));
+    padding: 4px 8px;
+    border-radius: 999px;
+}
+
+/* Idle fanned stack illustration */
+.avu-idle-stack {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 18px 8px;
+}
+
+.avu-fan-cards {
+    position: relative;
+    width: 110px;
+    height: 76px;
+    margin-bottom: 12px;
+}
+
+.avu-fan-card {
+    position: absolute;
+    width: 54px;
+    height: 64px;
+    border-radius: 12px;
+    background: var(--bg-surface, #f1f5f9);
+    border: 2px solid var(--bg-card, #ffffff);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+    display: grid;
+    place-items: center;
+    left: 28px;
+    top: 6px;
+}
+
+.avu-fan-card.left {
+    transform: translateX(-24px) rotate(-14deg);
+    background: linear-gradient(135deg, #fee2e2, #fecaca);
+    color: #dc2626;
+}
+
+.avu-fan-card.center {
+    z-index: 2;
+    background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+    color: #2563eb;
+}
+
+.avu-fan-card.right {
+    transform: translateX(24px) rotate(14deg);
+    background: linear-gradient(135deg, #e0e7ff, #c7d2fe);
+    color: #4f46e5;
+}
+
+/* Queue rows with sweeping full-row progress fill */
+.avu-queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 215px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.avu-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 13px;
+    overflow: hidden;
+    background: var(--bg-surface, #f8fafc);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+    transition: border-color 0.25s ease;
+}
+
+.avu-row.is-error {
+    border-color: rgba(239, 68, 68, 0.4);
+    background: rgba(239, 68, 68, 0.05);
+}
+
+.avu-row-fill {
+    position: absolute;
+    inset: 0;
+    right: auto;
+    background: linear-gradient(90deg, rgba(59, 130, 246, 0.13), rgba(59, 130, 246, 0.22));
+    transition: width 0.22s linear;
+    pointer-events: none;
+}
+
+.avu-row-thumb {
+    position: relative;
+    z-index: 1;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(59, 130, 246, 0.12);
+    color: #2563eb;
+}
+
+.avu-row-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.avu-row-info {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-width: 0;
+}
+
+.avu-row-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary, #0f172a);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.avu-row-meta {
+    font-size: 11px;
+    color: var(--text-secondary, #64748b);
+    margin-top: 1px;
+}
+
+.avu-row-meta.err {
+    color: #ef4444;
+    font-weight: 500;
+}
+
+.avu-row-right {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #2563eb;
+}
+
+.avu-retry-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #ef4444;
+    color: #ffffff;
+    border: none;
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.avu-retry-btn:hover {
+    background: #dc2626;
+    transform: scale(1.04);
+}
+
+/* Note input & dual-tone progress CTA button */
+.avu-note-input {
+    width: 100%;
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+    background: var(--bg-surface, #f8fafc);
+    color: var(--text-primary, #0f172a);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.26));
+    outline: none;
+}
+
+.avu-note-input:focus {
+    border-color: #3b82f6;
+}
+
+.avu-cta-btn {
+    position: relative;
+    width: 100%;
+    height: 46px;
+    border-radius: 13px;
+    border: none;
+    overflow: hidden;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #ffffff;
+    background: #0f172a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.15s ease, background 0.25s ease;
+}
+
+[data-theme-mode="dark"] .avu-cta-btn.is-idle {
+    background: #2563eb;
+}
+
+.avu-cta-btn:active {
+    transform: scale(0.985);
+}
+
+.avu-cta-btn.is-uploading {
+    background: #93c5fd;
+    justify-content: space-between;
+    padding: 0 16px;
+}
+
+.avu-cta-btn.is-finishing,
+.avu-cta-btn.is-done {
+    background: #2563eb;
+}
+
+.avu-cta-fill {
+    position: absolute;
+    inset: 0;
+    right: auto;
+    background: #2563eb;
+    transition: width 0.22s linear;
+    pointer-events: none;
+}
+
+.avu-cta-label {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* ---------- RECENT STRIP WITH SLIDE-IN "NEW" CARDS ---------- */
+.avu-recent-wrap {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+}
+
+.avu-recent-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+}
+
+.avu-recent-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+}
+
+.avu-recent-card {
+    position: relative;
+    border-radius: 14px;
+    padding: 10px;
+    background: var(--bg-card, #ffffff);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.22));
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.avu-recent-card.is-new {
+    animation: avuSlideInNew 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    border-color: rgba(59, 130, 246, 0.4);
+}
+
+@keyframes avuSlideInNew {
+    0% {
+        opacity: 0;
+        transform: translateY(-16px) scale(0.92);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.avu-new-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 2;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border-radius: 999px;
+}
+
+.avu-recent-preview {
+    height: 68px;
+    border-radius: 10px;
+    background: var(--bg-surface, #f1f5f9);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    margin-bottom: 8px;
+    color: #3b82f6;
+}
+
+.avu-recent-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .avu-stage.is-uploading .avu-sonar,
+    .avu-stage.is-done .avu-sonar,
+    .avu-stage.is-uploading .avu-cloud-wrap,
+    .avu-stage.is-error .avu-cloud-wrap,
+    .avu-stage.is-done .avu-cloud-wrap,
+    .avu-suction-beam,
+    .avu-flying-card,
+    .avu-recent-card.is-new,
+    .avu-check-path {
+        animation: none;
+    }
+    .avu-check-path {
+        stroke-dashoffset: 0;
+    }
+}

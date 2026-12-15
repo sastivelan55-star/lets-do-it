@@ -1,491 +1,606 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import React, { useRef, useState, useCallback, useEffect, useId } from 'react';
 import {
+  Check,
   CheckCircle2,
-  File as FileIcon,
+  Cloud,
   FileText,
   Film,
+  FolderOpen,
   Image as ImageIcon,
+  Lock,
   Music,
   RotateCcw,
-  UploadCloud,
-  X,
 } from 'lucide-react';
-import { formatFileSize, SAFE_UPLOAD_ACCEPT, validateUploadFile } from '../../services/uploadService';
+import { SAFE_UPLOAD_ACCEPT, validateUploadFile } from '../../services/uploadService';
 import { formatSafeErrorMessage } from '../../utils/errorUtils';
+import './AnimatedVaultUploader.css';
+
+export interface RecentVaultItem {
+  id: string;
+  name: string;
+  sizeLabel: string;
+  previewUrl?: string;
+  mimeType?: string;
+  isNew?: boolean;
+}
+
+interface QueueItem {
+  id: string;
+  file: File;
+  previewUrl?: string;
+  status: 'queued' | 'uploading' | 'error' | 'done';
+  progress: number;
+  errorMsg?: string;
+}
 
 export interface AnimatedVaultUploaderProps {
-  onUpload: (file: File, description?: string, onProgress?: (percent: number) => void) => Promise<unknown>;
+  /** Legacy callback signature used across existing Life OS pages */
+  onUpload?: (
+    file: File,
+    description?: string,
+    onProgress?: (percent: number) => void
+  ) => Promise<unknown>;
+  /** Alternate callback signature */
+  onUploadFile?: (
+    file: File,
+    onProgress: (percent: number) => void,
+    note?: string
+  ) => Promise<unknown>;
   onUploadComplete?: (uploaded: unknown) => void;
+  recentFiles?: RecentVaultItem[];
+  maxFileSizeMB?: number;
+  destinationLabel?: string;
+  onCompleteBatch?: () => void;
   disabled?: boolean;
   onValidationError?: (message: string) => void;
 }
 
-export interface QueuedUploadItem {
-  id: string;
-  file: File;
-  previewUrl?: string;
-  status: 'pending' | 'uploading' | 'success' | 'error';
-  progress: number;
-  errorMessage?: string;
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function getFileTypeIcon(mime: string) {
-  if (mime.startsWith('image/')) return <ImageIcon size={16} style={{ color: '#38bdf8' }} />;
-  if (mime.startsWith('video/')) return <Film size={16} style={{ color: '#a855f7' }} />;
-  if (mime.startsWith('audio/')) return <Music size={16} style={{ color: '#f472b6' }} />;
-  if (mime.includes('pdf') || mime.startsWith('text/')) return <FileText size={16} style={{ color: '#34d399' }} />;
-  return <FileIcon size={16} style={{ color: 'var(--text-muted)' }} />;
+function renderTypeIcon(mime?: string) {
+  if (mime?.startsWith('image/')) return <ImageIcon size={18} />;
+  if (mime?.startsWith('video/')) return <Film size={18} />;
+  if (mime?.startsWith('audio/')) return <Music size={18} />;
+  return <FileText size={18} />;
 }
 
-export default function AnimatedVaultUploader({
+export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
   onUpload,
+  onUploadFile,
   onUploadComplete,
+  recentFiles = [],
+  maxFileSizeMB = 50,
+  destinationLabel = 'Digital Vault',
+  onCompleteBatch,
   disabled = false,
   onValidationError,
-}: AnimatedVaultUploaderProps) {
-  const [queue, setQueue] = useState<QueuedUploadItem[]>([]);
-  const [description, setDescription] = useState('');
+}) => {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
+  const statusMapRef = useRef<Map<string, QueueItem['status']>>(new Map());
+  const finishTimerRef = useRef<number | null>(null);
+  const uid = useId().replace(/:/g, '');
+
+  const [queue, setQueue] = useState<QueueItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [inlineError, setInlineError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const processingRef = useRef(false);
-  const descriptionRef = useRef(description);
+  const [note, setNote] = useState('');
+  const [stage, setStage] = useState<'idle' | 'uploading' | 'finishing' | 'done' | 'error'>('idle');
+  const [newlyAdded, setNewlyAdded] = useState<RecentVaultItem[]>([]);
 
+  // Cleanup object URLs and pending timers only on unmount
   useEffect(() => {
-    descriptionRef.current = description;
-  }, [description]);
-
-  // Revoke object URLs on unmount
-  useEffect(() => {
+    const urls = previewUrlsRef.current;
     return () => {
-      queue.forEach((item) => {
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-      });
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+      if (finishTimerRef.current !== null) {
+        window.clearTimeout(finishTimerRef.current);
+      }
     };
-  }, [queue]);
+  }, []);
 
-  const uploadSingleItem = async (item: QueuedUploadItem) => {
-    setQueue((prev) =>
-      prev.map((q) =>
-        q.id === item.id ? { ...q, status: 'uploading', progress: 5, errorMessage: undefined } : q
-      )
-    );
-    try {
-      const result = await onUpload(
-        item.file,
-        descriptionRef.current.trim() || undefined,
-        (pct) => {
-          setQueue((prev) =>
-            prev.map((q) => (q.id === item.id ? { ...q, progress: Math.max(5, Math.min(99, pct)) } : q))
-          );
-        }
-      );
-      setQueue((prev) =>
-        prev.map((q) => (q.id === item.id ? { ...q, status: 'success', progress: 100 } : q))
-      );
-      onUploadComplete?.(result);
-    } catch (err) {
-      const msg = formatSafeErrorMessage(err, 'Upload failed.');
-      setQueue((prev) =>
-        prev.map((q) => (q.id === item.id ? { ...q, status: 'error', errorMessage: msg } : q))
-      );
-    }
-  };
-
-  const runQueue = async (itemsToRun: QueuedUploadItem[]) => {
-    if (processingRef.current || itemsToRun.length === 0) return;
-    processingRef.current = true;
-    try {
-      for (const item of itemsToRun) {
-        await uploadSingleItem(item);
-      }
-    } finally {
-      processingRef.current = false;
-    }
-  };
-
-  const enqueueFiles = (files: File[]) => {
-    const accepted: QueuedUploadItem[] = [];
-    const rejected: string[] = [];
-
-    for (const file of files) {
-      const check = validateUploadFile(file);
-      if (!check.valid) {
-        rejected.push(`"${file.name}": ${check.error || 'Exceeds 50 MB limit or unsupported format.'}`);
-        continue;
-      }
-      accepted.push({
-        id: `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        file,
-        previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
-        status: 'pending',
-        progress: 0,
-      });
-    }
-
-    if (rejected.length > 0) {
-      const errText =
-        rejected.length === 1 ? rejected[0] : `${rejected.length} files rejected — ${rejected[0]}`;
-      setInlineError(errText);
-      onValidationError?.(errText);
-    } else {
-      setInlineError(null);
-    }
-
-    if (accepted.length > 0) {
-      setQueue((prev) => [...prev, ...accepted]);
-      void runQueue(accepted);
-    }
-  };
-
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (disabled || !e.dataTransfer.files?.length) return;
-    enqueueFiles(Array.from(e.dataTransfer.files));
-  };
-
-  const handleFileInput = (e: ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files?.length) return;
-    enqueueFiles(Array.from(e.target.files));
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const handleRetryOne = (item: QueuedUploadItem) => {
-    if (disabled || item.status === 'uploading') return;
-    void uploadSingleItem(item);
-  };
-
-  const handleRemoveItem = (id: string) => {
-    setQueue((prev) => {
-      const target = prev.find((i) => i.id === id);
-      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-      return prev.filter((i) => i.id !== id);
-    });
-  };
-
-  const stats = useMemo(() => {
-    const total = queue.length;
-    const uploading = queue.filter((q) => q.status === 'uploading' || q.status === 'pending').length;
-    const succeeded = queue.filter((q) => q.status === 'success').length;
-    const failed = queue.filter((q) => q.status === 'error').length;
-    const overallPct =
-      total > 0 ? Math.round(queue.reduce((sum, item) => sum + item.progress, 0) / total) : 0;
-    const allDone = total > 0 && uploading === 0 && failed === 0 && succeeded === total;
-    return { total, uploading, succeeded, failed, overallPct, allDone };
-  }, [queue]);
-
-  const primaryButtonLabel = useMemo(() => {
-    if (stats.uploading > 0) {
-      if (stats.overallPct >= 95) return 'Finishing up…';
-      const currentIdx = Math.min(stats.total, stats.succeeded + stats.failed + 1);
-      return `Uploading ${currentIdx} of ${stats.total} (${stats.overallPct}%)`;
-    }
-    if (stats.allDone) return 'Done';
-    return 'Browse Files';
-  }, [stats]);
-
-  const handlePrimaryClick = () => {
-    if (stats.allDone) {
-      queue.forEach((item) => {
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-      });
-      setQueue([]);
-      setDescription('');
+  const syncBatchStage = useCallback(() => {
+    const statuses = Array.from(statusMapRef.current.values());
+    if (statuses.length === 0) {
+      setStage('idle');
       return;
     }
-    fileInputRef.current?.click();
+    if (statuses.some((s) => s === 'uploading' || s === 'queued')) {
+      setStage('uploading');
+      return;
+    }
+    if (statuses.some((s) => s === 'error')) {
+      setStage('error');
+      return;
+    }
+    setStage('finishing');
+    if (finishTimerRef.current !== null) {
+      window.clearTimeout(finishTimerRef.current);
+    }
+    finishTimerRef.current = window.setTimeout(() => {
+      finishTimerRef.current = null;
+      setStage('done');
+      onCompleteBatch?.();
+    }, 450);
+  }, [onCompleteBatch]);
+
+  const runSingleUpload = useCallback(
+    async (item: QueueItem, currentNote: string) => {
+      const maxBytes = maxFileSizeMB * 1024 * 1024;
+      let validationError: string | undefined;
+
+      if (item.file.size > maxBytes) {
+        validationError = `Exceeds ${maxFileSizeMB} MB limit`;
+      } else {
+        const validation = validateUploadFile(item.file);
+        if (!validation.valid) {
+          validationError = validation.error || 'Unsupported file type';
+        }
+      }
+
+      if (validationError) {
+        statusMapRef.current.set(item.id, 'error');
+        onValidationError?.(validationError);
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === item.id
+              ? { ...q, status: 'error', progress: 0, errorMsg: validationError }
+              : q
+          )
+        );
+        return false;
+      }
+
+      statusMapRef.current.set(item.id, 'uploading');
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.id === item.id ? { ...q, status: 'uploading', progress: 6, errorMsg: undefined } : q
+        )
+      );
+
+      const handleProgress = (pct: number) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        setQueue((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, progress: clamped } : q))
+        );
+      };
+
+      const trimmedNote = currentNote.trim() || undefined;
+
+      try {
+        let uploaded: unknown;
+        if (onUploadFile) {
+          uploaded = await onUploadFile(item.file, handleProgress, trimmedNote);
+        } else if (onUpload) {
+          uploaded = await onUpload(item.file, trimmedNote, handleProgress);
+        } else {
+          throw new Error('Upload handler is not configured.');
+        }
+
+        statusMapRef.current.set(item.id, 'done');
+        setQueue((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, status: 'done', progress: 100 } : q))
+        );
+        onUploadComplete?.(uploaded);
+
+        setNewlyAdded((prev) => [
+          {
+            id: item.id,
+            name: item.file.name,
+            sizeLabel: formatBytes(item.file.size),
+            previewUrl: item.previewUrl,
+            mimeType: item.file.type,
+            isNew: true,
+          },
+          ...prev,
+        ]);
+        return true;
+      } catch (err) {
+        const message = formatSafeErrorMessage(err, 'Upload failed');
+        statusMapRef.current.set(item.id, 'error');
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === item.id ? { ...q, status: 'error', errorMsg: message } : q
+          )
+        );
+        return false;
+      }
+    },
+    [maxFileSizeMB, onUpload, onUploadComplete, onUploadFile, onValidationError]
+  );
+
+  const enqueueFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      if (disabled) return;
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+
+      if (finishTimerRef.current !== null) {
+        window.clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
+
+      if (stage === 'done') {
+        statusMapRef.current.clear();
+      }
+
+      const items: QueueItem[] = files.map((file, idx) => {
+        const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
+        if (previewUrl) previewUrlsRef.current.add(previewUrl);
+        const id = `${Date.now()}-${idx}-${file.name}`;
+        statusMapRef.current.set(id, 'queued');
+        return {
+          id,
+          file,
+          previewUrl,
+          status: 'queued',
+          progress: 0,
+        };
+      });
+
+      setQueue((prev) => (stage === 'done' ? items : [...prev, ...items]));
+      setStage('uploading');
+
+      for (const item of items) {
+        await runSingleUpload(item, note);
+      }
+
+      syncBatchStage();
+    },
+    [disabled, note, runSingleUpload, stage, syncBatchStage]
+  );
+
+  const handleRetry = async (item: QueueItem) => {
+    if (disabled) return;
+    if (finishTimerRef.current !== null) {
+      window.clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = null;
+    }
+    setStage('uploading');
+    await runSingleUpload(item, note);
+    syncBatchStage();
   };
 
+  const activeItem = queue.find((q) => q.status === 'uploading');
+  const hasError = queue.some((q) => q.status === 'error');
+  const completedCount = queue.filter((q) => q.status === 'done').length;
+  const overallPct =
+    queue.length === 0
+      ? 0
+      : Math.round(queue.reduce((sum, q) => sum + q.progress, 0) / queue.length);
+
+  const mergedRecent = [
+    ...newlyAdded,
+    ...recentFiles.filter((r) => !newlyAdded.some((n) => n.name === r.name)),
+  ].slice(0, 6);
+
+  const handleResetOrBrowse = () => {
+    if (disabled) return;
+    if (stage === 'done') {
+      statusMapRef.current.clear();
+      setQueue([]);
+      setNote('');
+      setStage('idle');
+      return;
+    }
+    inputRef.current?.click();
+  };
+
+  const blueGradId = `avuCloudBlue-${uid}`;
+  const greenGradId = `avuCloudGreen-${uid}`;
+  const shineGradId = `avuCloudShine-${uid}`;
+  const visualStage = stage === 'error' ? 'idle' : stage;
+
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))',
-        gap: '1rem',
-        padding: '1rem',
-        borderRadius: '18px',
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border)',
-      }}
-    >
-      {/* LEFT PANEL: Animated Cloud Dropzone */}
+    <div className="avu-shell">
+      <input
+        ref={inputRef}
+        type="file"
+        accept={SAFE_UPLOAD_ACCEPT}
+        multiple
+        disabled={disabled}
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          if (e.target.files) void enqueueFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      {/* LEFT: INTERACTIVE CLOUD DROPZONE */}
       <div
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
+        aria-label={`Upload files to ${destinationLabel}`}
+        className={`avu-dropzone ${isDragging ? 'is-dragging' : ''} ${stage === 'done' ? 'is-done' : ''
+          } ${disabled ? 'is-disabled' : ''}`}
+        onClick={() => {
+          if (!disabled) inputRef.current?.click();
+        }}
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           if (!disabled) setIsDragging(true);
         }}
         onDragLeave={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-        }}
-        onDrop={handleDrop}
-        onClick={() => !disabled && fileInputRef.current?.click()}
-        role="button"
-        tabIndex={0}
-        aria-label="Drop files here or browse from device"
-        onKeyDown={(e) => {
-          if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
-            e.preventDefault();
-            fileInputRef.current?.click();
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setIsDragging(false);
           }
         }}
-        style={{
-          position: 'relative',
-          minHeight: '220px',
-          borderRadius: '14px',
-          border: `2px dashed ${
-            isDragging
-              ? 'var(--accent)'
-              : stats.allDone
-                ? 'var(--success, #10b981)'
-                : 'var(--border)'
-          }`,
-          background: isDragging
-            ? 'var(--accent-soft)'
-            : stats.allDone
-              ? 'rgba(16, 185, 129, 0.08)'
-              : 'var(--bg-surface)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          padding: '1.5rem',
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          transition: 'all 0.2s ease',
-          overflow: 'hidden',
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          if (!disabled && e.dataTransfer.files?.length) void enqueueFiles(e.dataTransfer.files);
         }}
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept={SAFE_UPLOAD_ACCEPT}
-          onChange={handleFileInput}
-          disabled={disabled}
-          style={{ display: 'none' }}
-        />
+        <div className="avu-top-pill">
+          <Cloud size={13} />
+          <span>Uploading to {destinationLabel}</span>
+        </div>
 
-        {/* Animated Cloud / Success State */}
         <div
-          style={{
-            width: '64px',
-            height: '64px',
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: stats.allDone
-              ? 'rgba(16, 185, 129, 0.16)'
-              : 'var(--accent-soft)',
-            color: stats.allDone ? '#10b981' : 'var(--accent)',
-            boxShadow:
-              stats.uploading > 0
-                ? '0 0 24px rgba(139, 92, 246, 0.45)'
-                : stats.allDone
-                  ? '0 0 20px rgba(16, 185, 129, 0.3)'
-                  : 'none',
-            transition: 'all 0.25s ease',
-            marginBottom: '0.85rem',
-          }}
-          className={stats.uploading > 0 ? 'animate-pulse' : ''}
+          className={`avu-stage ${stage === 'uploading' || stage === 'finishing' ? 'is-uploading' : ''} ${hasError ? 'is-error' : ''
+            } ${stage === 'done' ? 'is-done' : ''}`}
         >
-          {stats.allDone ? <CheckCircle2 size={30} /> : <UploadCloud size={30} />}
-        </div>
+          <div className="avu-sonar" />
+          <div className="avu-sonar delay" />
 
-        {/* Moving file chips animation when uploading */}
-        {stats.uploading > 0 && (
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '0.6rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {queue
-              .filter((q) => q.status === 'uploading')
-              .slice(0, 3)
-              .map((q) => (
-                <span
-                  key={q.id}
-                  className="animate-bounce"
-                  style={{
-                    fontSize: '10px',
-                    fontWeight: 600,
-                    padding: '2px 8px',
-                    borderRadius: '999px',
-                    background: 'var(--accent-soft)',
-                    color: 'var(--accent)',
-                    border: '1px solid var(--accent-border)',
-                  }}
-                >
-                  ↑ {q.file.name.slice(0, 14)}
-                </span>
-              ))}
+          {/* Vertical suction beam + flying active card */}
+          {activeItem && (
+            <>
+              <div className="avu-suction-beam" />
+              <div className="avu-flying-card" key={activeItem.id}>
+                {activeItem.previewUrl ? (
+                  <img src={activeItem.previewUrl} alt={activeItem.file.name} />
+                ) : (
+                  renderTypeIcon(activeItem.file.type)
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Glossy 3D Cloud SVG */}
+          <div className="avu-cloud-wrap">
+            <svg width="118" height="86" viewBox="0 0 118 86" fill="none">
+              <defs>
+                <linearGradient id={blueGradId} x1="59" y1="6" x2="59" y2="82" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#60A5FA" />
+                  <stop offset="1" stopColor="#2563EB" />
+                </linearGradient>
+                <linearGradient id={greenGradId} x1="59" y1="6" x2="59" y2="82" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#4ADE80" />
+                  <stop offset="1" stopColor="#16A34A" />
+                </linearGradient>
+                <linearGradient id={shineGradId} x1="59" y1="8" x2="59" y2="48" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#FFFFFF" stopOpacity="0.45" />
+                  <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+
+              <path
+                d="M31 78H88C101.807 78 113 66.807 113 53C113 40.28 103.49 29.78 91.18 28.21C87.17 15.32 75.15 6 61 6C44.9 6 31.65 18.08 29.76 33.68C17.42 35.14 8 45.65 8 58.35C8 69.2 18.3 78 31 78Z"
+                fill={stage === 'done' ? `url(#${greenGradId})` : `url(#${blueGradId})`}
+              />
+              <path
+                d="M34 72H86C96 72 104 64 104 54C104 44 96 36 86 35C83 22 73 12 61 12C48 12 37 22 35 35C24 37 16 45 16 56C16 65 24 72 34 72Z"
+                fill={`url(#${shineGradId})`}
+              />
+
+              {stage === 'done' ? (
+                <path
+                  className="avu-check-path"
+                  d="M45 50L55.5 60L75 39"
+                  stroke="#FFFFFF"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ) : (
+                <path
+                  d="M59 61V37M59 37L49 47M59 37L69 47"
+                  stroke="#FFFFFF"
+                  strokeWidth="5.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+            </svg>
+            {hasError && <span className="avu-error-badge">!</span>}
           </div>
-        )}
 
-        <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-          {stats.allDone
-            ? 'All files uploaded safely'
-            : stats.uploading > 0
-              ? 'Syncing files to Cloud Vault…'
-              : 'Drag & drop files here or Browse from your device'}
-        </div>
-        <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-          Up to 50 MB per file · Images, video, audio, PDF &amp; documents
-        </div>
-
-        {inlineError && (
-          <div style={{ marginTop: '0.65rem', fontSize: '0.74rem', color: 'var(--danger, #f87171)', fontWeight: 600 }}>
-            {inlineError}
-          </div>
-        )}
-      </div>
-
-      {/* RIGHT PANEL: Live Upload Queue */}
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: '0.75rem',
-          padding: '0.85rem',
-          borderRadius: '14px',
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border)',
-          minHeight: '220px',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            Upload Queue ({queue.length})
-          </span>
-          {stats.total > 0 && (
-            <span className="tabular-nums" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              {stats.succeeded}/{stats.total} completed
-            </span>
+          {(stage === 'idle' || stage === 'error') && (
+            <>
+              <div className="avu-drop-title">
+                {disabled ? 'Sign in to upload files' : 'Drag & drop files here'}
+              </div>
+              <div className="avu-drop-sub">
+                {disabled ? (
+                  'Cloud Media Vault requires an account'
+                ) : (
+                  <>
+                    or <span>Browse</span> from your device
+                  </>
+                )}
+              </div>
+            </>
           )}
         </div>
 
-        <div style={{ flex: 1, maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {queue.length === 0 ? (
-            <div style={{ margin: 'auto', textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-muted)', padding: '1rem 0' }}>
-              Queued files with live progress will appear here.
+        <div className="avu-footer-meta">
+          <div className="avu-format-chips">
+            <span>PNG</span>
+            <span>JPG</span>
+            <span>PDF</span>
+            <span>MP4</span>
+            <span>ZIP</span>
+          </div>
+          <span>Up to {maxFileSizeMB} MB each</span>
+        </div>
+      </div>
+
+      {/* RIGHT: LIVE UPLOAD QUEUE */}
+      <div className="avu-queue-card">
+        <div>
+          <div className="avu-queue-header">
+            <div>
+              <div className="avu-queue-title">
+                {stage === 'idle' && 'Upload files'}
+                {stage === 'uploading' && 'Uploading files'}
+                {stage === 'finishing' && 'Almost there'}
+                {stage === 'done' && 'All files uploaded'}
+                {stage === 'error' && 'Upload needs attention'}
+              </div>
+              <div className="avu-queue-sub">
+                PNG, JPG, PDF or MP4 · up to {maxFileSizeMB} MB
+              </div>
             </div>
-          ) : (
-            queue.map((item) => (
+            <span className="avu-encrypted-pill">
+              <Lock size={11} /> Encrypted
+            </span>
+          </div>
+        </div>
+
+        {queue.length === 0 ? (
+          <div className="avu-idle-stack">
+            <div className="avu-fan-cards">
+              <div className="avu-fan-card left"><FileText size={20} /></div>
+              <div className="avu-fan-card center"><ImageIcon size={22} /></div>
+              <div className="avu-fan-card right"><Film size={20} /></div>
+            </div>
+            <div className="avu-row-name">Photos, documents and videos</div>
+            <div className="avu-row-meta">Drop multiple files at a time</div>
+          </div>
+        ) : (
+          <div className="avu-queue-list">
+            {queue.map((item) => (
               <div
                 key={item.id}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '5px',
-                  padding: '8px 10px',
-                  borderRadius: '10px',
-                  background: 'var(--bg-card)',
-                  border:
-                    item.status === 'error'
-                      ? '1px solid rgba(239, 68, 68, 0.45)'
-                      : '1px solid var(--border)',
-                }}
+                className={`avu-row ${item.status === 'error' ? 'is-error' : ''}`}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                    {item.previewUrl ? (
-                      <img
-                        src={item.previewUrl}
-                        alt=""
-                        style={{ width: '28px', height: '28px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }}
-                      />
-                    ) : (
-                      getFileTypeIcon(item.file.type)
-                    )}
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        style={{
-                          fontSize: '0.78rem',
-                          fontWeight: 600,
-                          color: 'var(--text-primary)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={item.file.name}
-                      >
-                        {item.file.name}
-                      </div>
-                      <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                        {formatFileSize(item.file.size)} ·{' '}
-                        {item.status === 'success'
-                          ? 'Uploaded'
-                          : item.status === 'error'
-                            ? item.errorMessage || 'Failed'
-                            : `${item.progress}%`}
-                      </div>
-                    </div>
-                  </div>
+                {item.status === 'uploading' && (
+                  <div className="avu-row-fill" style={{ width: `${item.progress}%` }} />
+                )}
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                    {item.status === 'error' && (
-                      <button
-                        type="button"
-                        onClick={() => handleRetryOne(item)}
-                        className="btn btn-danger btn-xs"
-                        style={{ fontSize: '0.68rem', padding: '3px 8px' }}
-                      >
-                        <RotateCcw size={11} />
-                        <span>Retry</span>
-                      </button>
-                    )}
-                    {item.status !== 'uploading' && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(item.id)}
-                        aria-label={`Remove ${item.file.name}`}
-                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px' }}
-                      >
-                        <X size={14} />
-                      </button>
-                    )}
+                <div className="avu-row-thumb">
+                  {item.previewUrl ? (
+                    <img src={item.previewUrl} alt={item.file.name} />
+                  ) : (
+                    renderTypeIcon(item.file.type)
+                  )}
+                </div>
+
+                <div className="avu-row-info">
+                  <div className="avu-row-name">{item.file.name}</div>
+                  <div className={`avu-row-meta ${item.status === 'error' ? 'err' : ''}`}>
+                    {item.status === 'error'
+                      ? item.errorMsg || 'Upload failed'
+                      : `${formatBytes(item.file.size)}${item.status === 'done' ? ' · Uploaded' : ''
+                      }`}
                   </div>
                 </div>
 
-                {/* Real-time progress bar */}
-                <div style={{ height: '4px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      width: `${item.progress}%`,
-                      height: '100%',
-                      background:
-                        item.status === 'error'
-                          ? '#ef4444'
-                          : item.status === 'success'
-                            ? '#10b981'
-                            : 'var(--accent)',
-                      transition: 'width 0.15s ease',
-                    }}
-                  />
+                <div className="avu-row-right">
+                  {item.status === 'uploading' && `${item.progress}%`}
+                  {item.status === 'queued' && 'Queued'}
+                  {item.status === 'done' && <CheckCircle2 size={18} color="#16a34a" />}
+                  {item.status === 'error' && (
+                    <button
+                      type="button"
+                      className="avu-retry-btn"
+                      onClick={() => void handleRetry(item)}
+                    >
+                      <RotateCcw size={11} /> Retry
+                    </button>
+                  )}
                 </div>
               </div>
-            ))
-          )}
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <input
+            type="text"
+            className="avu-note-input"
+            placeholder="Add a short note for these files..."
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={disabled || stage === 'uploading'}
+          />
+
+          <button
+            type="button"
+            className={`avu-cta-btn is-${visualStage}`}
+            onClick={handleResetOrBrowse}
+            disabled={disabled || stage === 'uploading' || stage === 'finishing'}
+          >
+            {stage === 'uploading' && (
+              <div className="avu-cta-fill" style={{ width: `${overallPct}%` }} />
+            )}
+
+            {(stage === 'idle' || stage === 'error') && (
+              <span className="avu-cta-label">
+                <FolderOpen size={15} /> Browse files
+              </span>
+            )}
+
+            {stage === 'uploading' && (
+              <>
+                <span className="avu-cta-label">
+                  Uploading {Math.min(completedCount + 1, queue.length)} of {queue.length}
+                </span>
+                <span className="avu-cta-label">{overallPct}%</span>
+              </>
+            )}
+
+            {stage === 'finishing' && (
+              <span className="avu-cta-label">Finishing up...</span>
+            )}
+
+            {stage === 'done' && (
+              <span className="avu-cta-label">
+                <Check size={16} /> Done
+              </span>
+            )}
+          </button>
         </div>
-
-        <input
-          type="text"
-          className="input"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Optional note / description for uploaded files…"
-          style={{ fontSize: '0.78rem' }}
-        />
-
-        <button
-          type="button"
-          disabled={disabled || stats.uploading > 0}
-          onClick={handlePrimaryClick}
-          className="btn btn-primary btn-sm"
-          style={{ width: '100%', justifyContent: 'center' }}
-        >
-          {primaryButtonLabel}
-        </button>
       </div>
+
+      {/* BOTTOM: RECENT STRIP WITH SLIDE-IN "NEW" BADGES */}
+      {mergedRecent.length > 0 && (
+        <div className="avu-recent-wrap">
+          <div className="avu-recent-head">
+            <span>Recent in {destinationLabel} ({mergedRecent.length})</span>
+          </div>
+          <div className="avu-recent-grid">
+            {mergedRecent.map((item) => (
+              <div key={item.id} className={`avu-recent-card ${item.isNew ? 'is-new' : ''}`}>
+                {item.isNew && <span className="avu-new-badge">NEW</span>}
+                <div className="avu-recent-preview">
+                  {item.previewUrl ? (
+                    <img src={item.previewUrl} alt={item.name} />
+                  ) : (
+                    renderTypeIcon(item.mimeType)
+                  )}
+                </div>
+                <div className="avu-row-name">{item.name}</div>
+                <div className="avu-row-meta">{item.sizeLabel}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
-}
+};
+
+export default AnimatedVaultUploader;
