@@ -50,7 +50,7 @@ interface VaultContextType {
   editingCollection: VaultCollection | null;
   setEditingCollection: (col: VaultCollection | null) => void;
   // Actions
-  addResource: (data: Partial<VaultResource>) => Promise<VaultResource>;
+  addResource: (data: Partial<VaultResource> & { note?: string }) => Promise<VaultResource>;
   editResource: (resource: VaultResource) => Promise<VaultResource>;
   removeResource: (id: string) => Promise<void>;
   toggleFavourite: (id: string) => Promise<void>;
@@ -150,8 +150,14 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
 
   // Resource Actions
   const addResource = useCallback(
-    async (data: Partial<VaultResource>): Promise<VaultResource> => {
-      const created = await createVaultResource(data, userId);
+    async (data: Partial<VaultResource> & { note?: string }): Promise<VaultResource> => {
+      const trimmedNote = data.note?.trim() || undefined;
+      const normalized: Partial<VaultResource> = {
+        ...data,
+        description: data.description?.trim() || trimmedNote,
+        notes: data.notes?.trim() || trimmedNote,
+      };
+      const created = await createVaultResource(normalized, userId);
       setResources((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
       return created;
     },

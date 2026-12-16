@@ -62,6 +62,19 @@ export default function UploadsPage({
     return uploads.reduce((sum, u) => sum + (u.fileSize || 0), 0);
   }, [uploads]);
 
+  const recentVaultFiles = useMemo(
+    () =>
+      uploads.slice(0, 6).map((u) => ({
+        id: u.id,
+        name: u.fileName,
+        sizeLabel: formatFileSize(u.fileSize),
+        previewUrl: u.category === 'image' ? u.signedUrl : undefined,
+        mimeType: u.mimeType,
+        note: u.description,
+      })),
+    [uploads]
+  );
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {
       all: uploads.length,
@@ -311,6 +324,8 @@ export default function UploadsPage({
                 setNewlyUploadedIds((prev) => new Set(prev).add(id));
               }
             }}
+            recentFiles={recentVaultFiles}
+            destinationLabel="Digital Vault"
             disabled={!user}
             onValidationError={onValidationError}
           />

@@ -2,7 +2,8 @@
 // This module is UI-framework-agnostic. All DB interactions go here.
 
 import { openDB, type IDBPDatabase } from 'idb';
-import type { AppData, AppSettings, Task, RoadmapMilestone, Project, DailyRecord, ScheduleEntry, Note } from '../types';
+import type { AppData, AppSettings, Task, RoadmapMilestone, Project, DailyRecord, ScheduleEntry, Note, UserUpload } from '../types';
+import type { VaultResource } from '../types/vault';
 import { DEFAULT_LIFE_AREAS, DEFAULT_APPEARANCE, DEFAULT_AI_SETTINGS, DEFAULT_PERSONALIZATION } from '../types';
 import { getSupabase } from '../services/supabaseClient';
 
@@ -46,7 +47,7 @@ function dbRowToObject(row: any): any {
 }
 
 const DB_NAME = 'lifemap-db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const STORES = {
   settings: 'settings',
@@ -62,6 +63,8 @@ const STORES = {
   contentItems: 'contentItems',
   healthEntries: 'healthEntries',
   weeklyReviews: 'weeklyReviews',
+  uploads: 'uploads',
+  vaultResources: 'vaultResources',
 } as const;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
@@ -140,6 +143,16 @@ function getDB(): Promise<IDBPDatabase> {
         if (!db.objectStoreNames.contains(STORES.weeklyReviews)) {
           const wr = db.createObjectStore(STORES.weeklyReviews, { keyPath: 'id' });
           wr.createIndex('weekStart', 'weekStart');
+        }
+        // Media vault uploads
+        if (!db.objectStoreNames.contains(STORES.uploads)) {
+          const ups = db.createObjectStore(STORES.uploads, { keyPath: 'id' });
+          ups.createIndex('createdAt', 'createdAt');
+        }
+        // Digital vault resources
+        if (!db.objectStoreNames.contains(STORES.vaultResources)) {
+          const vr = db.createObjectStore(STORES.vaultResources, { keyPath: 'id' });
+          vr.createIndex('userId', 'userId');
         }
       },
     });
@@ -271,6 +284,71 @@ export async function saveProject(project: Project): Promise<void> {
 export async function deleteProject(id: string): Promise<void> {
   const db = await getDB();
   await db.delete(STORES.projects, id);
+}
+
+// ─── Media Vault Uploads & Digital Vault Resources ────────────────────────────
+
+export async function getAllUploads(): Promise<UserUpload[]> {
+  if (typeof indexedDB === 'undefined') return [];
+  const db = await getDB();
+  const all = (await db.getAll(STORES.uploads)) as UserUpload[];
+  return all.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+export async function saveUploadRecord(upload: UserUpload): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  await db.put(STORES.uploads, upload);
+}
+
+export async function deleteUploadRecord(id: string): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  await db.delete(STORES.uploads, id);
+}
+
+export async function replaceAllUploads(uploads: UserUpload[]): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  const tx = db.transaction(STORES.uploads, 'readwrite');
+  await tx.store.clear();
+  for (const item of uploads) {
+    await tx.store.put(item);
+  }
+  await tx.done;
+}
+
+export async function getVaultResourcesByUser(userId: string): Promise<VaultResource[]> {
+  if (typeof indexedDB === 'undefined') return [];
+  const db = await getDB();
+  const all = (await db.getAllFromIndex(STORES.vaultResources, 'userId', userId)) as VaultResource[];
+  return all.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+export async function saveVaultResourceRecord(resource: VaultResource): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  await db.put(STORES.vaultResources, resource);
+}
+
+export async function deleteVaultResourceRecord(id: string): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  await db.delete(STORES.vaultResources, id);
+}
+
+export async function replaceUserVaultResources(userId: string, resources: VaultResource[]): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  const tx = db.transaction(STORES.vaultResources, 'readwrite');
+  const existingKeys = await tx.store.index('userId').getAllKeys(userId);
+  for (const key of existingKeys) {
+    await tx.store.delete(key);
+  }
+  for (const item of resources) {
+    await tx.store.put(item);
+  }
+  await tx.done;
 }
 
 // ─── Generic store helpers ────────────────────────────────────────────────────

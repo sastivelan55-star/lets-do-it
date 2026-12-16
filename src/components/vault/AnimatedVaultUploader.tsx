@@ -21,6 +21,7 @@ export interface RecentVaultItem {
   sizeLabel: string;
   previewUrl?: string;
   mimeType?: string;
+  note?: string;
   isNew?: boolean;
 }
 
@@ -28,6 +29,7 @@ interface QueueItem {
   id: string;
   file: File;
   previewUrl?: string;
+  note?: string;
   status: 'queued' | 'uploading' | 'error' | 'done';
   progress: number;
   errorMsg?: string;
@@ -88,8 +90,13 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [note, setNote] = useState('');
+  const noteRef = useRef(note);
   const [stage, setStage] = useState<'idle' | 'uploading' | 'finishing' | 'done' | 'error'>('idle');
   const [newlyAdded, setNewlyAdded] = useState<RecentVaultItem[]>([]);
+
+  useEffect(() => {
+    noteRef.current = note;
+  }, [note]);
 
   // Cleanup object URLs and pending timers only on unmount
   useEffect(() => {
@@ -187,13 +194,24 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
         );
         onUploadComplete?.(uploaded);
 
+        const uploadedMeta = uploaded as
+          | { id?: string; description?: string; notes?: string; note?: string }
+          | null
+          | undefined;
+        const resolvedNote =
+          uploadedMeta?.description?.trim() ||
+          uploadedMeta?.notes?.trim() ||
+          uploadedMeta?.note?.trim() ||
+          trimmedNote;
+
         setNewlyAdded((prev) => [
           {
-            id: item.id,
+            id: uploadedMeta?.id || item.id,
             name: item.file.name,
             sizeLabel: formatBytes(item.file.size),
             previewUrl: item.previewUrl,
             mimeType: item.file.type,
+            note: resolvedNote,
             isNew: true,
           },
           ...prev,
@@ -228,6 +246,8 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
         statusMapRef.current.clear();
       }
 
+      const activeNote = noteRef.current;
+
       const items: QueueItem[] = files.map((file, idx) => {
         const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
         if (previewUrl) previewUrlsRef.current.add(previewUrl);
@@ -237,6 +257,7 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
           id,
           file,
           previewUrl,
+          note: activeNote,
           status: 'queued',
           progress: 0,
         };
@@ -246,12 +267,12 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
       setStage('uploading');
 
       for (const item of items) {
-        await runSingleUpload(item, note);
+        await runSingleUpload(item, item.note ?? activeNote);
       }
 
       syncBatchStage();
     },
-    [disabled, note, runSingleUpload, stage, syncBatchStage]
+    [disabled, runSingleUpload, stage, syncBatchStage]
   );
 
   const handleRetry = async (item: QueueItem) => {
@@ -261,7 +282,8 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
       finishTimerRef.current = null;
     }
     setStage('uploading');
-    await runSingleUpload(item, note);
+    const retryNote = noteRef.current.trim() ? noteRef.current : (item.note || '');
+    await runSingleUpload(item, retryNote);
     syncBatchStage();
   };
 
@@ -275,7 +297,9 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
 
   const mergedRecent = [
     ...newlyAdded,
-    ...recentFiles.filter((r) => !newlyAdded.some((n) => n.name === r.name)),
+    ...recentFiles.filter(
+      (r) => !newlyAdded.some((n) => n.id === r.id || n.name === r.name)
+    ),
   ].slice(0, 6);
 
   const handleResetOrBrowse = () => {
@@ -592,8 +616,13 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
                     renderTypeIcon(item.mimeType)
                   )}
                 </div>
-                <div className="avu-row-name">{item.name}</div>
+                <div className="avu-row-name" title={item.name}>{item.name}</div>
                 <div className="avu-row-meta">{item.sizeLabel}</div>
+                {item.note && (
+                  <div className="avu-recent-note" title={item.note}>
+                    {item.note}
+                  </div>
+                )}
               </div>
             ))}
           </div>

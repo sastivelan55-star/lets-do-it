@@ -44,6 +44,11 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
   const typeConfig = RESOURCE_TYPE_CONFIG[resource.resourceType] || RESOURCE_TYPE_CONFIG.other;
   const collection = collections.find((c) => c.id === resource.collectionId);
   const safeResourceUrl = sanitizeExternalUrl(resource.url);
+  const displayNote =
+    resource.description?.trim() ||
+    (resource.resourceType !== 'note' ? resource.notes?.trim() : undefined) ||
+    undefined;
+  const fileSizeLabel = resource.fileSize ? formatBytes(resource.fileSize) : undefined;
 
   const handleCopyCode = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -159,19 +164,28 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                 • {resource.domain}
               </span>
             )}
+            {fileSizeLabel && (
+              <span style={{ color: '#94a3b8', fontSize: '0.75rem', flexShrink: 0 }}>
+                • {fileSizeLabel}
+              </span>
+            )}
           </div>
-          {resource.description && (
+          {displayNote && (
             <p
+              title={displayNote}
               style={{
-                margin: 0,
-                color: 'rgba(203, 213, 225, 0.65)',
+                margin: '2px 0 0 0',
+                color: 'rgba(203, 213, 225, 0.72)',
                 fontSize: '0.78rem',
-                whiteSpace: 'nowrap',
+                lineHeight: 1.35,
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
                 overflow: 'hidden',
-                textOverflow: 'ellipsis',
+                wordBreak: 'break-word',
               }}
             >
-              {resource.description}
+              {displayNote}
             </p>
           )}
         </div>
@@ -664,8 +678,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
 
         {/* Title */}
         <h3
+          title={resource.title}
           style={{
-            margin: '0 0 0.35rem 0',
+            margin: fileSizeLabel ? '0 0 0.2rem 0' : '0 0 0.35rem 0',
             fontSize: '0.88rem',
             fontWeight: 700,
             color: '#f8fafc',
@@ -679,9 +694,22 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
           {resource.title}
         </h3>
 
-        {/* Description Snippet */}
-        {resource.description && (
+        {fileSizeLabel && (
+          <div
+            style={{
+              fontSize: '0.7rem',
+              color: 'rgba(148, 163, 184, 0.8)',
+              marginBottom: displayNote ? '0.35rem' : '0.45rem',
+            }}
+          >
+            {fileSizeLabel}
+          </div>
+        )}
+
+        {/* Description / Note Snippet */}
+        {displayNote && (
           <p
+            title={displayNote}
             style={{
               margin: '0 0 0.55rem 0',
               color: 'rgba(203, 213, 225, 0.72)',
@@ -691,9 +719,10 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
               WebkitLineClamp: 2,
               WebkitBoxOrient: 'vertical',
               overflow: 'hidden',
+              wordBreak: 'break-word',
             }}
           >
-            {resource.description}
+            {displayNote}
           </p>
         )}
 

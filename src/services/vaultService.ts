@@ -3,6 +3,12 @@
 import { getSupabase } from './supabaseClient';
 import type { VaultResource, VaultCollection, VaultResourceType } from '../types/vault';
 import { logSafeError } from '../utils/errorUtils';
+import {
+  getVaultResourcesByUser,
+  saveVaultResourceRecord,
+  deleteVaultResourceRecord,
+  replaceUserVaultResources,
+} from '../db/storage';
 
 const STORAGE_PREFIX = 'lifeos_vault';
 
@@ -482,6 +488,7 @@ export async function fetchVaultResources(userId?: string | null): Promise<Vault
       if (!error && data && data.length > 0) {
         const cloudResources = (data as DbVaultResourceRow[]).map(dbRowToResource);
         saveLocalResources(cloudResources, userId);
+        void replaceUserVaultResources(userId, cloudResources).catch(() => {});
         return cloudResources;
       }
     } catch (err) {
@@ -490,7 +497,18 @@ export async function fetchVaultResources(userId?: string | null): Promise<Vault
   }
 
   if (local.length > 0) {
+    void replaceUserVaultResources(userId || 'guest', local).catch(() => {});
     return local;
+  }
+
+  try {
+    const idbResources = await getVaultResourcesByUser(userId || 'guest');
+    if (idbResources.length > 0) {
+      saveLocalResources(idbResources, userId);
+      return idbResources;
+    }
+  } catch {
+    // Ignore IndexedDB unavailability in restricted environments
   }
 
   // Seed with sample resources if completely empty
@@ -507,15 +525,18 @@ export async function fetchVaultResources(userId?: string | null): Promise<Vault
 }
 
 export async function createVaultResource(
-  data: Partial<VaultResource>,
+  data: Partial<VaultResource> & { note?: string },
   userId: string
 ): Promise<VaultResource> {
   const now = new Date().toISOString();
+  const fallbackNote = data.note?.trim() || undefined;
+  const resolvedDescription = data.description?.trim() || fallbackNote;
+  const resolvedNotes = data.notes?.trim() || fallbackNote;
   const newRes: VaultResource = {
     id: data.id || `res_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     userId,
     title: data.title?.trim() || 'Untitled Resource',
-    description: data.description,
+    description: resolvedDescription,
     resourceType: data.resourceType || 'link',
     url: data.url,
     filePath: data.filePath,
@@ -526,7 +547,7 @@ export async function createVaultResource(
     domain: data.domain,
     collectionId: data.collectionId,
     tags: Array.isArray(data.tags) ? data.tags : [],
-    notes: data.notes,
+    notes: resolvedNotes,
     codeContent: data.codeContent,
     codeLanguage: data.codeLanguage,
     isFavourite: Boolean(data.isFavourite),
@@ -537,9 +558,10 @@ export async function createVaultResource(
     updatedAt: now,
   };
 
-  // 1. Save locally immediately
+  // 1. Save locally immediately (localStorage + IndexedDB)
   const existing = loadLocalResources(userId);
   saveLocalResources([newRes, ...existing], userId);
+  void saveVaultResourceRecord(newRes).catch(() => {});
 
   // 2. Cloud sync if Supabase configured
   const supabase = getSupabase();
@@ -560,6 +582,9 @@ export async function createVaultResource(
         const saved = dbRowToResource(cloudData as DbVaultResourceRow);
         const updatedLocal = loadLocalResources(userId).map((r) => (r.id === newRes.id ? saved : r));
         saveLocalResources(updatedLocal, userId);
+        void deleteVaultResourceRecord(newRes.id)
+          .then(() => saveVaultResourceRecord(saved))
+          .catch(() => {});
         return saved;
       } else if (error) {
         logSafeError('createVaultResource insert error', error);
@@ -581,12 +606,13 @@ export async function updateVaultResource(
     updatedAt: new Date().toISOString(),
   };
 
-  // 1. Update local
+  // 1. Update local (localStorage + IndexedDB)
   const existing = loadLocalResources(userId);
   saveLocalResources(
     existing.map((r) => (r.id === updated.id ? updated : r)),
     userId
   );
+  void saveVaultResourceRecord(updated).catch(() => {});
 
   // 2. Cloud sync
   const supabase = getSupabase();
@@ -611,6 +637,7 @@ export async function deleteVaultResource(id: string, userId: string): Promise<v
   // 1. Delete locally
   const existing = loadLocalResources(userId);
   saveLocalResources(existing.filter((r) => r.id !== id), userId);
+  void deleteVaultResourceRecord(id).catch(() => {});
 
   // 2. Cloud delete
   const supabase = getSupabase();

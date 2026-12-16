@@ -202,28 +202,30 @@ export default function UploadCard({
           {upload.fileName}
         </p>
 
+        <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
+          <span>{formatFileSize(upload.fileSize)}</span>
+          <span>{formattedDate}</span>
+        </div>
+
         {upload.description && (
           <p
             title={upload.description}
             style={{
               fontSize: 'var(--text-xs)',
               color: 'var(--text-secondary)',
-              margin: '0 0 6px 0',
+              margin: '6px 0 0 0',
+              lineHeight: 1.35,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               display: '-webkit-box',
               WebkitLineClamp: 2,
               WebkitBoxOrient: 'vertical',
+              wordBreak: 'break-word',
             }}
           >
             {upload.description}
           </p>
         )}
-
-        <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-          <span>{formatFileSize(upload.fileSize)}</span>
-          <span>{formattedDate}</span>
-        </div>
       </div>
 
       {/* Action Bar */}

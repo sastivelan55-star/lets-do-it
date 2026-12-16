@@ -16,6 +16,7 @@ import {
   collectionToDbRow,
   loadLocalResources,
   saveLocalResources,
+  createVaultResource,
   DEFAULT_COLLECTIONS,
   type DbVaultResourceRow,
   type DbVaultCollectionRow,
@@ -209,5 +210,22 @@ describe('Vault Persistence & DB Row Mapping', () => {
     expect(names).toContain('Design Inspiration');
     expect(names).toContain('Development & Code');
     expect(names).toContain('Watch Later');
+  });
+
+  it('persists note into description and notes when creating a vault resource', async () => {
+    const created = await createVaultResource(
+      {
+        title: 'Q4 Tax Receipt.pdf',
+        resourceType: 'document',
+        fileSize: 20480,
+        note: '  Reimbursement receipt for travel  ',
+      },
+      'guest'
+    );
+
+    expect(created.description).toBe('Reimbursement receipt for travel');
+    expect(created.notes).toBe('Reimbursement receipt for travel');
+    const stored = loadLocalResources('guest');
+    expect(stored[0].description).toBe('Reimbursement receipt for travel');
   });
 });

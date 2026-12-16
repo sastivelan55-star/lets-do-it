@@ -109,6 +109,10 @@ import {
   deleteProject,
   getAllDailyRecords,
   saveDailyRecord,
+  getAllUploads,
+  saveUploadRecord,
+  deleteUploadRecord,
+  replaceAllUploads,
   getDefaultSettings,
   exportAllData,
   importAllData,
@@ -955,9 +959,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // 4. Process Uploads
         if (uploadsRes.status === 'fulfilled') {
           setUploads(uploadsRes.value);
+          replaceAllUploads(uploadsRes.value).catch(() => { });
         } else {
           logSafeError('Load User Uploads', uploadsRes.reason);
-          setUploads([]);
+          const cachedUploads = await getAllUploads().catch(() => []);
+          setUploads(cachedUploads.filter((u) => u.userId === user.id));
         }
 
         // 5. Process Communication Sessions
@@ -1030,7 +1036,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         // Fallback to local storage (Guest mode or Supabase not configured)
         setSyncStatus('offline');
-        const [localTasks, localSchedules, localNotes, localComm, localProjects, localMilestones, localRecords, localSettings] =
+        const [localTasks, localSchedules, localNotes, localComm, localProjects, localMilestones, localRecords, localUploads, localSettings] =
           await Promise.all([
             getAllTasks(),
             getAllSchedules(),
@@ -1039,12 +1045,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             getAllProjects(),
             getAllMilestones(),
             getAllDailyRecords(),
+            getAllUploads(),
             getSettings(),
           ]);
         setAllTasks(localTasks);
         setSchedules(localSchedules);
         setNotes(localNotes);
-        setUploads([]);
+        setUploads(user ? localUploads.filter((u) => u.userId === user.id) : []);
         setCommunicationSessions(localComm);
         setProjects(localProjects.length > 0 ? localProjects : INITIAL_PROJECTS);
         setMilestones(localMilestones.length > 0 ? localMilestones : INITIAL_MILESTONES);
@@ -2637,6 +2644,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const saved = await uploadUserFile(file, user.id, description, onProgress);
         setUploads((prev) => [saved, ...prev]);
+        saveUploadRecord(saved).catch(() => { });
         setSyncStatus('synced');
         return saved;
       } catch (err: unknown) {
@@ -2663,6 +2671,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSyncStatus('syncing');
       try {
         await deleteUserUpload(upload, user.id);
+        deleteUploadRecord(upload.id).catch(() => { });
         setSyncStatus('synced');
       } catch (err: unknown) {
         if (originalUpload) {
@@ -2692,6 +2701,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const updated = await updateUserUploadMetadata(id, user.id, updates);
         setUploads((prev) => prev.map((u) => (u.id === id ? updated : u)));
+        saveUploadRecord(updated).catch(() => { });
         setSyncStatus('synced');
       } catch (err: unknown) {
         if (originalUpload) {

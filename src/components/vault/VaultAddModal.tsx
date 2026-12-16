@@ -220,7 +220,7 @@ export default function VaultAddModal({
             const uploadRes = await uploadUserFile(
               selectedFile,
               user.id,
-              description,
+              description.trim() || notes.trim() || undefined,
               (percent: number) => setUploadProgress(percent)
             );
             uploadedFilePath = uploadRes.filePath;
