@@ -467,7 +467,7 @@ function ProjectCard({
   onMoveTask: (task: Task) => void;
   aiSettings?: { provider?: 'openai' | 'gemini'; model?: string };
 }) {
-  const { uploads, uploadFile } = useApp();
+  const { uploads, uploadFile, updateUpload } = useApp();
   const projectDeliverables = useMemo(
     () =>
       uploads.filter((u) =>
@@ -961,6 +961,14 @@ function ProjectCard({
                   onProgress
                 )
               }
+              onUpdateFileNote={(fileId, note) =>
+                updateUpload(fileId, {
+                  description: note
+                    ? `[Project:${project.id}] ${note}`
+                    : `[Project:${project.id}] Deliverable`,
+                })
+              }
+              destinationLabel={project.name}
             />
           </div>
         </div>

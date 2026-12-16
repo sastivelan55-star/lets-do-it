@@ -45,10 +45,25 @@ export default function UploadCard({
   onEdit,
   onDelete,
 }: UploadCardProps) {
-  const { getDownloadUrl } = useApp();
+  const { getDownloadUrl, updateUpload } = useApp();
   const [signedUrl, setSignedUrl] = useState<string | undefined>(upload.signedUrl);
   const [isLoadingUrl, setIsLoadingUrl] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isEditingNote, setIsEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [isSavingNote, setIsSavingNote] = useState(false);
+
+  const handleSaveInlineNote = async (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
+    if (isSavingNote) return;
+    setIsSavingNote(true);
+    try {
+      await updateUpload(upload.id, { description: noteDraft.trim() });
+      setIsEditingNote(false);
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
 
   // Lazy-load thumbnail URL for images
   useEffect(() => {
@@ -207,24 +222,86 @@ export default function UploadCard({
           <span>{formattedDate}</span>
         </div>
 
-        {upload.description && (
-          <p
-            title={upload.description}
-            style={{
-              fontSize: 'var(--text-xs)',
-              color: 'var(--text-secondary)',
-              margin: '6px 0 0 0',
-              lineHeight: 1.35,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              wordBreak: 'break-word',
-            }}
-          >
-            {upload.description}
-          </p>
+        {isEditingNote ? (
+          <form onSubmit={handleSaveInlineNote} style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
+            <input
+              type="text"
+              className="input"
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setIsEditingNote(false);
+                }
+              }}
+              placeholder="Add a short note..."
+              autoFocus
+              disabled={isSavingNote}
+              style={{ fontSize: 'var(--text-xs)', padding: '5px 8px', minHeight: '30px' }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="submit"
+                disabled={isSavingNote}
+                className="btn btn-primary btn-xs"
+                style={{ fontSize: '0.7rem', padding: '3px 9px' }}
+              >
+                {isSavingNote ? 'Saving…' : 'Save'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingNote(false)}
+                className="btn btn-secondary btn-xs"
+                style={{ fontSize: '0.7rem', padding: '3px 9px' }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div style={{ marginTop: '6px' }}>
+            {upload.description && (
+              <p
+                title={upload.description}
+                style={{
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-secondary)',
+                  margin: '0 0 4px 0',
+                  lineHeight: 1.35,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  wordBreak: 'break-word',
+                }}
+              >
+                {upload.description}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setNoteDraft(upload.description || '');
+                setIsEditingNote(true);
+              }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
+                fontSize: '0.71rem',
+                fontWeight: 600,
+                color: 'var(--accent)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <Edit2 size={10} />
+              <span>{upload.description ? 'Edit note' : '+ Add note'}</span>
+            </button>
+          </div>
         )}
       </div>
 

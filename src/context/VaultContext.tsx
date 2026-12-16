@@ -52,6 +52,7 @@ interface VaultContextType {
   // Actions
   addResource: (data: Partial<VaultResource> & { note?: string }) => Promise<VaultResource>;
   editResource: (resource: VaultResource) => Promise<VaultResource>;
+  updateResourceNote: (id: string, note: string) => Promise<VaultResource | undefined>;
   removeResource: (id: string) => Promise<void>;
   toggleFavourite: (id: string) => Promise<void>;
   toggleArchive: (id: string) => Promise<void>;
@@ -174,6 +175,21 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       return updated;
     },
     [userId, detailResource]
+  );
+
+  const updateResourceNote = useCallback(
+    async (id: string, note: string): Promise<VaultResource | undefined> => {
+      const target = resources.find((r) => r.id === id);
+      if (!target) return undefined;
+      const trimmed = note.trim() || undefined;
+      const updatedPayload: VaultResource = {
+        ...target,
+        description: trimmed,
+        notes: target.resourceType !== 'note' ? trimmed : target.notes,
+      };
+      return editResource(updatedPayload);
+    },
+    [resources, editResource]
   );
 
   const removeResource = useCallback(
@@ -387,6 +403,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     setEditingCollection,
     addResource,
     editResource,
+    updateResourceNote,
     removeResource,
     toggleFavourite,
     toggleArchive,

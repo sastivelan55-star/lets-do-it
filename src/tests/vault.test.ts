@@ -17,6 +17,7 @@ import {
   loadLocalResources,
   saveLocalResources,
   createVaultResource,
+  updateVaultResource,
   DEFAULT_COLLECTIONS,
   type DbVaultResourceRow,
   type DbVaultCollectionRow,
@@ -227,5 +228,31 @@ describe('Vault Persistence & DB Row Mapping', () => {
     expect(created.notes).toBe('Reimbursement receipt for travel');
     const stored = loadLocalResources('guest');
     expect(stored[0].description).toBe('Reimbursement receipt for travel');
+  });
+
+  it('updates file note/description cleanly on existing vault resources', async () => {
+    const created = await createVaultResource(
+      {
+        title: 'Screenshot.png',
+        resourceType: 'image',
+        fileSize: 4096,
+      },
+      'guest'
+    );
+    expect(created.description).toBeUndefined();
+
+    const updated = await updateVaultResource(
+      {
+        ...created,
+        description: 'Uploaded first, note added right after',
+        notes: 'Uploaded first, note added right after',
+      },
+      'guest'
+    );
+
+    expect(updated.description).toBe('Uploaded first, note added right after');
+    expect(updated.notes).toBe('Uploaded first, note added right after');
+    const stored = loadLocalResources('guest');
+    expect(stored[0].description).toBe('Uploaded first, note added right after');
   });
 });

@@ -324,6 +324,9 @@ export default function UploadsPage({
                 setNewlyUploadedIds((prev) => new Set(prev).add(id));
               }
             }}
+            onUpdateFileNote={async (fileId, note) => {
+              await updateUpload(fileId, { description: note });
+            }}
             recentFiles={recentVaultFiles}
             destinationLabel="Digital Vault"
             disabled={!user}

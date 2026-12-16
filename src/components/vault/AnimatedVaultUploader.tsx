@@ -49,6 +49,7 @@ export interface AnimatedVaultUploaderProps {
     note?: string
   ) => Promise<unknown>;
   onUploadComplete?: (uploaded: unknown) => void;
+  onUpdateFileNote?: (fileId: string, note: string) => Promise<void> | void;
   recentFiles?: RecentVaultItem[];
   maxFileSizeMB?: number;
   destinationLabel?: string;
@@ -74,6 +75,7 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
   onUpload,
   onUploadFile,
   onUploadComplete,
+  onUpdateFileNote,
   recentFiles = [],
   maxFileSizeMB = 50,
   destinationLabel = 'Digital Vault',
@@ -84,7 +86,11 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlsRef = useRef<Set<string>>(new Set());
   const statusMapRef = useRef<Map<string, QueueItem['status']>>(new Map());
+  const batchRecordsRef = useRef<
+    Array<{ queueId: string; uploadedId?: string; syncedNote: string }>
+  >([]);
   const finishTimerRef = useRef<number | null>(null);
+  const noteDebounceTimerRef = useRef<number | null>(null);
   const uid = useId().replace(/:/g, '');
 
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -92,6 +98,7 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
   const [note, setNote] = useState('');
   const noteRef = useRef(note);
   const [stage, setStage] = useState<'idle' | 'uploading' | 'finishing' | 'done' | 'error'>('idle');
+  const [isSavingNote, setIsSavingNote] = useState(false);
   const [newlyAdded, setNewlyAdded] = useState<RecentVaultItem[]>([]);
 
   useEffect(() => {
@@ -106,6 +113,9 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
       urls.clear();
       if (finishTimerRef.current !== null) {
         window.clearTimeout(finishTimerRef.current);
+      }
+      if (noteDebounceTimerRef.current !== null) {
+        window.clearTimeout(noteDebounceTimerRef.current);
       }
     };
   }, []);
@@ -198,15 +208,22 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
           | { id?: string; description?: string; notes?: string; note?: string }
           | null
           | undefined;
+        const resolvedId = uploadedMeta?.id || item.id;
         const resolvedNote =
           uploadedMeta?.description?.trim() ||
           uploadedMeta?.notes?.trim() ||
           uploadedMeta?.note?.trim() ||
           trimmedNote;
 
+        batchRecordsRef.current.push({
+          queueId: item.id,
+          uploadedId: uploadedMeta?.id,
+          syncedNote: resolvedNote || '',
+        });
+
         setNewlyAdded((prev) => [
           {
-            id: uploadedMeta?.id || item.id,
+            id: resolvedId,
             name: item.file.name,
             sizeLabel: formatBytes(item.file.size),
             previewUrl: item.previewUrl,
@@ -216,6 +233,18 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
           },
           ...prev,
         ]);
+
+        // If user edited the note while this file was in flight, sync immediately
+        const latestTrimmed = noteRef.current.trim();
+        if (uploadedMeta?.id && latestTrimmed && latestTrimmed !== (resolvedNote || '') && onUpdateFileNote) {
+          void Promise.resolve(onUpdateFileNote(uploadedMeta.id, latestTrimmed)).then(() => {
+            const rec = batchRecordsRef.current.find((r) => r.queueId === item.id);
+            if (rec) rec.syncedNote = latestTrimmed;
+            setNewlyAdded((prev) =>
+              prev.map((n) => (n.id === resolvedId ? { ...n, note: latestTrimmed } : n))
+            );
+          }).catch(() => {});
+        }
         return true;
       } catch (err) {
         const message = formatSafeErrorMessage(err, 'Upload failed');
@@ -228,7 +257,7 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
         return false;
       }
     },
-    [maxFileSizeMB, onUpload, onUploadComplete, onUploadFile, onValidationError]
+    [maxFileSizeMB, onUpdateFileNote, onUpload, onUploadComplete, onUploadFile, onValidationError]
   );
 
   const enqueueFiles = useCallback(
@@ -244,9 +273,8 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
 
       if (stage === 'done') {
         statusMapRef.current.clear();
+        batchRecordsRef.current = [];
       }
-
-      const activeNote = noteRef.current;
 
       const items: QueueItem[] = files.map((file, idx) => {
         const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
@@ -257,7 +285,7 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
           id,
           file,
           previewUrl,
-          note: activeNote,
+          note: noteRef.current,
           status: 'queued',
           progress: 0,
         };
@@ -267,13 +295,85 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
       setStage('uploading');
 
       for (const item of items) {
-        await runSingleUpload(item, item.note ?? activeNote);
+        await runSingleUpload(item, noteRef.current);
       }
 
       syncBatchStage();
     },
     [disabled, runSingleUpload, stage, syncBatchStage]
   );
+
+  const flushBatchNoteUpdates = useCallback(
+    async (rawNote: string) => {
+      if (noteDebounceTimerRef.current !== null) {
+        window.clearTimeout(noteDebounceTimerRef.current);
+        noteDebounceTimerRef.current = null;
+      }
+
+      const trimmed = rawNote.trim();
+      const batch = batchRecordsRef.current;
+      if (batch.length === 0) return;
+
+      const batchIds = new Set(
+        batch.flatMap((entry) =>
+          entry.uploadedId ? [entry.uploadedId, entry.queueId] : [entry.queueId]
+        )
+      );
+
+      setNewlyAdded((prev) =>
+        prev.map((n) =>
+          batchIds.has(n.id) ? { ...n, note: trimmed || undefined } : n
+        )
+      );
+
+      if (!onUpdateFileNote) return;
+
+      const pendingUpdates = batch.filter(
+        (entry) => entry.uploadedId && entry.syncedNote !== trimmed
+      );
+      if (pendingUpdates.length === 0) return;
+
+      setIsSavingNote(true);
+      try {
+        await Promise.all(
+          pendingUpdates.map(async (entry) => {
+            if (!entry.uploadedId) return;
+            await onUpdateFileNote(entry.uploadedId, trimmed);
+            entry.syncedNote = trimmed;
+          })
+        );
+      } finally {
+        setIsSavingNote(false);
+      }
+    },
+    [onUpdateFileNote]
+  );
+
+  const handleNoteChange = (nextValue: string) => {
+    noteRef.current = nextValue;
+    setNote(nextValue);
+
+    if (batchRecordsRef.current.length === 0) return;
+
+    const trimmed = nextValue.trim();
+    const batchIds = new Set(
+      batchRecordsRef.current.flatMap((entry) =>
+        entry.uploadedId ? [entry.uploadedId, entry.queueId] : [entry.queueId]
+      )
+    );
+    setNewlyAdded((prev) =>
+      prev.map((n) =>
+        batchIds.has(n.id) ? { ...n, note: trimmed || undefined } : n
+      )
+    );
+
+    if (noteDebounceTimerRef.current !== null) {
+      window.clearTimeout(noteDebounceTimerRef.current);
+    }
+    noteDebounceTimerRef.current = window.setTimeout(() => {
+      void flushBatchNoteUpdates(noteRef.current);
+    }, 350);
+  };
 
   const handleRetry = async (item: QueueItem) => {
     if (disabled) return;
@@ -302,11 +402,19 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
     ),
   ].slice(0, 6);
 
-  const handleResetOrBrowse = () => {
-    if (disabled) return;
+  const handleResetOrBrowse = async () => {
+    if (disabled || isSavingNote) return;
     if (stage === 'done') {
+      try {
+        await flushBatchNoteUpdates(noteRef.current);
+      } catch (err) {
+        onValidationError?.(formatSafeErrorMessage(err, 'Failed to save file note'));
+        return;
+      }
       statusMapRef.current.clear();
+      batchRecordsRef.current = [];
       setQueue([]);
+      noteRef.current = '';
       setNote('');
       setStage('idle');
       return;
@@ -557,15 +665,26 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
             className="avu-note-input"
             placeholder="Add a short note for these files..."
             value={note}
-            onChange={(e) => setNote(e.target.value)}
-            disabled={disabled || stage === 'uploading'}
+            onChange={(e) => handleNoteChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && batchRecordsRef.current.length > 0) {
+                e.preventDefault();
+                void flushBatchNoteUpdates(noteRef.current);
+              }
+            }}
+            onBlur={() => {
+              if (batchRecordsRef.current.length > 0) {
+                void flushBatchNoteUpdates(noteRef.current);
+              }
+            }}
+            disabled={disabled}
           />
 
           <button
             type="button"
             className={`avu-cta-btn is-${visualStage}`}
-            onClick={handleResetOrBrowse}
-            disabled={disabled || stage === 'uploading' || stage === 'finishing'}
+            onClick={() => void handleResetOrBrowse()}
+            disabled={disabled || isSavingNote || stage === 'uploading' || stage === 'finishing'}
           >
             {stage === 'uploading' && (
               <div className="avu-cta-fill" style={{ width: `${overallPct}%` }} />
@@ -592,7 +711,7 @@ export const AnimatedVaultUploader: React.FC<AnimatedVaultUploaderProps> = ({
 
             {stage === 'done' && (
               <span className="avu-cta-label">
-                <Check size={16} /> Done
+                <Check size={16} /> {isSavingNote ? 'Saving note...' : 'Done'}
               </span>
             )}
           </button>

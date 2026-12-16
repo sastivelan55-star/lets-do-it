@@ -2700,8 +2700,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSyncStatus('syncing');
       try {
         const updated = await updateUserUploadMetadata(id, user.id, updates);
-        setUploads((prev) => prev.map((u) => (u.id === id ? updated : u)));
-        saveUploadRecord(updated).catch(() => { });
+        const updatedWithUrl: UserUpload = {
+          ...updated,
+          signedUrl: updated.signedUrl ?? originalUpload?.signedUrl,
+        };
+        setUploads((prev) => prev.map((u) => (u.id === id ? updatedWithUrl : u)));
+        saveUploadRecord(updatedWithUrl).catch(() => { });
         setSyncStatus('synced');
       } catch (err: unknown) {
         if (originalUpload) {

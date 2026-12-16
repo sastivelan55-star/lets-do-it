@@ -30,6 +30,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
     toggleFavourite,
     toggleArchive,
     removeResource,
+    updateResourceNote,
     viewResource,
     setEditingResource,
     setIsAddModalOpen,
@@ -40,6 +41,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [isEditingInlineNote, setIsEditingInlineNote] = useState(false);
+  const [inlineNoteDraft, setInlineNoteDraft] = useState('');
+  const [isSavingInlineNote, setIsSavingInlineNote] = useState(false);
 
   const typeConfig = RESOURCE_TYPE_CONFIG[resource.resourceType] || RESOURCE_TYPE_CONFIG.other;
   const collection = collections.find((c) => c.id === resource.collectionId);
@@ -49,6 +53,25 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
     (resource.resourceType !== 'note' ? resource.notes?.trim() : undefined) ||
     undefined;
   const fileSizeLabel = resource.fileSize ? formatBytes(resource.fileSize) : undefined;
+
+  const openInlineNoteEditor = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setInlineNoteDraft(displayNote || '');
+    setIsEditingInlineNote(true);
+  };
+
+  const handleSaveInlineNote = async (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    e?.preventDefault();
+    if (isSavingInlineNote) return;
+    setIsSavingInlineNote(true);
+    try {
+      await updateResourceNote(resource.id, inlineNoteDraft);
+      setIsEditingInlineNote(false);
+    } finally {
+      setIsSavingInlineNote(false);
+    }
+  };
 
   const handleCopyCode = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -106,7 +129,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
           padding: '0.75rem 1rem',
           borderRadius: '14px',
           background: isHovered ? 'var(--bg-surface-2)' : 'var(--bg-surface)',
-          border: `1px solid ${isHovered ? 'rgba(168, 85, 247, 0.4)' : 'rgba(255, 255, 255, 0.06)'}`,
+          border: `1px solid ${isHovered ? 'var(--accent-border)' : 'var(--border)'}`,
           cursor: 'pointer',
           transition: 'all 0.2s ease',
           marginBottom: '0.5rem',
@@ -148,8 +171,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span
+              title={resource.title}
               style={{
-                color: '#f8fafc',
+                color: 'var(--text-primary)',
                 fontSize: '0.9rem',
                 fontWeight: 600,
                 whiteSpace: 'nowrap',
@@ -160,33 +184,100 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
               {resource.title}
             </span>
             {resource.domain && (
-              <span style={{ color: '#94a3b8', fontSize: '0.75rem', flexShrink: 0 }}>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', flexShrink: 0 }}>
                 • {resource.domain}
               </span>
             )}
             {fileSizeLabel && (
-              <span style={{ color: '#94a3b8', fontSize: '0.75rem', flexShrink: 0 }}>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', flexShrink: 0 }}>
                 • {fileSizeLabel}
               </span>
             )}
           </div>
-          {displayNote && (
-            <p
-              title={displayNote}
-              style={{
-                margin: '2px 0 0 0',
-                color: 'rgba(203, 213, 225, 0.72)',
-                fontSize: '0.78rem',
-                lineHeight: 1.35,
-                display: '-webkit-box',
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-                wordBreak: 'break-word',
-              }}
+          {isEditingInlineNote ? (
+            <form
+              onSubmit={handleSaveInlineNote}
+              onClick={(e) => e.stopPropagation()}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}
             >
-              {displayNote}
-            </p>
+              <input
+                type="text"
+                className="input"
+                value={inlineNoteDraft}
+                onChange={(e) => setInlineNoteDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setIsEditingInlineNote(false);
+                  }
+                }}
+                placeholder="Add a short note..."
+                autoFocus
+                disabled={isSavingInlineNote}
+                style={{ fontSize: '0.76rem', padding: '4px 8px', minHeight: '28px', flex: 1 }}
+              />
+              <button
+                type="submit"
+                disabled={isSavingInlineNote}
+                className="btn btn-primary btn-xs"
+                style={{ fontSize: '0.7rem', padding: '3px 8px' }}
+              >
+                {isSavingInlineNote ? 'Saving…' : 'Save'}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsEditingInlineNote(false);
+                }}
+                className="btn btn-ghost btn-xs"
+                style={{ fontSize: '0.7rem', padding: '3px 6px' }}
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginTop: '2px' }}>
+              {displayNote ? (
+                <p
+                  title={displayNote}
+                  style={{
+                    margin: 0,
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.78rem',
+                    lineHeight: 1.35,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                    wordBreak: 'break-word',
+                    flex: 1,
+                  }}
+                >
+                  {displayNote}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                onClick={openInlineNoteEditor}
+                title={displayNote ? 'Edit note' : 'Add note'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '1px 4px',
+                  fontSize: '0.7rem',
+                  color: 'var(--accent)',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px',
+                }}
+              >
+                <Edit2 size={10} />
+                {!displayNote && <span>Add note</span>}
+              </button>
+            </div>
           )}
         </div>
 
@@ -228,7 +319,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
           >
             <Star
               size={16}
-              color={resource.isFavourite ? '#facc15' : 'rgba(255,255,255,0.3)'}
+              color={resource.isFavourite ? '#facc15' : 'var(--text-muted)'}
               fill={resource.isFavourite ? '#facc15' : 'transparent'}
             />
           </button>
@@ -242,13 +333,13 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: 'rgba(255,255,255,0.4)',
+                color: 'var(--text-muted)',
                 cursor: 'pointer',
                 padding: '4px',
                 display: 'flex',
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = '#c084fc')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,0.4)')}
+              onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--accent)')}
+              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
             >
               <ExternalLink size={15} />
             </a>
@@ -269,13 +360,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
       }}
       style={{
         borderRadius: '14px',
-        background: isHovered
-          ? 'linear-gradient(180deg, rgba(28, 20, 58, 0.8) 0%, rgba(16, 12, 34, 0.75) 100%)'
-          : 'linear-gradient(180deg, rgba(18, 14, 38, 0.65) 0%, rgba(12, 9, 26, 0.6) 100%)',
-        border: `1px solid ${isHovered ? 'rgba(168, 85, 247, 0.45)' : 'rgba(168, 85, 247, 0.16)'}`,
-        boxShadow: isHovered
-          ? '0 10px 28px rgba(0, 0, 0, 0.4), 0 0 16px rgba(168, 85, 247, 0.16)'
-          : '0 4px 16px rgba(0, 0, 0, 0.25)',
+        background: isHovered ? 'var(--bg-surface-2)' : 'var(--bg-surface)',
+        border: `1px solid ${isHovered ? 'var(--accent-border)' : 'var(--border)'}`,
+        boxShadow: isHovered ? 'var(--shadow-md)' : 'var(--shadow-sm)',
         transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
         transform: isHovered ? 'translateY(-2px)' : 'translateY(0)',
         cursor: 'pointer',
@@ -374,9 +461,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
         /* Code Snippet Preview Area */
         <div
           style={{
-            background: 'var(--bg-surface-2)',
+            background: '#0f172a',
             padding: '0.75rem',
-            borderBottom: '1px solid rgba(168, 85, 247, 0.15)',
+            borderBottom: '1px solid var(--border)',
             fontFamily: 'Fira Code, monospace',
             fontSize: '0.72rem',
             color: '#a7f3d0',
@@ -426,10 +513,10 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
         /* Note Preview Area */
         <div
           style={{
-            background: 'rgba(234, 179, 8, 0.06)',
+            background: 'var(--warning-soft)',
             padding: '0.75rem',
-            borderBottom: '1px solid rgba(234, 179, 8, 0.2)',
-            color: '#fef08a',
+            borderBottom: '1px solid var(--warning-border)',
+            color: 'var(--warning)',
             fontSize: '0.76rem',
             maxHeight: '85px',
             overflow: 'hidden',
@@ -470,7 +557,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                 style={{
                   fontSize: '0.72rem',
                   fontWeight: 600,
-                  color: '#94a3b8',
+                  color: 'var(--text-muted)',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -516,7 +603,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
             >
               <Star
                 size={14}
-                color={resource.isFavourite ? '#facc15' : 'rgba(255,255,255,0.35)'}
+                color={resource.isFavourite ? '#facc15' : 'var(--text-muted)'}
                 fill={resource.isFavourite ? '#facc15' : 'transparent'}
               />
             </button>
@@ -531,13 +618,13 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                 style={{
                   background: 'transparent',
                   border: 'none',
-                  color: 'rgba(255,255,255,0.4)',
+                  color: 'var(--text-muted)',
                   cursor: 'pointer',
                   padding: '3px',
                   display: 'flex',
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = '#c084fc')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,0.4)')}
+                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--accent)')}
+                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
               >
                 <ExternalLink size={14} />
               </a>
@@ -552,7 +639,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: 'rgba(255,255,255,0.45)',
+                color: 'var(--text-muted)',
                 cursor: 'pointer',
                 padding: '3px',
                 display: 'flex',
@@ -570,12 +657,12 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                   right: 0,
                   marginTop: '4px',
                   zIndex: 30,
-                  background: '#150f2e',
-                  border: '1px solid rgba(168, 85, 247, 0.35)',
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-strong)',
                   borderRadius: '12px',
                   padding: '0.35rem',
                   minWidth: '150px',
-                  boxShadow: '0 12px 32px rgba(0,0,0,0.7)',
+                  boxShadow: 'var(--shadow-lg)',
                 }}
               >
                 <button
@@ -589,15 +676,15 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                     borderRadius: '8px',
                     background: 'transparent',
                     border: 'none',
-                    color: '#f8fafc',
+                    color: 'var(--text-primary)',
                     fontSize: '0.8rem',
                     cursor: 'pointer',
                     textAlign: 'left',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(168, 85, 247, 0.15)')}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--accent-soft)')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
-                  <Edit2 size={13} color="#c084fc" />
+                  <Edit2 size={13} color="var(--accent)" />
                   <span>Edit Resource</span>
                 </button>
 
@@ -613,12 +700,12 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                       borderRadius: '8px',
                       background: 'transparent',
                       border: 'none',
-                      color: copiedLink ? '#34d399' : '#f8fafc',
+                      color: copiedLink ? 'var(--success)' : 'var(--text-primary)',
                       fontSize: '0.8rem',
                       cursor: 'pointer',
                       textAlign: 'left',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(168, 85, 247, 0.15)')}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--accent-soft)')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
                     {copiedLink ? <Check size={13} /> : <Copy size={13} />}
@@ -637,15 +724,15 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                     borderRadius: '8px',
                     background: 'transparent',
                     border: 'none',
-                    color: '#cbd5e1',
+                    color: 'var(--text-secondary)',
                     fontSize: '0.8rem',
                     cursor: 'pointer',
                     textAlign: 'left',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(168, 85, 247, 0.15)')}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--accent-soft)')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
-                  <Archive size={13} color="#94a3b8" />
+                  <Archive size={13} color="var(--text-muted)" />
                   <span>{resource.isArchived ? 'Unarchive' : 'Archive'}</span>
                 </button>
 
@@ -683,7 +770,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
             margin: fileSizeLabel ? '0 0 0.2rem 0' : '0 0 0.35rem 0',
             fontSize: '0.88rem',
             fontWeight: 700,
-            color: '#f8fafc',
+            color: 'var(--text-primary)',
             lineHeight: 1.35,
             display: '-webkit-box',
             WebkitLineClamp: 2,
@@ -698,7 +785,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
           <div
             style={{
               fontSize: '0.7rem',
-              color: 'rgba(148, 163, 184, 0.8)',
+              color: 'var(--text-muted)',
               marginBottom: displayNote ? '0.35rem' : '0.45rem',
             }}
           >
@@ -706,24 +793,91 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
           </div>
         )}
 
-        {/* Description / Note Snippet */}
-        {displayNote && (
-          <p
-            title={displayNote}
-            style={{
-              margin: '0 0 0.55rem 0',
-              color: 'rgba(203, 213, 225, 0.72)',
-              fontSize: '0.78rem',
-              lineHeight: 1.35,
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-              wordBreak: 'break-word',
-            }}
+        {/* Description / Note Snippet + Inline Editor */}
+        {isEditingInlineNote ? (
+          <form
+            onSubmit={handleSaveInlineNote}
+            onClick={(e) => e.stopPropagation()}
+            style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '0.55rem' }}
           >
-            {displayNote}
-          </p>
+            <input
+              type="text"
+              className="input"
+              value={inlineNoteDraft}
+              onChange={(e) => setInlineNoteDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setIsEditingInlineNote(false);
+                }
+              }}
+              placeholder="Add a short note..."
+              autoFocus
+              disabled={isSavingInlineNote}
+              style={{ fontSize: '0.76rem', padding: '5px 8px', minHeight: '30px' }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="submit"
+                disabled={isSavingInlineNote}
+                className="btn btn-primary btn-xs"
+                style={{ fontSize: '0.7rem', padding: '3px 9px' }}
+              >
+                {isSavingInlineNote ? 'Saving…' : 'Save'}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsEditingInlineNote(false);
+                }}
+                className="btn btn-secondary btn-xs"
+                style={{ fontSize: '0.7rem', padding: '3px 9px' }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div style={{ marginBottom: '0.55rem' }}>
+            {displayNote && (
+              <p
+                title={displayNote}
+                style={{
+                  margin: '0 0 0.25rem 0',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.78rem',
+                  lineHeight: 1.35,
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                  wordBreak: 'break-word',
+                }}
+              >
+                {displayNote}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={openInlineNoteEditor}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
+                fontSize: '0.71rem',
+                fontWeight: 600,
+                color: 'var(--accent)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <Edit2 size={10} />
+              <span>{displayNote ? 'Edit note' : '+ Add note'}</span>
+            </button>
+          </div>
         )}
 
         <div style={{ marginTop: 'auto' }}>
@@ -751,20 +905,21 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                     gap: '0.15rem',
                     padding: '0.1rem 0.4rem',
                     borderRadius: '5px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    color: 'rgba(226, 232, 240, 0.75)',
+                    background: 'var(--bg-surface-2)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
                     fontSize: '0.68rem',
                     fontWeight: 500,
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.color = '#c084fc';
-                    e.currentTarget.style.background = 'rgba(168, 85, 247, 0.15)';
+                    e.currentTarget.style.color = 'var(--accent)';
+                    e.currentTarget.style.background = 'var(--accent-soft)';
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.color = 'rgba(226, 232, 240, 0.75)';
-                    e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
+                    e.currentTarget.style.color = 'var(--text-secondary)';
+                    e.currentTarget.style.background = 'var(--bg-surface-2)';
                   }}
                 >
                   <Tag size={9} />
@@ -772,7 +927,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                 </span>
               ))}
               {resource.tags.length > 3 && (
-                <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.4)' }}>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
                   +{resource.tags.length - 3}
                 </span>
               )}
@@ -786,9 +941,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
               alignItems: 'center',
               justifyContent: 'space-between',
               paddingTop: '0.5rem',
-              borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+              borderTop: '1px solid var(--border-subtle)',
               fontSize: '0.72rem',
-              color: 'rgba(148, 163, 184, 0.7)',
+              color: 'var(--text-muted)',
             }}
           >
             {collection ? (

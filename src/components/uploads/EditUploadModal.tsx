@@ -37,7 +37,7 @@ export default function EditUploadModal({
     try {
       await onSave(upload.id, {
         fileName: fileName.trim(),
-        description: description.trim() || undefined,
+        description: description.trim(),
       });
       onClose();
     } catch (err: unknown) {
