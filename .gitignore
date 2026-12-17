@@ -16,6 +16,9 @@ dist-ssr
 .env.*.local
 .env.*
 !.env.example
+!news-backend/.env.example
+*.pem
+*.key
 
 # Editor directories and files
 .vscode/*

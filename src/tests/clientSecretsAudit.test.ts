@@ -105,4 +105,33 @@ describe('Client-Side Secret Exposure Guardrails', () => {
       if (origViteOpenai === undefined) delete env.VITE_OPENAI_API_KEY; else env.VITE_OPENAI_API_KEY = origViteOpenai;
     }
   });
+
+  it('root and news-backend .gitignore ignore env files and private key material while .env.example files contain placeholders only', () => {
+    const rootDir = path.resolve(import.meta.dirname, '../..');
+    const rootIgnore = fs.readFileSync(path.join(rootDir, '.gitignore'), 'utf8');
+    const backendIgnore = fs.readFileSync(path.join(rootDir, 'news-backend', '.gitignore'), 'utf8');
+
+    for (const rule of ['.env', '.env.local', '.env.*.local', '*.pem', '*.key']) {
+      expect(rootIgnore).toContain(rule);
+      expect(backendIgnore).toContain(rule);
+    }
+
+    const rootEnvExample = fs.readFileSync(path.join(rootDir, '.env.example'), 'utf8');
+    for (const requiredKey of [
+      'VITE_SUPABASE_URL=',
+      'VITE_SUPABASE_ANON_KEY=',
+      'GEMINI_API_KEY=',
+      'OPENAI_API_KEY=',
+    ]) {
+      expect(rootEnvExample).toContain(requiredKey);
+    }
+
+    const backendEnvExample = fs.readFileSync(path.join(rootDir, 'news-backend', '.env.example'), 'utf8');
+    for (const envContent of [rootEnvExample, backendEnvExample]) {
+      expect(envContent).not.toMatch(/AIza[0-9A-Za-z_-]{20,}/);
+      expect(envContent).not.toMatch(/sk-[A-Za-z0-9_-]{20,}/);
+      expect(envContent).not.toMatch(/sb_secret_[A-Za-z0-9_-]{8,}/);
+      expect(envContent).not.toContain('eyJhbGci');
+    }
+  });
 });
