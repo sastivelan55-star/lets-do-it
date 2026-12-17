@@ -1122,8 +1122,8 @@ export async function handleAiRequest(
     return { success: false, error: validation.error };
   }
   const body = validation.request;
-  const rawOpenaiKey = getServerEnv('OPENAI_API_KEY') || getServerEnv('VITE_OPENAI_API_KEY');
-  const rawGeminiKey = getServerEnv('GEMINI_API_KEY') || getServerEnv('VITE_GEMINI_API_KEY');
+  const rawOpenaiKey = getServerEnv('OPENAI_API_KEY');
+  const rawGeminiKey = getServerEnv('GEMINI_API_KEY');
   const openaiKey = isValidConfiguredKey(rawOpenaiKey) ? rawOpenaiKey : '';
   const geminiKey = isValidConfiguredKey(rawGeminiKey) ? rawGeminiKey : '';
 

@@ -7,13 +7,10 @@ import { handleHttpNewsRequest } from './api/news.ts'
 const SERVER_ENV_KEYS = [
   'GEMINI_API_KEY',
   'OPENAI_API_KEY',
-  'VITE_GEMINI_API_KEY',
-  'VITE_OPENAI_API_KEY',
   'SUPABASE_URL',
   'VITE_SUPABASE_URL',
   'SUPABASE_ANON_KEY',
   'VITE_SUPABASE_ANON_KEY',
-  'SUPABASE_SERVICE_ROLE_KEY',
 ] as const;
 
 function hydrateServerProcessEnv(mode: string, rootDir: string): void {
@@ -94,6 +91,7 @@ function aiApiPlugin(): Plugin {
 }
 
 export default defineConfig({
+  envPrefix: 'VITE_',
   plugins: [
     tailwindcss(),
     react(),

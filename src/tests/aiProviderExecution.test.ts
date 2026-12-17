@@ -29,9 +29,7 @@ describe('AI Provider Configuration, Routing, Error Handling & Fallback', () => 
     }
     Object.assign(envRef, origEnv);
     delete envRef.GEMINI_API_KEY;
-    delete envRef.VITE_GEMINI_API_KEY;
     delete envRef.OPENAI_API_KEY;
-    delete envRef.VITE_OPENAI_API_KEY;
     delete envRef.SUPABASE_URL;
     delete envRef.VITE_SUPABASE_URL;
     delete envRef.SUPABASE_ANON_KEY;
