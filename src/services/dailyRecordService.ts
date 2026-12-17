@@ -1,5 +1,5 @@
 // LifeMap — Cloud Daily Records Service (Supabase PostgreSQL with RLS + Offline IndexedDB Mirroring)
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { DailyRecord } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
 import { getAllDailyRecords, saveDailyRecord as saveLocalDailyRecord } from '../db/storage';
@@ -89,12 +89,19 @@ export async function saveCloudDailyRecord(record: DailyRecord, userId: string):
   await saveLocalDailyRecord(record);
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return record;
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('saveCloudDailyRecord blocked (unauthenticated/expired session)', authCheck.error);
+    return record;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
   try {
-    const payload = dailyRecordToDbRow(record, userId);
+    const payload = dailyRecordToDbRow(record, verifiedUserId);
     const { data, error } = await supabase
       .from('daily_records')
       .upsert(payload, { onConflict: 'user_id,date' })

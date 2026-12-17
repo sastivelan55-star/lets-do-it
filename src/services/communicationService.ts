@@ -1,5 +1,5 @@
 // Communication Session Service — Practice and Attendance Tracking
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { CommunicationSession } from '../types';
 import { logSafeError } from '../utils/errorUtils';
 import { getAllFromStore, saveToStore, deleteFromStore } from '../db/storage';
@@ -108,18 +108,24 @@ export async function createCommunicationSession(
   };
 
   const supabase = getSupabase();
-  if (supabase && userId) {
-    const dbRow = sessionToDbRow(fullSession, userId);
-    const { data, error } = await supabase
-      .from('communication_sessions')
-      .insert(dbRow)
-      .select()
-      .single();
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      const dbRow = sessionToDbRow(fullSession, verifiedUserId);
+      const { data, error } = await supabase
+        .from('communication_sessions')
+        .insert(dbRow)
+        .select()
+        .single();
 
-    if (!error && data) {
-      const created = dbRowToSession(data as DbCommunicationSessionRow);
-      await saveToStore(DB_STORE, created);
-      return created;
+      if (!error && data) {
+        const created = dbRowToSession(data as DbCommunicationSessionRow);
+        await saveToStore(DB_STORE, created);
+        return created;
+      }
+    } else {
+      logSafeError('createCommunicationSession blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 
@@ -138,13 +144,19 @@ export async function updateCommunicationSession(
   };
 
   const supabase = getSupabase();
-  if (supabase && userId) {
-    const dbRow = sessionToDbRow(updated, userId);
-    await supabase
-      .from('communication_sessions')
-      .update(dbRow)
-      .eq('id', session.id)
-      .eq('user_id', userId);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      const dbRow = sessionToDbRow(updated, verifiedUserId);
+      await supabase
+        .from('communication_sessions')
+        .update(dbRow)
+        .eq('id', session.id)
+        .eq('user_id', verifiedUserId);
+    } else {
+      logSafeError('updateCommunicationSession blocked (unauthenticated/expired session)', authCheck.error);
+    }
   }
 
   await saveToStore(DB_STORE, updated);
@@ -156,12 +168,18 @@ export async function deleteCommunicationSession(
   userId?: string
 ): Promise<void> {
   const supabase = getSupabase();
-  if (supabase && userId) {
-    await supabase
-      .from('communication_sessions')
-      .delete()
-      .eq('id', id)
-      .eq('user_id', userId);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      await supabase
+        .from('communication_sessions')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', verifiedUserId);
+    } else {
+      logSafeError('deleteCommunicationSession blocked (unauthenticated/expired session)', authCheck.error);
+    }
   }
 
   await deleteFromStore(DB_STORE, id);

@@ -1,5 +1,5 @@
 // LifeMap — Cloud User Settings Service (Supabase PostgreSQL with RLS + Offline IndexedDB Mirroring)
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { AppSettings } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
 import { getSettings as getLocalSettings, saveSettings as saveLocalSettings, getDefaultSettings } from '../db/storage';
@@ -60,13 +60,20 @@ export async function saveCloudSettings(settings: AppSettings, userId: string): 
   await saveLocalSettings(settings);
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return settings;
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('saveCloudSettings blocked (unauthenticated/expired session)', authCheck.error);
+    return settings;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
   try {
     const payload = {
-      user_id: userId,
+      user_id: verifiedUserId,
       settings,
       updated_at: new Date().toISOString(),
     };

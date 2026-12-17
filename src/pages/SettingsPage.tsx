@@ -1497,7 +1497,14 @@ function AiProvidersSettings({
       await runConfigCheck();
       const res = await testAiConnection(provider, model);
       setTestResult(res);
-      if (res.providerConfigured) {
+      if (res.requiresAuth) {
+        setStatus({
+          success: false,
+          requiresAuth: true,
+          error: res.error,
+          providerConfigured: { openai: false, gemini: false },
+        });
+      } else if (res.providerConfigured) {
         setStatus({
           success: true,
           providerConfigured: res.providerConfigured,
@@ -1587,8 +1594,8 @@ function AiProvidersSettings({
               Credential Status
             </div>
             <div style={{ marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-              <span className={`badge ${isSelectedConfigured ? 'badge-success' : 'badge-warning'}`}>
-                {status ? (isSelectedConfigured ? 'Configured on Server' : 'Key Missing') : 'Checking…'}
+              <span className={`badge ${status?.requiresAuth ? 'badge-warning' : isSelectedConfigured ? 'badge-success' : 'badge-warning'}`}>
+                {status ? (status.requiresAuth ? 'Sign In Required' : isSelectedConfigured ? 'Configured on Server' : 'Key Missing') : 'Checking…'}
               </span>
               {isFallbackReady && (
                 <span className="badge badge-info" title="Automatic secondary failover is ready">
@@ -1617,7 +1624,9 @@ function AiProvidersSettings({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '8px' }}>
               <strong style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>Google Gemini</strong>
-              {status?.providerConfigured?.gemini ? (
+              {status?.requiresAuth ? (
+                <span className="badge badge-warning">Sign In Required</span>
+              ) : status?.providerConfigured?.gemini ? (
                 <span className="badge badge-success">Available</span>
               ) : (
                 <span className="badge badge-warning">Key Missing</span>
@@ -1644,7 +1653,9 @@ function AiProvidersSettings({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '8px' }}>
               <strong style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>OpenAI</strong>
-              {status?.providerConfigured?.openai ? (
+              {status?.requiresAuth ? (
+                <span className="badge badge-warning">Sign In Required</span>
+              ) : status?.providerConfigured?.openai ? (
                 <span className="badge badge-success">Available</span>
               ) : (
                 <span className="badge badge-warning">Key Missing</span>
@@ -1730,7 +1741,16 @@ function AiProvidersSettings({
             </div>
           )}
 
-          {!testResult && status && !isSelectedConfigured && (
+          {!testResult && status && status.requiresAuth && (
+            <div className="alert alert-warning" role="status" style={{ marginBottom: '0.85rem' }}>
+              <span>
+                <strong>Account Sign-In Required.</strong>{' '}
+                {status.error || 'Sign in with a valid account session to check live AI provider configuration and run connection tests.'}
+              </span>
+            </div>
+          )}
+
+          {!testResult && status && !status.requiresAuth && !isSelectedConfigured && (
             <div className="alert alert-warning" role="status" style={{ marginBottom: '0.85rem' }}>
               <span>
                 <strong>{formatProviderDisplayName(provider)} is not configured.</strong>{' '}

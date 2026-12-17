@@ -1,5 +1,5 @@
 // Cloud Note Service (Supabase PostgreSQL with RLS)
-import { getSupabase } from './supabaseClient';
+import { getSupabase, requireValidCloudSession } from './supabaseClient';
 import type { Note } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 
@@ -68,8 +68,9 @@ export async function createCloudNote(
 ): Promise<Note> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
-  const insertPayload = noteToDbRow(noteData, userId);
+  const insertPayload = noteToDbRow(noteData, verifiedUserId);
   // Ensure non-UUID client ids (e.g. from local nanoid) are stripped so Postgres generates a valid UUID
   if (
     insertPayload.id &&
@@ -95,15 +96,16 @@ export async function createCloudNote(
 export async function updateCloudNote(note: Note, userId: string): Promise<Note> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
-  const updatePayload = noteToDbRow(note, userId);
+  const updatePayload = noteToDbRow(note, verifiedUserId);
   delete updatePayload.id; // Primary key should not be in update set
 
   const { data, error } = await supabase
     .from('notes')
     .update(updatePayload)
     .eq('id', note.id)
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .select()
     .single();
 
@@ -118,12 +120,13 @@ export async function updateCloudNote(note: Note, userId: string): Promise<Note>
 export async function deleteCloudNote(noteId: string, userId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { error } = await supabase
     .from('notes')
     .delete()
     .eq('id', noteId)
-    .eq('user_id', userId);
+    .eq('user_id', verifiedUserId);
 
   if (error) {
     logSafeError('Delete note', error);

@@ -1,6 +1,6 @@
 // Life OS — Grocery List Storage, Cloud Synchronization & Mobile Transfer Service
 import type { GroceryItem, GroceryList } from '../types/grocery';
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import { logSafeError } from '../utils/errorUtils';
 
 const STORAGE_PREFIX = 'lifeos_groceries_';
@@ -348,11 +348,21 @@ export async function syncGroceryDataToCloud(
     return { success: false, schemaMissing: false, error: 'User is not logged into cloud account' };
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    return {
+      success: false,
+      schemaMissing: false,
+      error: authCheck.error || 'Authentication session expired. Please sign in again.',
+    };
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
   try {
     // Upsert Lists
     const listRows = data.lists.map((l) => ({
       id: l.id,
-      user_id: userId,
+      user_id: verifiedUserId,
       name: l.name,
       color: l.color || '#10b981',
       icon: l.icon || 'ShoppingCart',
@@ -374,7 +384,7 @@ export async function syncGroceryDataToCloud(
     if (data.items.length > 0) {
       const itemRows = data.items.map((i) => ({
         id: i.id,
-        user_id: userId,
+        user_id: verifiedUserId,
         list_id: i.listId,
         name: i.name,
         quantity: i.quantity,
@@ -408,8 +418,13 @@ export async function syncGroceryDataToCloud(
 export async function deleteCloudGroceryItem(userId: string, itemId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase || !userId || userId === 'guest') return;
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('deleteCloudGroceryItem blocked (unauthenticated/expired session)', authCheck.error);
+    return;
+  }
   try {
-    await supabase.from('grocery_items').delete().eq('id', itemId).eq('user_id', userId);
+    await supabase.from('grocery_items').delete().eq('id', itemId).eq('user_id', authCheck.userId || userId);
   } catch (err) {
     logSafeError('deleteCloudGroceryItem', err);
   }
@@ -418,8 +433,13 @@ export async function deleteCloudGroceryItem(userId: string, itemId: string): Pr
 export async function deleteCloudGroceryList(userId: string, listId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase || !userId || userId === 'guest') return;
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('deleteCloudGroceryList blocked (unauthenticated/expired session)', authCheck.error);
+    return;
+  }
   try {
-    await supabase.from('grocery_lists').delete().eq('id', listId).eq('user_id', userId);
+    await supabase.from('grocery_lists').delete().eq('id', listId).eq('user_id', authCheck.userId || userId);
   } catch (err) {
     logSafeError('deleteCloudGroceryList', err);
   }
@@ -428,11 +448,16 @@ export async function deleteCloudGroceryList(userId: string, listId: string): Pr
 export async function deleteCloudPurchasedItems(userId: string, listId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase || !userId || userId === 'guest') return;
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('deleteCloudPurchasedItems blocked (unauthenticated/expired session)', authCheck.error);
+    return;
+  }
   try {
     await supabase
       .from('grocery_items')
       .delete()
-      .eq('user_id', userId)
+      .eq('user_id', authCheck.userId || userId)
       .eq('list_id', listId)
       .eq('is_purchased', true);
   } catch (err) {

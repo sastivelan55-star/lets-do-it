@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient';
+import { supabase, ensureActiveSupabaseSession } from './supabaseClient';
 
 export interface RegisteredPushDevice {
   id: string;
@@ -67,8 +67,12 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 async function getAccessToken(): Promise<string | null> {
   if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
+  const authCheck = await ensureActiveSupabaseSession({
+    requireUserMatch: false,
+    leewaySeconds: 30,
+    client: supabase,
+  });
+  return authCheck.valid ? authCheck.accessToken : null;
 }
 
 export async function fetchPushState(): Promise<{

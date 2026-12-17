@@ -1,5 +1,5 @@
 // LifeMap — Cloud Project Service (Supabase PostgreSQL with RLS + Offline IndexedDB Mirroring)
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { Project, ProjectStatus, ProjectTask, ProjectMilestone, TaskPriority } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
 import { getAllProjects, saveProject as saveLocalProject, deleteProject as deleteLocalProject } from '../db/storage';
@@ -116,12 +116,19 @@ export async function createCloudProject(project: Project, userId: string): Prom
   await saveLocalProject(project);
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return project;
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('createCloudProject blocked (unauthenticated/expired session)', authCheck.error);
+    return project;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
   try {
-    const payload = projectToDbRow(project, userId);
+    const payload = projectToDbRow(project, verifiedUserId);
     const { data, error } = await supabase
       .from('projects')
       .upsert(payload, { onConflict: 'id' })
@@ -145,18 +152,25 @@ export async function updateCloudProject(project: Project, userId: string): Prom
   await saveLocalProject(updated);
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return updated;
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('updateCloudProject blocked (unauthenticated/expired session)', authCheck.error);
+    return updated;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
   try {
-    const payload = projectToDbRow(updated, userId);
+    const payload = projectToDbRow(updated, verifiedUserId);
     delete payload.id;
     await supabase
       .from('projects')
       .update(payload)
       .eq('id', updated.id)
-      .eq('user_id', userId);
+      .eq('user_id', verifiedUserId);
   } catch (err) {
     logSafeError('updateCloudProject', err);
   }
@@ -168,14 +182,21 @@ export async function deleteCloudProject(id: string, userId: string): Promise<vo
   await deleteLocalProject(id);
 
   const supabase = getSupabase();
-  if (!supabase || !userId) return;
+  if (!supabase || !userId || userId === 'guest') return;
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('deleteCloudProject blocked (unauthenticated/expired session)', authCheck.error);
+    return;
+  }
+  const verifiedUserId = authCheck.userId || userId;
 
   try {
     await supabase
       .from('projects')
       .delete()
       .eq('id', id)
-      .eq('user_id', userId);
+      .eq('user_id', verifiedUserId);
   } catch (err) {
     logSafeError('deleteCloudProject', err);
   }

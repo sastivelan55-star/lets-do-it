@@ -1,4 +1,4 @@
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { LifeArea, TaskPriority } from '../types';
 import { logSafeError } from '../utils/errorUtils';
 
@@ -126,10 +126,18 @@ export async function saveCloudDraft(
   draft: TimetableMissionDraft,
   userId?: string | null
 ): Promise<{ success: boolean; error?: string }> {
-  if (!userId) return { success: true };
+  if (!userId || userId === 'guest') return { success: true };
 
   const supabase = getSupabase();
   if (!supabase) return { success: true };
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    return {
+      success: false,
+      error: authCheck.error || 'Authentication session expired. Please sign in again.',
+    };
+  }
 
   try {
     const { error } = await supabase.auth.updateUser({
@@ -237,17 +245,20 @@ export async function clearAllDrafts(userId?: string | null): Promise<void> {
     }
   }
 
-  if (userId) {
+  if (userId && userId !== 'guest') {
     const supabase = getSupabase();
     if (supabase) {
-      try {
-        await supabase.auth.updateUser({
-          data: {
-            timetable_mission_draft: null,
-          },
-        });
-      } catch {
-        // Ignore network errors on cleanup
+      const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+      if (authCheck.valid) {
+        try {
+          await supabase.auth.updateUser({
+            data: {
+              timetable_mission_draft: null,
+            },
+          });
+        } catch {
+          // Ignore network errors on cleanup
+        }
       }
     }
   }

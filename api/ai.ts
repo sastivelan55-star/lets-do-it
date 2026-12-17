@@ -898,10 +898,10 @@ function getHeaderValue(
 export function extractBearerToken(
   headers: Record<string, string | string[] | undefined> | undefined
 ): string | null {
-  const authHeader = getHeaderValue(headers, 'authorization');
+  const authHeader = getHeaderValue(headers, 'authorization').trim();
   if (!authHeader) return null;
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  return match?.[1]?.trim() || null;
+  const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+  return match?.[1] || null;
 }
 
 export function extractClientIp(
@@ -1469,27 +1469,29 @@ export async function handleHttpAiRequest(
       parsedBody = validation.request;
     }
 
-    const isStatusAction = method === 'GET' || parsedBody.action === 'status';
+    const rawAuthHeader = getHeaderValue(headers, 'authorization').trim();
     const token = extractBearerToken(headers);
 
-    let verifiedUserId: string | undefined;
-    if (!isStatusAction) {
-      const authCheck = await verifySupabaseSessionToken(token);
-      if (authCheck.configured && !authCheck.valid) {
-        return {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-          body: { success: false, error: authCheck.error || 'Unauthorized' },
-        };
-      }
-      verifiedUserId = authCheck.userId;
-    } else if (token) {
-      // Opportunistically resolve user id for rate-limit attribution when token is supplied
-      const authCheck = await verifySupabaseSessionToken(token);
-      if (authCheck.valid && authCheck.userId) {
-        verifiedUserId = authCheck.userId;
-      }
+    if (rawAuthHeader && !token) {
+      return {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+        body: {
+          success: false,
+          error: 'Unauthorized: malformed Authorization header. Expected Bearer <token>.',
+        },
+      };
     }
+
+    const authCheck = await verifySupabaseSessionToken(token);
+    if (authCheck.configured && !authCheck.valid) {
+      return {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+        body: { success: false, error: authCheck.error || 'Unauthorized' },
+      };
+    }
+    const verifiedUserId = authCheck.userId;
 
     const clientIp = extractClientIp(headers, remoteAddress);
     const rateIdentity = verifiedUserId ? `user:${verifiedUserId}` : `ip:${clientIp}`;

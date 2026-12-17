@@ -1,5 +1,5 @@
 // LifeMap — Cloud Roadmap Milestone Service (Supabase PostgreSQL with RLS + Offline IndexedDB Mirroring)
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { RoadmapMilestone, MilestoneSubtask, LearningSession } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
 import { getAllMilestones, saveMilestone as saveLocalMilestone } from '../db/storage';
@@ -102,12 +102,19 @@ export async function saveCloudMilestone(milestone: RoadmapMilestone, userId: st
   await saveLocalMilestone(milestone);
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return milestone;
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('saveCloudMilestone blocked (unauthenticated/expired session)', authCheck.error);
+    return milestone;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
   try {
-    const payload = milestoneToDbRow(milestone, userId);
+    const payload = milestoneToDbRow(milestone, verifiedUserId);
     const { data, error } = await supabase
       .from('roadmap_milestones')
       .upsert(payload, { onConflict: 'id' })

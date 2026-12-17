@@ -188,6 +188,7 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
   const activeProvider: 'openai' | 'gemini' = settings.aiSettings?.provider || 'gemini';
   const activeModel = normalizeModelForProvider(activeProvider, settings.aiSettings?.model);
   const isProviderReady = Boolean(aiStatus?.providerConfigured?.[activeProvider]);
+  const requiresAiAuth = Boolean(aiStatus?.requiresAuth);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1089,7 +1090,7 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
                       width: '9px',
                       height: '9px',
                       borderRadius: '50%',
-                      background: aiStatus === null ? '#94a3b8' : isProviderReady ? '#10b981' : '#f59e0b',
+                      background: aiStatus === null ? '#94a3b8' : isProviderReady ? '#10b981' : requiresAiAuth ? '#60a5fa' : '#f59e0b',
                       border: '2px solid #0f172a',
                     }}
                   />
@@ -1101,17 +1102,17 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
                     </h3>
                     <span
                       style={{
-                        background: aiStatus === null ? 'rgba(148,163,184,0.14)' : isProviderReady ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.14)',
-                        color: aiStatus === null ? '#cbd5e1' : isProviderReady ? '#34d399' : '#fbbf24',
+                        background: aiStatus === null ? 'rgba(148,163,184,0.14)' : isProviderReady ? 'rgba(16,185,129,0.14)' : requiresAiAuth ? 'rgba(59,130,246,0.14)' : 'rgba(245,158,11,0.14)',
+                        color: aiStatus === null ? '#cbd5e1' : isProviderReady ? '#34d399' : requiresAiAuth ? '#93c5fd' : '#fbbf24',
                         fontSize: '0.62rem',
                         fontWeight: 700,
                         padding: '1px 6px',
                         borderRadius: '4px',
-                        border: `1px solid ${aiStatus === null ? 'rgba(148,163,184,0.28)' : isProviderReady ? 'rgba(16,185,129,0.32)' : 'rgba(245,158,11,0.32)'}`,
+                        border: `1px solid ${aiStatus === null ? 'rgba(148,163,184,0.28)' : isProviderReady ? 'rgba(16,185,129,0.32)' : requiresAiAuth ? 'rgba(59,130,246,0.32)' : 'rgba(245,158,11,0.32)'}`,
                         flexShrink: 0,
                       }}
                     >
-                      {aiStatus === null ? 'CHECKING' : isProviderReady ? 'READY' : 'UNCONFIGURED'}
+                      {aiStatus === null ? 'CHECKING' : isProviderReady ? 'READY' : requiresAiAuth ? 'SIGN IN REQ' : 'UNCONFIGURED'}
                     </span>
                   </div>
                   <p style={{ margin: 0, fontSize: '0.7rem', color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

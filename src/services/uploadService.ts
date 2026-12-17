@@ -1,6 +1,6 @@
 // Cloud Upload & Media Vault Service (Supabase Storage + PostgreSQL with RLS + TUS Resumable Uploads)
 import { Upload, isSupported as isTusSupported } from 'tus-js-client';
-import { getSupabase } from './supabaseClient';
+import { getSupabase, requireValidCloudSession } from './supabaseClient';
 import { ENV } from '../config/env';
 import type { UserUpload, UploadCategory } from '../types';
 import { extractErrorInfo } from '../utils/errorUtils';
@@ -209,10 +209,7 @@ export async function uploadViaTus(
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const token = session?.access_token || ENV.supabaseAnonKey;
+  const { accessToken: token } = await requireValidCloudSession(undefined, supabase);
 
   return new Promise((resolve, reject) => {
     const upload = new Upload(file, {
@@ -297,11 +294,12 @@ export async function uploadUserFile(
 
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   // Generate safe sanitized file path scoped to the user's folder
   const fileId = crypto.randomUUID();
   const cleanName = sanitizeFileName(file.name);
-  const storagePath = `${userId}/${fileId}-${cleanName}`;
+  const storagePath = `${verifiedUserId}/${fileId}-${cleanName}`;
 
   // 1. Upload file object to Supabase Storage
   // Use TUS resumable uploads for files > 6MB if supported, otherwise standard upload
@@ -338,7 +336,7 @@ export async function uploadUserFile(
       .from('user_uploads')
       .insert({
         id: fileId,
-        user_id: userId,
+        user_id: verifiedUserId,
         file_name: file.name,
         file_path: storagePath,
         file_size: file.size,
@@ -376,6 +374,7 @@ export async function uploadUserFile(
 export async function deleteUserUpload(upload: UserUpload, userId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   // 1. Delete object from Supabase Storage
   const { error: storageError } = await supabase.storage
@@ -391,7 +390,7 @@ export async function deleteUserUpload(upload: UserUpload, userId: string): Prom
     .from('user_uploads')
     .delete()
     .eq('id', upload.id)
-    .eq('user_id', userId);
+    .eq('user_id', verifiedUserId);
 
   if (dbError) {
     throw new Error(formatUploadErrorMessage(dbError));
@@ -405,6 +404,7 @@ export async function updateUserUploadMetadata(
 ): Promise<UserUpload> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const payload: Record<string, unknown> = {};
   if (updates.fileName !== undefined) payload.file_name = updates.fileName.trim();
@@ -414,7 +414,7 @@ export async function updateUserUploadMetadata(
     .from('user_uploads')
     .update(payload)
     .eq('id', id)
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .select()
     .single();
 

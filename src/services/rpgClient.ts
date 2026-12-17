@@ -1,10 +1,14 @@
-import { supabase } from './supabaseClient';
+import { supabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { HunterProgressSummary, XpLedgerEntry } from '../utils/rpgEngine';
 
 async function getBearerToken(): Promise<string | null> {
   if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
+  const authCheck = await ensureActiveSupabaseSession({
+    requireUserMatch: false,
+    leewaySeconds: 30,
+    client: supabase,
+  });
+  return authCheck.valid ? authCheck.accessToken : null;
 }
 
 export interface ServerRpgSnapshot {

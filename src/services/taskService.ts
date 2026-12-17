@@ -1,5 +1,5 @@
 // Cloud Task Service (Supabase PostgreSQL with RLS)
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession, requireValidCloudSession } from './supabaseClient';
 import type { Task, LifeArea, TaskPriority, TaskStatus } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 
@@ -293,8 +293,9 @@ export async function createCloudTask(
 ): Promise<Task> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
-  const insertPayload = taskToDbRow(taskData, userId);
+  const insertPayload = taskToDbRow(taskData, verifiedUserId);
   // Ensure non-UUID client ids (e.g. from local nanoid) are stripped so Postgres generates a valid UUID
   if (insertPayload.id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(insertPayload.id)) {
     delete insertPayload.id;
@@ -331,15 +332,16 @@ export async function createCloudTask(
 export async function updateCloudTask(task: Task, userId: string): Promise<Task> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
-  const updatePayload = taskToDbRow(task, userId);
+  const updatePayload = taskToDbRow(task, verifiedUserId);
   delete updatePayload.id; // Primary key should not be in update set
 
   const { data, error } = await supabase
     .from('tasks')
     .update(updatePayload)
     .eq('id', task.id)
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .select()
     .single();
 
@@ -350,7 +352,7 @@ export async function updateCloudTask(task: Task, userId: string): Promise<Task>
         .from('tasks')
         .update(fallbackPayload)
         .eq('id', task.id)
-        .eq('user_id', userId)
+        .eq('user_id', verifiedUserId)
         .select()
         .single();
 
@@ -370,12 +372,13 @@ export async function updateCloudTask(task: Task, userId: string): Promise<Task>
 export async function deleteCloudTask(taskId: string, userId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { error } = await supabase
     .from('tasks')
     .delete()
     .eq('id', taskId)
-    .eq('user_id', userId);
+    .eq('user_id', verifiedUserId);
 
   if (error) {
     logSafeError('Delete task', error);
@@ -391,12 +394,13 @@ export async function softDeleteCloudTasks(
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
   if (taskIds.length === 0) return;
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { error } = await supabase
     .from('tasks')
     .update({ is_deleted: true, deleted_at: deletedAt })
     .in('id', taskIds)
-    .eq('user_id', userId);
+    .eq('user_id', verifiedUserId);
 
   if (error) {
     logSafeError('Soft delete tasks', error);
@@ -411,6 +415,7 @@ export async function restoreCloudTasks(
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
   if (restores.length === 0) return;
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const promises = restores.map((item) => {
     const patch: { is_deleted: boolean; deleted_at: null; parent_id?: string | null } = {
@@ -424,7 +429,7 @@ export async function restoreCloudTasks(
       .from('tasks')
       .update(patch)
       .eq('id', item.id)
-      .eq('user_id', userId);
+      .eq('user_id', verifiedUserId);
   });
 
   const results = await Promise.allSettled(promises);
@@ -443,12 +448,13 @@ export async function permanentDeleteCloudTasks(
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
   if (taskIds.length === 0) return;
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { error } = await supabase
     .from('tasks')
     .delete()
     .in('id', taskIds)
-    .eq('user_id', userId);
+    .eq('user_id', verifiedUserId);
 
   if (error) {
     logSafeError('Permanent delete tasks', error);
@@ -459,11 +465,12 @@ export async function permanentDeleteCloudTasks(
 export async function emptyCloudRecycleBin(userId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { error } = await supabase
     .from('tasks')
     .delete()
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .eq('is_deleted', true);
 
   if (error) {
@@ -479,13 +486,14 @@ export async function updateCloudTaskOrder(
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
   if (updates.length === 0) return;
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const promises = updates.map((u) =>
     supabase
       .from('tasks')
       .update({ order_index: u.orderIndex })
       .eq('id', u.id)
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
   );
 
   const results = await Promise.allSettled(promises);
@@ -671,19 +679,24 @@ export async function saveUserCustomList(list: CustomTaskList, userId?: string):
   persistStoredCustomLists(current);
 
   const supabase = getSupabase();
-  if (supabase && userId) {
-    try {
-      const payload: any = {
-        id: list.id,
-        user_id: userId,
-        name: list.name,
-        color: list.color,
-        icon: list.icon || 'ListTodo',
-        order_index: list.orderIndex ?? 0,
-      };
-      await supabase.from('custom_task_lists').upsert(payload);
-    } catch (err) {
-      logSafeError('Save custom list cloud', err);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      try {
+        const payload: any = {
+          id: list.id,
+          user_id: authCheck.userId || userId,
+          name: list.name,
+          color: list.color,
+          icon: list.icon || 'ListTodo',
+          order_index: list.orderIndex ?? 0,
+        };
+        await supabase.from('custom_task_lists').upsert(payload);
+      } catch (err) {
+        logSafeError('Save custom list cloud', err);
+      }
+    } else {
+      logSafeError('Save custom list blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 
@@ -696,11 +709,20 @@ export async function deleteUserCustomList(listId: string, userId?: string): Pro
   persistStoredCustomLists(filtered);
 
   const supabase = getSupabase();
-  if (supabase && userId) {
-    try {
-      await supabase.from('custom_task_lists').delete().eq('id', listId).eq('user_id', userId);
-    } catch (err) {
-      logSafeError('Delete custom list cloud', err);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      try {
+        await supabase
+          .from('custom_task_lists')
+          .delete()
+          .eq('id', listId)
+          .eq('user_id', authCheck.userId || userId);
+      } catch (err) {
+        logSafeError('Delete custom list cloud', err);
+      }
+    } else {
+      logSafeError('Delete custom list blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 }

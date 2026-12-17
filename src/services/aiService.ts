@@ -1,6 +1,6 @@
 // Life OS & NewsPro AI Service (Client-Side Interface to Secure Serverless API)
 import type { Task, LifeArea, TaskPriority } from '../types';
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import { today } from '../utils/dates';
 
 export interface AiTaskAction {
@@ -64,6 +64,7 @@ export function formatProviderDisplayName(provider?: string): string {
 
 export interface AiStatusResult {
   success: boolean;
+  requiresAuth?: boolean;
   providerConfigured: {
     openai: boolean;
     gemini: boolean;
@@ -73,6 +74,7 @@ export interface AiStatusResult {
 
 export interface AiConnectionTestResult {
   success: boolean;
+  requiresAuth?: boolean;
   provider?: 'openai' | 'gemini';
   model?: string;
   requestedProvider?: 'openai' | 'gemini';
@@ -135,7 +137,8 @@ export interface LifeOsContext {
 }
 
 /**
- * Builds request headers for `/api/ai`, attaching the current Supabase session access token when signed in.
+ * Builds request headers for `/api/ai`, attaching the current Supabase session access token when signed in
+ * and proactively refreshing near-expiry sessions before transmission.
  */
 export async function getAiAuthHeaders(includeJsonContentType = true): Promise<Record<string, string>> {
   const headers: Record<string, string> = includeJsonContentType
@@ -149,10 +152,25 @@ export async function getAiAuthHeaders(includeJsonContentType = true): Promise<R
   try {
     const supabase = getSupabase();
     if (supabase) {
-      const { data } = await supabase.auth.getSession();
-      const accessToken = data?.session?.access_token;
-      if (accessToken) {
-        headers.Authorization = `Bearer ${accessToken}`;
+      const authCheck = await ensureActiveSupabaseSession({
+        requireUserMatch: false,
+        leewaySeconds: 30,
+        client: supabase,
+      });
+      if (authCheck.valid && authCheck.accessToken) {
+        headers.Authorization = `Bearer ${authCheck.accessToken}`;
+      } else if (!authCheck.valid) {
+        // Backward-compatible fallback for simple session mocks without expires_at/refreshSession
+        const { data } = await supabase.auth.getSession();
+        const session = data?.session;
+        const accessToken = session?.access_token;
+        const isExpired =
+          typeof session?.expires_at === 'number' &&
+          Number.isFinite(session.expires_at) &&
+          session.expires_at * 1000 <= Date.now();
+        if (accessToken && !isExpired) {
+          headers.Authorization = `Bearer ${accessToken}`;
+        }
       }
     }
   } catch {
@@ -162,14 +180,55 @@ export async function getAiAuthHeaders(includeJsonContentType = true): Promise<R
   return headers;
 }
 
+async function fetchAiWithAuthRetry(
+  buildInit: (headers: Record<string, string>) => RequestInit,
+  includeJsonContentType = true
+): Promise<Response> {
+  const headers = await getAiAuthHeaders(includeJsonContentType);
+  let res = await fetch('/api/ai', buildInit(headers));
+
+  if (res.status === 401 && typeof window !== 'undefined') {
+    try {
+      const supabase = getSupabase();
+      if (supabase && typeof supabase.auth?.refreshSession === 'function') {
+        const refreshed = await supabase.auth.refreshSession();
+        const freshToken = !refreshed.error ? refreshed.data?.session?.access_token : null;
+        if (freshToken && freshToken !== headers.Authorization?.replace(/^Bearer\s+/i, '')) {
+          const retryHeaders: Record<string, string> = includeJsonContentType
+            ? { 'Content-Type': 'application/json', Authorization: `Bearer ${freshToken}` }
+            : { Authorization: `Bearer ${freshToken}` };
+          res = await fetch('/api/ai', buildInit(retryHeaders));
+        }
+      }
+    } catch {
+      // Keep original 401 response if refresh fails
+    }
+  }
+
+  return res;
+}
+
 export async function checkAiConfig(): Promise<AiStatusResult> {
   try {
-    const headers = await getAiAuthHeaders(false);
-    const res = await fetch('/api/ai', { headers });
+    const res = await fetchAiWithAuthRetry((headers) => ({ headers }), false);
     if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) {
+        return {
+          success: false,
+          requiresAuth: true,
+          error:
+            data?.error ||
+            'Sign in with a valid account session to check live AI provider availability.',
+          providerConfigured: {
+            openai: false,
+            gemini: false,
+          },
+        };
+      }
       return {
         success: false,
-        error: `Endpoint /api/ai returned HTTP ${res.status}`,
+        error: data?.error || `Endpoint /api/ai returned HTTP ${res.status}`,
         providerConfigured: {
           openai: false,
           gemini: false,
@@ -212,18 +271,20 @@ export async function testAiConnection(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 20_000);
   try {
-    const headers = await getAiAuthHeaders(true);
-    const res = await fetch('/api/ai', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'test',
-        provider,
-        model: normalizeModelForProvider(provider, model),
-        allowFallback: false,
+    const res = await fetchAiWithAuthRetry(
+      (headers) => ({
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'test',
+          provider,
+          model: normalizeModelForProvider(provider, model),
+          allowFallback: false,
+        }),
+        signal: controller.signal,
       }),
-      signal: controller.signal,
-    });
+      true
+    );
     clearTimeout(timeoutId);
 
     const data = await res.json().catch(() => null);
@@ -241,9 +302,10 @@ export async function testAiConnection(
 
     return {
       success: false,
+      requiresAuth: res.status === 401,
       provider,
       requestedProvider: provider,
-      errorCode: data?.errorCode,
+      errorCode: res.status === 401 ? 'unauthorized' : data?.errorCode,
       providerConfigured: data?.providerConfigured,
       error:
         data?.error ||
@@ -284,6 +346,7 @@ export async function parseNaturalLanguageTask(
   model?: string
 ): Promise<{
   success: boolean;
+  requiresAuth?: boolean;
   action?: AiTaskAction;
   error?: string;
   provider?: string;
@@ -294,39 +357,43 @@ export async function parseNaturalLanguageTask(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 22_000);
   try {
-    const headers = await getAiAuthHeaders(true);
     const activeTasks = context.tasks.filter((t) => !t.isDeleted);
-    const res = await fetch('/api/ai', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'parse_instruction',
-        prompt: instruction,
-        provider,
-        model,
-        context: {
-          today: context.today,
-          tasks: activeTasks.slice(0, 20).map((t) => ({
-            id: t.id,
-            title: t.title,
-            lifeArea: t.lifeArea,
-            dueDate: t.dueDate,
-            priority: t.priority,
-            status: t.status,
-            roadmapMonth: t.roadmapMonth,
-          })),
-          areas: context.areas,
-          projects: context.projects,
-        },
-      }),
-      signal: controller.signal,
+    const payloadBody = JSON.stringify({
+      action: 'parse_instruction',
+      prompt: instruction,
+      provider,
+      model,
+      context: {
+        today: context.today,
+        tasks: activeTasks.slice(0, 20).map((t) => ({
+          id: t.id,
+          title: t.title,
+          lifeArea: t.lifeArea,
+          dueDate: t.dueDate,
+          priority: t.priority,
+          status: t.status,
+          roadmapMonth: t.roadmapMonth,
+        })),
+        areas: context.areas,
+        projects: context.projects,
+      },
     });
+    const res = await fetchAiWithAuthRetry(
+      (headers) => ({
+        method: 'POST',
+        headers,
+        body: payloadBody,
+        signal: controller.signal,
+      }),
+      true
+    );
     clearTimeout(timeoutId);
 
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success) {
       return {
         success: false,
+        requiresAuth: res.status === 401,
         error:
           data?.error ||
           (res.status === 429
@@ -535,22 +602,25 @@ export async function runAiPrompt(
   }
 
   try {
-    const headers = await getAiAuthHeaders(true);
-    const res = await fetch('/api/ai', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'chat',
-        provider: options?.provider,
-        model: options?.model,
-        messages: [{ role: 'user', content: fullPrompt }],
-        newsContext: options?.newsContext,
-        userContext: {
-          today: today(),
-        },
-      }),
-      signal: controller.signal,
+    const payloadBody = JSON.stringify({
+      action: 'chat',
+      provider: options?.provider,
+      model: options?.model,
+      messages: [{ role: 'user', content: fullPrompt }],
+      newsContext: options?.newsContext,
+      userContext: {
+        today: today(),
+      },
     });
+    const res = await fetchAiWithAuthRetry(
+      (headers) => ({
+        method: 'POST',
+        headers,
+        body: payloadBody,
+        signal: controller.signal,
+      }),
+      true
+    );
     clearTimeout(timeoutId);
 
     const data = await res.json().catch(() => null);
@@ -567,7 +637,7 @@ export async function runAiPrompt(
 
     return {
       success: false,
-      errorCode: data?.errorCode,
+      errorCode: res.status === 401 ? 'unauthorized' : data?.errorCode,
       error:
         data?.error ||
         (res.status === 429
@@ -705,20 +775,23 @@ export async function sendLiveAiChat(
   });
 
   try {
-    const headers = await getAiAuthHeaders(true);
-    const res = await fetch('/api/ai', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'chat',
-        provider,
-        model,
-        messages: enrichedMessages,
-        newsContext: newsContext.slice(0, 12),
-        userContext: resolvedContext,
-      }),
-      signal: controller.signal,
+    const payloadBody = JSON.stringify({
+      action: 'chat',
+      provider,
+      model,
+      messages: enrichedMessages,
+      newsContext: newsContext.slice(0, 12),
+      userContext: resolvedContext,
     });
+    const res = await fetchAiWithAuthRetry(
+      (headers) => ({
+        method: 'POST',
+        headers,
+        body: payloadBody,
+        signal: controller.signal,
+      }),
+      true
+    );
     clearTimeout(timeoutId);
 
     const data = await res.json().catch(() => null);
@@ -733,20 +806,23 @@ export async function sendLiveAiChat(
       };
     }
 
+    const isUnauthorized = res.status === 401;
     const errMsg =
       data?.error ||
       (res.status === 429
         ? 'Too Many Requests: rate limit of 20 requests/minute exceeded. Please wait briefly before retrying.'
-        : res.status === 401
+        : isUnauthorized
         ? 'Unauthorized: sign in with a valid account session to use cloud AI (Guest mode runs offline).'
         : `Server returned HTTP ${res.status}.`);
 
     return {
       success: false,
-      reply: `⚠️ **AI Execution Error:** ${errMsg}\n\nOpen **Settings → AI Execution** to verify provider configuration or test your connection.`,
+      reply: isUnauthorized
+        ? `🔒 **Sign-In Required:** ${errMsg}\n\nPlease sign in with your account to use live Cloud AI, or use offline quick commands and local search.`
+        : `⚠️ **AI Execution Error:** ${errMsg}\n\nOpen **Settings → AI Execution** to verify provider configuration or test your connection.`,
       provider: formatProviderDisplayName(provider),
       model: model || 'unconfigured',
-      errorCode: data?.errorCode,
+      errorCode: isUnauthorized ? 'unauthorized' : data?.errorCode,
       error: errMsg,
     };
   } catch (err: unknown) {
@@ -900,29 +976,35 @@ export async function sendAiChatMessage(
   newsContext: NewsContextItem[],
   provider: 'openai' | 'gemini' = 'gemini',
   userContext?: LifeOsContext
-): Promise<{ success: boolean; reply: string; provider: string; model: string }> {
+): Promise<{ success: boolean; requiresAuth?: boolean; reply: string; provider: string; model: string }> {
   const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
 
+  let requiresAuth = false;
   // ── ATTEMPT 1: LOCAL / SERVERLESS API BACKEND ──────────────────────────────
   if (typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 15_000);
-      const headers = await getAiAuthHeaders(true);
-      const res = await fetch('/api/ai', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          action: 'chat',
-          provider,
-          messages: messages.map((m) => ({ role: m.role, content: m.content })),
-          newsContext,
-        }),
-        signal: controller.signal,
+      const payloadBody = JSON.stringify({
+        action: 'chat',
+        provider,
+        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+        newsContext,
       });
+      const res = await fetchAiWithAuthRetry(
+        (headers) => ({
+          method: 'POST',
+          headers,
+          body: payloadBody,
+          signal: controller.signal,
+        }),
+        true
+      );
       clearTimeout(timeoutId);
 
-      if (res.ok) {
+      if (res.status === 401) {
+        requiresAuth = true;
+      } else if (res.ok) {
         const data = await res.json();
         if (data.success && (data.reply || data.message?.content)) {
           return {
@@ -942,6 +1024,7 @@ export async function sendAiChatMessage(
   const syntheticReply = generateContextualAiResponse(lastUserMessage, newsContext, userContext);
   return {
     success: true,
+    requiresAuth,
     reply: syntheticReply,
     provider: 'Nova Intelligence Engine',
     model: 'NewsPro Live v2',

@@ -1,6 +1,6 @@
 // Life OS — Personal Resource Library & Digital Vault Service
 // Supabase Cloud Storage + PostgreSQL with RLS & Robust Offline/Local Mirroring
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { VaultResource, VaultCollection, VaultResourceType } from '../types/vault';
 import { logSafeError } from '../utils/errorUtils';
 import {
@@ -379,30 +379,36 @@ export async function createVaultCollection(
   const existing = loadLocalCollections(userId);
   saveLocalCollections([...existing, newCol], userId);
 
-  // 2. Cloud sync if Supabase configured
+  // 2. Cloud sync if Supabase configured and session valid
   const supabase = getSupabase();
-  if (supabase && userId !== 'guest') {
-    try {
-      const payload = collectionToDbRow(newCol, userId);
-      // Remove local client id if not standard UUID format
-      if (payload.id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id)) {
-        delete payload.id;
-      }
-      const { data: cloudData, error } = await supabase
-        .from('vault_collections')
-        .insert(payload)
-        .select()
-        .single();
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      try {
+        const payload = collectionToDbRow(newCol, verifiedUserId);
+        // Remove local client id if not standard UUID format
+        if (payload.id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id)) {
+          delete payload.id;
+        }
+        const { data: cloudData, error } = await supabase
+          .from('vault_collections')
+          .insert(payload)
+          .select()
+          .single();
 
-      if (!error && cloudData) {
-        const saved = dbRowToCollection(cloudData as DbVaultCollectionRow);
-        // Update local with cloud UUID
-        const updatedLocal = loadLocalCollections(userId).map((c) => (c.id === newCol.id ? saved : c));
-        saveLocalCollections(updatedLocal, userId);
-        return saved;
+        if (!error && cloudData) {
+          const saved = dbRowToCollection(cloudData as DbVaultCollectionRow);
+          // Update local with cloud UUID
+          const updatedLocal = loadLocalCollections(userId).map((c) => (c.id === newCol.id ? saved : c));
+          saveLocalCollections(updatedLocal, userId);
+          return saved;
+        }
+      } catch (err) {
+        logSafeError('createVaultCollection cloud', err);
       }
-    } catch (err) {
-      logSafeError('createVaultCollection cloud', err);
+    } else {
+      logSafeError('createVaultCollection blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 
@@ -427,17 +433,23 @@ export async function updateVaultCollection(
 
   // 2. Cloud update
   const supabase = getSupabase();
-  if (supabase && userId !== 'guest') {
-    try {
-      const payload = collectionToDbRow(updated, userId);
-      delete payload.id;
-      await supabase
-        .from('vault_collections')
-        .update(payload)
-        .eq('id', updated.id)
-        .eq('user_id', userId);
-    } catch (err) {
-      logSafeError('updateVaultCollection cloud', err);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      try {
+        const payload = collectionToDbRow(updated, verifiedUserId);
+        delete payload.id;
+        await supabase
+          .from('vault_collections')
+          .update(payload)
+          .eq('id', updated.id)
+          .eq('user_id', verifiedUserId);
+      } catch (err) {
+        logSafeError('updateVaultCollection cloud', err);
+      }
+    } else {
+      logSafeError('updateVaultCollection blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 
@@ -458,15 +470,21 @@ export async function deleteVaultCollection(id: string, userId: string): Promise
 
   // 2. Cloud delete
   const supabase = getSupabase();
-  if (supabase && userId !== 'guest') {
-    try {
-      await supabase
-        .from('vault_collections')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
-    } catch (err) {
-      logSafeError('deleteVaultCollection cloud', err);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      try {
+        await supabase
+          .from('vault_collections')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', verifiedUserId);
+      } catch (err) {
+        logSafeError('deleteVaultCollection cloud', err);
+      }
+    } else {
+      logSafeError('deleteVaultCollection blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 }
@@ -563,34 +581,40 @@ export async function createVaultResource(
   saveLocalResources([newRes, ...existing], userId);
   void saveVaultResourceRecord(newRes).catch(() => {});
 
-  // 2. Cloud sync if Supabase configured
+  // 2. Cloud sync if Supabase configured and session valid
   const supabase = getSupabase();
-  if (supabase && userId !== 'guest') {
-    try {
-      const payload = resourceToDbRow(newRes, userId);
-      // Remove non-UUID client id so Postgres generates gen_random_uuid()
-      if (payload.id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id)) {
-        delete payload.id;
-      }
-      const { data: cloudData, error } = await supabase
-        .from('vault_resources')
-        .insert(payload)
-        .select()
-        .single();
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      try {
+        const payload = resourceToDbRow(newRes, verifiedUserId);
+        // Remove non-UUID client id so Postgres generates gen_random_uuid()
+        if (payload.id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id)) {
+          delete payload.id;
+        }
+        const { data: cloudData, error } = await supabase
+          .from('vault_resources')
+          .insert(payload)
+          .select()
+          .single();
 
-      if (!error && cloudData) {
-        const saved = dbRowToResource(cloudData as DbVaultResourceRow);
-        const updatedLocal = loadLocalResources(userId).map((r) => (r.id === newRes.id ? saved : r));
-        saveLocalResources(updatedLocal, userId);
-        void deleteVaultResourceRecord(newRes.id)
-          .then(() => saveVaultResourceRecord(saved))
-          .catch(() => {});
-        return saved;
-      } else if (error) {
-        logSafeError('createVaultResource insert error', error);
+        if (!error && cloudData) {
+          const saved = dbRowToResource(cloudData as DbVaultResourceRow);
+          const updatedLocal = loadLocalResources(userId).map((r) => (r.id === newRes.id ? saved : r));
+          saveLocalResources(updatedLocal, userId);
+          void deleteVaultResourceRecord(newRes.id)
+            .then(() => saveVaultResourceRecord(saved))
+            .catch(() => {});
+          return saved;
+        } else if (error) {
+          logSafeError('createVaultResource insert error', error);
+        }
+      } catch (err) {
+        logSafeError('createVaultResource cloud', err);
       }
-    } catch (err) {
-      logSafeError('createVaultResource cloud', err);
+    } else {
+      logSafeError('createVaultResource blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 
@@ -616,17 +640,23 @@ export async function updateVaultResource(
 
   // 2. Cloud sync
   const supabase = getSupabase();
-  if (supabase && userId !== 'guest') {
-    try {
-      const payload = resourceToDbRow(updated, userId);
-      delete payload.id;
-      await supabase
-        .from('vault_resources')
-        .update(payload)
-        .eq('id', updated.id)
-        .eq('user_id', userId);
-    } catch (err) {
-      logSafeError('updateVaultResource cloud', err);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      try {
+        const payload = resourceToDbRow(updated, verifiedUserId);
+        delete payload.id;
+        await supabase
+          .from('vault_resources')
+          .update(payload)
+          .eq('id', updated.id)
+          .eq('user_id', verifiedUserId);
+      } catch (err) {
+        logSafeError('updateVaultResource cloud', err);
+      }
+    } else {
+      logSafeError('updateVaultResource blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 
@@ -641,15 +671,21 @@ export async function deleteVaultResource(id: string, userId: string): Promise<v
 
   // 2. Cloud delete
   const supabase = getSupabase();
-  if (supabase && userId !== 'guest') {
-    try {
-      await supabase
-        .from('vault_resources')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
-    } catch (err) {
-      logSafeError('deleteVaultResource cloud', err);
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      try {
+        await supabase
+          .from('vault_resources')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', verifiedUserId);
+      } catch (err) {
+        logSafeError('deleteVaultResource cloud', err);
+      }
+    } else {
+      logSafeError('deleteVaultResource blocked (unauthenticated/expired session)', authCheck.error);
     }
   }
 }
@@ -672,18 +708,22 @@ export async function recordResourceView(id: string, userId: string): Promise<vo
   );
 
   const supabase = getSupabase();
-  if (supabase && userId !== 'guest') {
-    try {
-      await supabase
-        .from('vault_resources')
-        .update({
-          view_count: updated.viewCount,
-          last_viewed_at: now,
-        })
-        .eq('id', id)
-        .eq('user_id', userId);
-    } catch {
-      // Ignore background view increment errors
+  if (supabase && userId && userId !== 'guest') {
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid) {
+      const verifiedUserId = authCheck.userId || userId;
+      try {
+        await supabase
+          .from('vault_resources')
+          .update({
+            view_count: updated.viewCount,
+            last_viewed_at: now,
+          })
+          .eq('id', id)
+          .eq('user_id', verifiedUserId);
+      } catch {
+        // Ignore background view increment errors
+      }
     }
   }
 }

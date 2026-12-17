@@ -1,5 +1,5 @@
 // Cloud Schedule Service (Supabase PostgreSQL with RLS)
-import { getSupabase } from './supabaseClient';
+import { getSupabase, requireValidCloudSession } from './supabaseClient';
 import type { ScheduleEntry } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 
@@ -77,8 +77,9 @@ export async function createCloudSchedule(
 ): Promise<ScheduleEntry> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
-  const insertPayload = scheduleToDbRow(scheduleData, userId);
+  const insertPayload = scheduleToDbRow(scheduleData, verifiedUserId);
   // Ensure non-UUID client ids (e.g. from local nanoid) are stripped so Postgres generates a valid UUID
   if (
     insertPayload.id &&
@@ -113,8 +114,9 @@ export async function updateCloudSchedule(
 ): Promise<ScheduleEntry> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
-  const updatePayload = scheduleToDbRow(schedule, userId);
+  const updatePayload = scheduleToDbRow(schedule, verifiedUserId);
   delete updatePayload.id; // Primary key should not be in update set
   if (
     updatePayload.linked_task_id &&
@@ -127,7 +129,7 @@ export async function updateCloudSchedule(
     .from('schedules')
     .update(updatePayload)
     .eq('id', schedule.id)
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .select()
     .single();
 
@@ -142,12 +144,13 @@ export async function updateCloudSchedule(
 export async function deleteCloudSchedule(scheduleId: string, userId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { error } = await supabase
     .from('schedules')
     .delete()
     .eq('id', scheduleId)
-    .eq('user_id', userId);
+    .eq('user_id', verifiedUserId);
 
   if (error) {
     logSafeError('Delete schedule', error);

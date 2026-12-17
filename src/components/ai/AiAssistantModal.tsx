@@ -76,6 +76,7 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
   const isConfigured = Boolean(
     configStatus?.providerConfigured?.openai || configStatus?.providerConfigured?.gemini
   );
+  const requiresAuth = Boolean(configStatus?.requiresAuth);
 
   const handleParse = async (overridePrompt?: string) => {
     const textToSubmit = overridePrompt || prompt;
@@ -186,7 +187,7 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
               }}
             />
             <span style={{ fontSize: '0.75rem', color: isConfigured ? 'var(--success)' : 'var(--warning)' }}>
-              {isConfigured ? 'Keys Configured' : 'No Server Keys Configured'}
+              {isConfigured ? 'Keys Configured' : requiresAuth ? 'Sign In Required' : 'No Server Keys Configured'}
             </span>
             <button
               type="button"
@@ -202,15 +203,26 @@ export default function AiAssistantModal({ isOpen, onClose }: AiAssistantModalPr
           </div>
         </div>
 
-        {/* Unconfigured Warning Notice */}
+        {/* Auth / Unconfigured Warning Notice */}
         {!isConfigured && (
           <div className="alert alert-warning">
             <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <strong>Secure Server-Side Setup Required</strong>
-              <p style={{ margin: '0.2rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
-                Set <code>OPENAI_API_KEY</code> or <code>GEMINI_API_KEY</code> in your Vercel Project Environment Variables (or local <code>.env</code> file). Frontend code never exposes secret API keys.
-              </p>
+              {requiresAuth ? (
+                <>
+                  <strong>Account Sign-In Required</strong>
+                  <p style={{ margin: '0.2rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
+                    {configStatus?.error || 'Sign in with a valid account session to inspect server AI keys and execute cloud AI task parsing.'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <strong>Secure Server-Side Setup Required</strong>
+                  <p style={{ margin: '0.2rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
+                    Set <code>OPENAI_API_KEY</code> or <code>GEMINI_API_KEY</code> in your Vercel Project Environment Variables (or local <code>.env</code> file). Frontend code never exposes secret API keys.
+                  </p>
+                </>
+              )}
             </div>
           </div>
         )}

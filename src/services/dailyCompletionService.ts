@@ -1,6 +1,6 @@
 // Daily Completion Service (Supabase PostgreSQL with RLS)
 // Manages per-occurrence completion state for the Daily Execution Dashboard.
-import { getSupabase } from './supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { DailyTaskCompletion } from '../types';
 import { extractErrorInfo, logSafeError, formatSafeErrorMessage } from '../utils/errorUtils';
 
@@ -211,10 +211,18 @@ export async function upsertTaskCompletion(
   };
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     saveLocalCompletionRecord(localRecord);
     return localRecord;
   }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('upsertTaskCompletion blocked (unauthenticated/expired session)', authCheck.error);
+    saveLocalCompletionRecord(localRecord);
+    return localRecord;
+  }
+  const verifiedUserId = authCheck.userId || userId;
 
   try {
     const { data, error } = await supabase
@@ -222,7 +230,7 @@ export async function upsertTaskCompletion(
       .upsert(
         {
           task_id: taskId,
-          user_id: userId,
+          user_id: verifiedUserId,
           occurrence_date: date,
           is_completed: isCompleted,
           completed_at: completedAt || null,

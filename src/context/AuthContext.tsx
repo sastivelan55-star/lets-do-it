@@ -1,7 +1,7 @@
 /* oxlint-disable react/only-export-components */
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
-import { getSupabase } from '../services/supabaseClient';
+import { getSupabase, isSupabaseSessionExpired } from '../services/supabaseClient';
 import { isSupabaseConfigured } from '../config/env';
 import { clearAllData } from '../db/storage';
 
@@ -78,9 +78,84 @@ const LIFEOS_AUTH_USER_KEY = 'lifeos_auth_user';
 const LIFEOS_AUTH_SESSION_KEY = 'lifeos_auth_session';
 const LIFEOS_GUEST_MODE_KEY = 'lifeos_guest_mode';
 
+function getCachedRefreshSession(): Session | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawSession = localStorage.getItem(LIFEOS_AUTH_SESSION_KEY);
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession) as Session;
+      if (parsed?.access_token && parsed?.refresh_token) return parsed;
+    }
+
+    const rawToken = localStorage.getItem('lifeos_supabase_auth_token');
+    if (rawToken) {
+      const parsed = JSON.parse(rawToken) as Session;
+      if (parsed?.access_token && parsed?.refresh_token) return parsed;
+    }
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
+        const val = localStorage.getItem(key);
+        if (val) {
+          const parsed = JSON.parse(val) as Session;
+          if (parsed?.access_token && parsed?.refresh_token) return parsed;
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function getInitialSession(): Session | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawSession = localStorage.getItem(LIFEOS_AUTH_SESSION_KEY);
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession) as Session;
+      if (parsed && parsed.access_token && !isSupabaseSessionExpired(parsed, 0)) {
+        return parsed;
+      }
+    }
+
+    const rawToken = localStorage.getItem('lifeos_supabase_auth_token');
+    if (rawToken) {
+      const parsed = JSON.parse(rawToken) as Session;
+      if (parsed?.access_token && !isSupabaseSessionExpired(parsed, 0)) {
+        return parsed;
+      }
+    }
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
+        const val = localStorage.getItem(key);
+        if (val) {
+          const parsed = JSON.parse(val) as Session;
+          if (parsed?.access_token && !isSupabaseSessionExpired(parsed, 0)) {
+            return parsed;
+          }
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function getInitialUser(): User | null {
   if (typeof window === 'undefined') return null;
   try {
+    // Only hydrate cached signed-in user immediately if there is a non-expired session.
+    // Expired or refresh-needed sessions are verified asynchronously via Supabase on boot.
+    const activeSession = getInitialSession();
+    if (!activeSession) {
+      return null;
+    }
+
     const rawUser = localStorage.getItem(LIFEOS_AUTH_USER_KEY);
     if (rawUser) {
       const parsed = JSON.parse(rawUser);
@@ -102,37 +177,6 @@ function getInitialUser(): User | null {
         if (val) {
           const parsed = JSON.parse(val);
           if (parsed?.user?.id) return parsed.user;
-        }
-      }
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function getInitialSession(): Session | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const rawSession = localStorage.getItem(LIFEOS_AUTH_SESSION_KEY);
-    if (rawSession) {
-      const parsed = JSON.parse(rawSession);
-      if (parsed && parsed.access_token) return parsed;
-    }
-
-    const rawToken = localStorage.getItem('lifeos_supabase_auth_token');
-    if (rawToken) {
-      const parsed = JSON.parse(rawToken);
-      if (parsed?.access_token) return parsed as Session;
-    }
-
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
-        const val = localStorage.getItem(key);
-        if (val) {
-          const parsed = JSON.parse(val);
-          if (parsed?.access_token) return parsed as Session;
         }
       }
     }
@@ -273,13 +317,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) {
           setAuthError(formatAuthErrorMessage(error.message));
         }
-        if (session) {
-          setSession(session);
-          setUser(session.user);
-          persistAuthState(session.user, session);
+        let activeSession = session;
+        if (activeSession && isSupabaseSessionExpired(activeSession, 5)) {
+          try {
+            const refreshed = await supabase.auth.refreshSession();
+            if (!isMounted) return;
+            activeSession = refreshed.error ? null : (refreshed.data?.session ?? null);
+          } catch {
+            activeSession = null;
+          }
+        }
+
+        if (activeSession && !isSupabaseSessionExpired(activeSession, 0)) {
+          setSession(activeSession);
+          setUser(activeSession.user);
+          setIsGuest(false);
+          persistAuthState(activeSession.user, activeSession);
         } else {
-          // If Supabase client memory didn't have the session, check our persistent storage for a refresh token
-          const cachedSession = getInitialSession();
+          // If Supabase client memory had no valid session, check cached refresh token to restore safely
+          const cachedSession = getCachedRefreshSession();
           if (cachedSession?.refresh_token) {
             try {
               const res = await supabase.auth.setSession({
@@ -287,34 +343,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 refresh_token: cachedSession.refresh_token,
               });
               if (!isMounted) return;
-              if (res.data?.session) {
+              if (res.data?.session && !isSupabaseSessionExpired(res.data.session, 0)) {
                 setSession(res.data.session);
                 setUser(res.data.session.user);
+                setIsGuest(false);
                 persistAuthState(res.data.session.user, res.data.session);
                 return;
               }
-              if (res.error) {
-                const isExpiredOrRevoked =
-                  res.error.message.includes('refresh_token_not_found') ||
-                  res.error.message.includes('invalid_grant') ||
-                  res.error.message.includes('expired');
-                if (isExpiredOrRevoked) {
-                  // Truly expired session - require re-login
-                  signOut();
-                  return;
-                }
-              }
             } catch {
-              // Ignore network hiccups while attempting restore
+              // Fall through to clearing unverified expired session state
             }
           }
 
-          // If no cached session or user, clean up unless in guest mode
-          const cachedUser = getInitialUser();
-          if (!cachedUser && !getInitialGuestMode()) {
+          if (!getInitialGuestMode()) {
             setSession(null);
             setUser(null);
+            setIsGuest(false);
             persistAuthState(null, null);
+            if (session || cachedSession) {
+              setAuthError('Your session has expired. Please sign in again.');
+            }
           }
         }
       })
@@ -339,14 +387,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (!isMounted) return;
-      if (newSession) {
+      if (newSession && !isSupabaseSessionExpired(newSession, 0)) {
         setSession(newSession);
         setUser(newSession.user);
         setIsGuest(false);
         persistAuthState(newSession.user, newSession);
         setAuthError(null);
         setIsLoading(false);
-      } else if (event === 'SIGNED_OUT') {
+      } else if (
+        event === 'SIGNED_OUT' ||
+        event === 'TOKEN_REFRESHED' ||
+        (newSession && isSupabaseSessionExpired(newSession, 0))
+      ) {
         setSession(null);
         setUser(null);
         setIsGuest(false);
