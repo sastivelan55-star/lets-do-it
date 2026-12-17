@@ -10,6 +10,12 @@ import {
   resetAiRateLimits,
   MAX_AI_RAW_PAYLOAD_CHARS,
 } from '../../api/ai';
+import { applyCorsToNodeResponse } from '../../api/_lib/cors';
+import pushSubscribeHandler from '../../api/push-subscribe';
+import notificationsHistoryHandler from '../../api/notifications/history';
+import rpgProgressionHandler from '../../api/rpg/progression';
+import completeNotificationHandler from '../../api/tasks/complete-from-notification';
+import sendRemindersHandler from '../../api/cron/send-reminders';
 import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 
 describe('API Security Hardening (Part 2)', () => {
@@ -18,26 +24,125 @@ describe('API Security Hardening (Part 2)', () => {
     resetAiRateLimits();
   });
 
-  describe('CORS Security (api/news.ts)', () => {
-    it('rejects untrusted origins and never returns wildcard *', async () => {
+  describe('CORS Security (api/news.ts, api/ai.ts & serverless routes)', () => {
+    it('rejects untrusted origins, wildcards, and arbitrary subdomains and never returns wildcard *', async () => {
       expect(resolveAllowedCorsOrigin('https://evil.example')).toBeNull();
+      expect(resolveAllowedCorsOrigin('https://evil.vercel.app')).toBeNull();
+      expect(resolveAllowedCorsOrigin('http://localhost:3000')).toBeNull();
       expect(resolveAllowedCorsOrigin('*')).toBeNull();
 
-      const res = await handleHttpNewsRequest('OPTIONS', undefined, {
+      const newsPreflight = await handleHttpNewsRequest('OPTIONS', undefined, {
         origin: 'https://evil.example',
       });
-      expect(res.status).toBe(204);
-      expect(res.headers['Access-Control-Allow-Origin']).toBeUndefined();
-      expect(res.headers['Vary']).toBe('Origin');
+      expect(newsPreflight.status).toBe(204);
+      expect(newsPreflight.headers['Access-Control-Allow-Origin']).toBeUndefined();
+      expect(newsPreflight.headers['Access-Control-Allow-Methods']).toBe('GET, POST, OPTIONS');
+      expect(newsPreflight.headers['Access-Control-Allow-Headers']).toBe('Content-Type, Authorization');
+      expect(newsPreflight.headers['Vary']).toBe('Origin');
+
+      const newsDisallowedGet = await handleHttpNewsRequest('GET', undefined, {
+        origin: 'https://evil.example',
+      });
+      expect(newsDisallowedGet.status).toBe(403);
+      expect(newsDisallowedGet.headers['Access-Control-Allow-Origin']).toBeUndefined();
+
+      const aiDisallowedPost = await handleHttpAiRequest(
+        'POST',
+        { origin: 'https://evil.example' },
+        '127.0.0.1',
+        { action: 'status' }
+      );
+      expect(aiDisallowedPost.status).toBe(403);
+      expect(aiDisallowedPost.headers['Access-Control-Allow-Origin']).toBeUndefined();
     });
 
-    it('allows explicit trusted localhost origin', async () => {
-      expect(resolveAllowedCorsOrigin('http://localhost:5173')).toBe('http://localhost:5173');
-      const res = await handleHttpNewsRequest('OPTIONS', undefined, {
-        origin: 'http://localhost:5173',
-      });
-      expect(res.status).toBe(204);
-      expect(res.headers['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
+    it('allows explicit localhost and production Vercel origins with proper preflight headers', async () => {
+      for (const trustedOrigin of ['http://localhost:5173', 'https://lets-do-it-cr4w.vercel.app']) {
+        expect(resolveAllowedCorsOrigin(trustedOrigin)).toBe(trustedOrigin);
+
+        const newsOpt = await handleHttpNewsRequest('OPTIONS', undefined, {
+          origin: trustedOrigin,
+        });
+        expect(newsOpt.status).toBe(204);
+        expect(newsOpt.headers['Access-Control-Allow-Origin']).toBe(trustedOrigin);
+        expect(newsOpt.headers['Access-Control-Allow-Methods']).toBe('GET, POST, OPTIONS');
+        expect(newsOpt.headers['Access-Control-Allow-Headers']).toBe('Content-Type, Authorization');
+
+        const aiOpt = await handleHttpAiRequest('OPTIONS', { origin: trustedOrigin }, '127.0.0.1', undefined);
+        expect(aiOpt.status).toBe(204);
+        expect(aiOpt.headers['Access-Control-Allow-Origin']).toBe(trustedOrigin);
+        expect(aiOpt.headers['Access-Control-Allow-Methods']).toBe('GET, POST, OPTIONS');
+        expect(aiOpt.headers['Access-Control-Allow-Headers']).toBe('Content-Type, Authorization');
+      }
+    });
+
+    it('enforces explicit CORS allowlist and OPTIONS preflight on push, notification, rpg, and cron handlers', async () => {
+      const makeMockRes = () => {
+        const headers: Record<string, string> = {};
+        let statusCode = 0;
+        let ended = false;
+        let body: unknown = null;
+        return {
+          get headers() {
+            return headers;
+          },
+          get statusCode() {
+            return statusCode;
+          },
+          get ended() {
+            return ended;
+          },
+          get body() {
+            return body;
+          },
+          setHeader(k: string, v: string) {
+            headers[k] = v;
+          },
+          status(code: number) {
+            statusCode = code;
+            return {
+              end() {
+                ended = true;
+              },
+              json(payload: unknown) {
+                body = payload;
+              },
+            };
+          },
+        };
+      };
+
+      for (const routeHandler of [
+        pushSubscribeHandler,
+        notificationsHistoryHandler,
+        rpgProgressionHandler,
+        completeNotificationHandler,
+        sendRemindersHandler,
+      ]) {
+        const preflightRes = makeMockRes();
+        await routeHandler(
+          { method: 'OPTIONS', headers: { origin: 'https://lets-do-it-cr4w.vercel.app' } },
+          preflightRes
+        );
+        expect(preflightRes.statusCode).toBe(204);
+        expect(preflightRes.headers['Access-Control-Allow-Origin']).toBe('https://lets-do-it-cr4w.vercel.app');
+        expect(preflightRes.headers['Access-Control-Allow-Methods']).toContain('GET');
+        expect(preflightRes.headers['Access-Control-Allow-Methods']).toContain('POST');
+        expect(preflightRes.headers['Access-Control-Allow-Methods']).toContain('OPTIONS');
+        expect(preflightRes.headers['Access-Control-Allow-Headers']).toBe('Content-Type, Authorization');
+
+        const blockedRes = makeMockRes();
+        await routeHandler({ method: 'GET', headers: { origin: 'https://attacker.example' } }, blockedRes);
+        expect(blockedRes.statusCode).toBe(403);
+        expect(blockedRes.headers['Access-Control-Allow-Origin']).toBeUndefined();
+      }
+
+      const helperCheck = applyCorsToNodeResponse(
+        { method: 'GET', headers: { origin: 'http://localhost:5173' } },
+        makeMockRes()
+      );
+      expect(helperCheck.handled).toBe(false);
+      expect(helperCheck.isDisallowedOrigin).toBe(false);
     });
   });
 

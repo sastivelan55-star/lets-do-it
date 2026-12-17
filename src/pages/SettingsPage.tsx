@@ -651,18 +651,18 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
         <>
           <PushNotificationSettingsCard />
           <AccountAndProfileSection
-          displayName={settings.displayName}
-          user={user}
-          isGuest={isGuest}
-          syncStatus={syncStatus}
-          isSupabaseConfigured={isSupabaseConfigured}
-          onSaveDisplayName={async (name) => {
-            await updateSettings({ displayName: name });
-            showSaveSuccess('Display name saved.');
-          }}
-          onPasswordReset={resetPassword}
-          onSignOut={signOut}
-        />
+            displayName={settings.displayName}
+            user={user}
+            isGuest={isGuest}
+            syncStatus={syncStatus}
+            isSupabaseConfigured={isSupabaseConfigured}
+            onSaveDisplayName={async (name) => {
+              await updateSettings({ displayName: name });
+              showSaveSuccess('Display name saved.');
+            }}
+            onPasswordReset={resetPassword}
+            onSignOut={signOut}
+          />
         </>
       )}
 

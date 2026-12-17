@@ -2,6 +2,7 @@ import {
   supabaseServiceFetch,
   verifyNotificationActionToken,
 } from '../_lib/push.js';
+import { applyCorsToNodeResponse } from '../_lib/cors.js';
 
 export async function handleCompleteFromNotification(body: {
   taskId?: string;
@@ -74,6 +75,9 @@ export async function handleCompleteFromNotification(body: {
 export default async function handler(req: any, res: any) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
+
+  const cors = applyCorsToNodeResponse(req, res, 'GET, POST, OPTIONS');
+  if (cors.handled) return;
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed.' });

@@ -1,8 +1,12 @@
 import { getServerEnv, supabaseServiceFetch, verifySupabaseJwt } from './_lib/push.js';
+import { applyCorsToNodeResponse } from './_lib/cors.js';
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
+
+  const cors = applyCorsToNodeResponse(req, res, 'GET, POST, PATCH, DELETE, OPTIONS');
+  if (cors.handled) return;
 
   const auth = await verifySupabaseJwt(req?.headers?.authorization);
   if (!auth) {

@@ -85,29 +85,9 @@ export function checkNewsRateLimit(
   };
 }
 
-export function resolveAllowedCorsOrigin(origin?: string): string | null {
-  if (!origin || typeof origin !== 'string') return null;
-  const normalized = origin.trim();
-  if (!normalized) return null;
+import { buildCorsHeaders, resolveAllowedCorsOrigin } from './_lib/cors.js';
 
-  const allowlist = new Set<string>([
-    'http://localhost:5173',
-    'http://localhost:4173',
-    'http://127.0.0.1:5173',
-    'http://127.0.0.1:4173',
-  ]);
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  if (env?.VERCEL_URL) {
-    allowlist.add(`https://${env.VERCEL_URL}`);
-  }
-  if (env?.ALLOWED_ORIGINS) {
-    for (const entry of env.ALLOWED_ORIGINS.split(',')) {
-      const trimmed = entry.trim();
-      if (trimmed && trimmed !== '*') allowlist.add(trimmed);
-    }
-  }
-  return allowlist.has(normalized) ? normalized : null;
-}
+export { resolveAllowedCorsOrigin };
 
 export interface LiveNewsArticle {
   id: string;
@@ -256,26 +236,27 @@ export async function handleHttpNewsRequest(
   headers: Record<string, string>;
   body: Record<string, unknown> | null;
 }> {
-  const rawOrigin = headers?.origin;
-  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
-  const allowedOrigin = resolveAllowedCorsOrigin(origin);
+  const { isDisallowedOrigin, corsHeaders } = buildCorsHeaders(headers, 'GET, POST, OPTIONS');
   const requestId =
     (Array.isArray(headers?.['x-request-id']) ? headers?.['x-request-id'][0] : headers?.['x-request-id']) ||
     `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const startedAt = Date.now();
 
   const baseHeaders: Record<string, string> = {
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    ...corsHeaders,
     'X-Request-Id': requestId,
-    Vary: 'Origin',
   };
-  if (allowedOrigin) {
-    baseHeaders['Access-Control-Allow-Origin'] = allowedOrigin;
-  }
 
   if (method === 'OPTIONS') {
     return { status: 204, headers: baseHeaders, body: null };
+  }
+
+  if (isDisallowedOrigin) {
+    return {
+      status: 403,
+      headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: { error: 'Forbidden: origin not allowed by CORS policy.' },
+    };
   }
 
   if (method !== 'GET') {

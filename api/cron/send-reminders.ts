@@ -13,6 +13,7 @@ import {
   type RecurrenceRule,
   type ReminderType,
 } from '../_lib/push.js';
+import { applyCorsToNodeResponse } from '../_lib/cors.js';
 
 interface ReminderRow {
   id: string;
@@ -40,6 +41,9 @@ function isAuthorizedCron(req: any): boolean {
 export default async function handler(req: any, res: any) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
+
+  const cors = applyCorsToNodeResponse(req, res, 'GET, POST, OPTIONS');
+  if (cors.handled) return;
 
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed.' });

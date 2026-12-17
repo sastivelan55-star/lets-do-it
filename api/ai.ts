@@ -1,5 +1,6 @@
 // Serverless API route for Life OS & NewsPro AI Task & Chat Execution
 // Works in Vercel Serverless Functions and local Vite dev middleware
+import { buildCorsHeaders } from './_lib/cors.js';
 
 export interface AiTaskAction {
   intent: 'create_task' | 'edit_task' | 'assign_task' | 'add_subtasks' | 'reschedule_tasks' | 'summarize_progress' | 'clarify';
@@ -294,13 +295,13 @@ function formatWorkspaceContextForPrompt(userContext?: LifeOsChatContextPayload)
     if (userContext.todaysTasks.length > 0) {
       lines.push(
         `Today's Scheduled Missions (${userContext.todaysTasks.length}):\n` +
-          userContext.todaysTasks
-            .slice(0, 20)
-            .map(
-              (t, idx) =>
-                `${idx + 1}. "${t.title}" [status: ${t.status || 'pending'}, priority: ${t.priority || 'medium'}${t.plannedStartTime ? `, time: ${t.plannedStartTime}` : ''}${t.lifeArea ? `, area: ${t.lifeArea}` : ''}]`
-            )
-            .join('\n')
+        userContext.todaysTasks
+          .slice(0, 20)
+          .map(
+            (t, idx) =>
+              `${idx + 1}. "${t.title}" [status: ${t.status || 'pending'}, priority: ${t.priority || 'medium'}${t.plannedStartTime ? `, time: ${t.plannedStartTime}` : ''}${t.lifeArea ? `, area: ${t.lifeArea}` : ''}]`
+          )
+          .join('\n')
       );
     } else {
       lines.push(`Today's Scheduled Missions: None scheduled specifically for today.`);
@@ -309,52 +310,52 @@ function formatWorkspaceContextForPrompt(userContext?: LifeOsChatContextPayload)
   if (Array.isArray(userContext.pendingTasks) && userContext.pendingTasks.length > 0) {
     lines.push(
       `All Pending Tasks (${userContext.pendingTasks.length} shown):\n` +
-        userContext.pendingTasks
-          .slice(0, 25)
-          .map(
-            (t, idx) =>
-              `${idx + 1}. "${t.title}" [priority: ${t.priority || 'medium'}${t.dueDate ? `, due: ${t.dueDate}` : ', undated'}${t.plannedStartTime ? `, time: ${t.plannedStartTime}` : ''}${t.lifeArea ? `, area: ${t.lifeArea}` : ''}]`
-          )
-          .join('\n')
+      userContext.pendingTasks
+        .slice(0, 25)
+        .map(
+          (t, idx) =>
+            `${idx + 1}. "${t.title}" [priority: ${t.priority || 'medium'}${t.dueDate ? `, due: ${t.dueDate}` : ', undated'}${t.plannedStartTime ? `, time: ${t.plannedStartTime}` : ''}${t.lifeArea ? `, area: ${t.lifeArea}` : ''}]`
+        )
+        .join('\n')
     );
   }
   if (Array.isArray(userContext.overdueTasks) && userContext.overdueTasks.length > 0) {
     lines.push(
       `Overdue Tasks (${userContext.overdueTasks.length}):\n` +
-        userContext.overdueTasks
-          .slice(0, 15)
-          .map((t, idx) => `${idx + 1}. "${t.title}" [due: ${t.dueDate || 'prior'}, priority: ${t.priority || 'medium'}]`)
-          .join('\n')
+      userContext.overdueTasks
+        .slice(0, 15)
+        .map((t, idx) => `${idx + 1}. "${t.title}" [due: ${t.dueDate || 'prior'}, priority: ${t.priority || 'medium'}]`)
+        .join('\n')
     );
   }
   if (Array.isArray(userContext.routines) && userContext.routines.length > 0) {
     lines.push(
       `Daily Routines (${userContext.routines.length}):\n` +
-        userContext.routines
-          .slice(0, 15)
-          .map((r) => `- "${r.title}"${r.time ? ` @ ${r.time}` : ''} [${r.completedToday ? 'Done Today' : 'Pending'}]`)
-          .join('\n')
+      userContext.routines
+        .slice(0, 15)
+        .map((r) => `- "${r.title}"${r.time ? ` @ ${r.time}` : ''} [${r.completedToday ? 'Done Today' : 'Pending'}]`)
+        .join('\n')
     );
   }
   if (Array.isArray(userContext.schedules) && userContext.schedules.length > 0) {
     lines.push(
       `Today's Time Blocks / Schedules (${userContext.schedules.length}):\n` +
-        userContext.schedules
-          .slice(0, 15)
-          .map((s) => `- ${s.startTime || ''}${s.endTime ? `-${s.endTime}` : ''}: "${s.title}"${s.category ? ` (${s.category})` : ''}`)
-          .join('\n')
+      userContext.schedules
+        .slice(0, 15)
+        .map((s) => `- ${s.startTime || ''}${s.endTime ? `-${s.endTime}` : ''}: "${s.title}"${s.category ? ` (${s.category})` : ''}`)
+        .join('\n')
     );
   }
   if (Array.isArray(userContext.projects) && userContext.projects.length > 0) {
     lines.push(
       `Active Projects:\n` +
-        userContext.projects.slice(0, 10).map((p) => `- ${p.name} (${p.status})`).join('\n')
+      userContext.projects.slice(0, 10).map((p) => `- ${p.name} (${p.status})`).join('\n')
     );
   }
   if (Array.isArray(userContext.milestones) && userContext.milestones.length > 0) {
     lines.push(
       `Roadmap Milestones:\n` +
-        userContext.milestones.slice(0, 8).map((m) => `- Month ${m.month}: ${m.title} (${m.status})`).join('\n')
+      userContext.milestones.slice(0, 8).map((m) => `- Month ${m.month}: ${m.title} (${m.status})`).join('\n')
     );
   }
   return lines.length > 0 ? `\n\n### LIVE LIFE OS WORKSPACE DATA (GROUND TRUTH):\n${lines.join('\n\n')}` : '';
@@ -378,8 +379,8 @@ async function callGeminiApi(
     options?.allowModelFallback === false
       ? [primaryModel]
       : [primaryModel, ...GEMINI_FALLBACK_MODELS].filter(
-          (model, idx, arr) => arr.indexOf(model) === idx
-        );
+        (model, idx, arr) => arr.indexOf(model) === idx
+      );
 
   const timeoutMs = options?.timeoutMs ?? AI_PROVIDER_TIMEOUT_MS;
   const maxOutputTokens = options?.maxOutputTokens ?? 2000;
@@ -537,8 +538,8 @@ async function callOpenAiApi(
     options?.allowModelFallback === false
       ? [primaryModel]
       : [primaryModel, ...OPENAI_FALLBACK_MODELS].filter(
-          (model, idx, arr) => arr.indexOf(model) === idx
-        );
+        (model, idx, arr) => arr.indexOf(model) === idx
+      );
 
   const timeoutMs = options?.timeoutMs ?? AI_PROVIDER_TIMEOUT_MS;
   const maxTokens = options?.maxTokens ?? 1500;
@@ -1010,21 +1011,21 @@ async function executeWithProviderFallback(
   params: ExecuteWithFallbackParams
 ): Promise<
   | {
-      success: true;
-      text: string;
-      provider: AiProviderName;
-      model: string;
-      requestedProvider: AiProviderName;
-      fallbackUsed: boolean;
-      fallbackReason?: string;
-    }
+    success: true;
+    text: string;
+    provider: AiProviderName;
+    model: string;
+    requestedProvider: AiProviderName;
+    fallbackUsed: boolean;
+    fallbackReason?: string;
+  }
   | {
-      success: false;
-      provider: AiProviderName;
-      requestedProvider: AiProviderName;
-      errorCode: AiProviderErrorCode;
-      error: string;
-    }
+    success: false;
+    provider: AiProviderName;
+    requestedProvider: AiProviderName;
+    errorCode: AiProviderErrorCode;
+    error: string;
+  }
 > {
   const {
     requestedProvider,
@@ -1418,11 +1419,28 @@ export async function handleHttpAiRequest(
   remoteAddress: string | undefined,
   rawBody: unknown
 ): Promise<{ status: number; headers: Record<string, string>; body: AiApiResponse }> {
+  const cors = buildCorsHeaders(headers, 'GET, POST, OPTIONS');
   try {
+    if (method === 'OPTIONS') {
+      return {
+        status: 204,
+        headers: cors.corsHeaders,
+        body: { success: true },
+      };
+    }
+
+    if (cors.isDisallowedOrigin) {
+      return {
+        status: 403,
+        headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
+        body: { success: false, error: 'Forbidden: origin not allowed by CORS policy.' },
+      };
+    }
+
     if (method !== 'GET' && method !== 'POST') {
       return {
         status: 405,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
         body: { success: false, error: 'Method not allowed' },
       };
     }
@@ -1432,7 +1450,7 @@ export async function handleHttpAiRequest(
       if (typeof rawBody === 'string' && rawBody.length > MAX_AI_RAW_PAYLOAD_CHARS) {
         return {
           status: 413,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
           body: {
             success: false,
             error: `Payload too large: request body exceeds maximum ${MAX_AI_RAW_PAYLOAD_CHARS.toLocaleString()} characters.`,
@@ -1449,7 +1467,7 @@ export async function handleHttpAiRequest(
       } catch {
         return {
           status: 400,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
           body: { success: false, error: 'Invalid JSON request body.' },
         };
       }
@@ -1462,7 +1480,7 @@ export async function handleHttpAiRequest(
       if (!validation.valid) {
         return {
           status: validation.status,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
           body: { success: false, error: validation.error },
         };
       }
@@ -1475,7 +1493,7 @@ export async function handleHttpAiRequest(
     if (rawAuthHeader && !token) {
       return {
         status: 401,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
         body: {
           success: false,
           error: 'Unauthorized: malformed Authorization header. Expected Bearer <token>.',
@@ -1487,7 +1505,7 @@ export async function handleHttpAiRequest(
     if (authCheck.configured && !authCheck.valid) {
       return {
         status: 401,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
         body: { success: false, error: authCheck.error || 'Unauthorized' },
       };
     }
@@ -1498,6 +1516,7 @@ export async function handleHttpAiRequest(
     const rateResult = checkAiRateLimit(rateIdentity);
 
     const rateHeaders: Record<string, string> = {
+      ...cors.corsHeaders,
       'Content-Type': 'application/json',
       'X-RateLimit-Limit': String(rateResult.limit),
       'X-RateLimit-Remaining': String(rateResult.remaining),
@@ -1527,7 +1546,7 @@ export async function handleHttpAiRequest(
   } catch {
     return {
       status: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
       body: { success: false, error: 'Internal server error.' },
     };
   }
@@ -1563,6 +1582,9 @@ export default async function handler(req: any, res: any) {
         durationMs: Date.now() - startedAt,
       })
     );
+    if (response.status === 204) {
+      return res.status(204).end();
+    }
     return res.status(response.status).json(response.body);
   } catch {
     console.error(

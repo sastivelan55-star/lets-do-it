@@ -3,11 +3,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import uvicorn
 
-from config import PORT, FRONTEND_ORIGINS, FRONTEND_ORIGIN_REGEX
+from config import PORT, FRONTEND_ORIGINS
 from database import init_db, get_articles, get_sources_health, get_connection
 from scheduler import start_scheduler, stop_scheduler
 from fetcher import fetch_all_sources
@@ -32,15 +33,26 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS configuration restricted to frontend origins (including Vercel preview/production deployments)
+# CORS configuration strictly limited to explicit production and localhost origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=FRONTEND_ORIGINS,
-    allow_origin_regex=FRONTEND_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+@app.middleware("http")
+async def enforce_explicit_cors_origin(request: Request, call_next):
+    origin = request.headers.get("origin")
+    if origin is not None and origin.strip() not in FRONTEND_ORIGINS:
+        return JSONResponse(
+            status_code=403,
+            content={"error": "Forbidden: origin not allowed by CORS policy."},
+            headers={"Vary": "Origin"},
+        )
+    return await call_next(request)
 
 @app.get("/health")
 def get_health():
