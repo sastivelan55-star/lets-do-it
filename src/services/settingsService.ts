@@ -21,15 +21,21 @@ export async function fetchUserSettings(userId: string): Promise<{ settings: App
   }
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return { settings: local, isCloud: false };
   }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) {
+    return { settings: local, isCloud: false };
+  }
+  const verifiedUserId = authCheck.userId;
 
   try {
     const { data, error } = await supabase
       .from('user_settings')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .maybeSingle();
 
     if (error) {

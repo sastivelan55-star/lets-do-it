@@ -74,15 +74,21 @@ export async function fetchUserProjects(userId: string): Promise<{ projects: Pro
   const local = await getAllProjects();
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return { projects: local, isCloud: false };
   }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) {
+    return { projects: local, isCloud: false };
+  }
+  const verifiedUserId = authCheck.userId;
 
   try {
     const { data, error } = await supabase
       .from('projects')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .order('updated_at', { ascending: false });
 
     if (error) {

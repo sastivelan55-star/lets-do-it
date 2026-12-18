@@ -50,15 +50,21 @@ export async function fetchUserDailyRecords(userId: string): Promise<{ records: 
   const local = await getAllDailyRecords();
 
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     return { records: local, isCloud: false };
   }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) {
+    return { records: local, isCloud: false };
+  }
+  const verifiedUserId = authCheck.userId;
 
   try {
     const { data, error } = await supabase
       .from('daily_records')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .order('date', { ascending: false });
 
     if (error) {

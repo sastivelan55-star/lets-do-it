@@ -266,12 +266,18 @@ export async function fetchCloudGroceryData(
     return { state: null, schemaMissing: false };
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) {
+    return { state: null, schemaMissing: false };
+  }
+  const verifiedUserId = authCheck.userId;
+
   try {
     // 1. Fetch lists
     const listsRes = await supabase
       .from('grocery_lists')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .order('created_at', { ascending: true });
 
     if (listsRes.error) {
@@ -286,7 +292,7 @@ export async function fetchCloudGroceryData(
     const itemsRes = await supabase
       .from('grocery_items')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .order('created_at', { ascending: true });
 
     if (itemsRes.error) {

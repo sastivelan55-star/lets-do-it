@@ -108,13 +108,17 @@ export async function fetchCompletionsForDate(
 ): Promise<DailyTaskCompletion[]> {
   const localList = getLocalCompletionsForDate(userId, date);
   const supabase = getSupabase();
-  if (!supabase || !userId) return localList;
+  if (!supabase || !userId || userId === 'guest') return localList;
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) return localList;
+  const verifiedUserId = authCheck.userId;
 
   try {
     const { data, error } = await supabase
       .from('daily_task_completions')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .eq('occurrence_date', date);
 
     if (error) {
@@ -151,7 +155,7 @@ export async function fetchCompletionsForTask(
   endDate: string
 ): Promise<DailyTaskCompletion[]> {
   const supabase = getSupabase();
-  if (!supabase || !userId) {
+  if (!supabase || !userId || userId === 'guest') {
     const all = getLocalCompletions();
     return all.filter(
       (c) =>
@@ -161,10 +165,22 @@ export async function fetchCompletionsForTask(
     );
   }
 
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) {
+    const all = getLocalCompletions();
+    return all.filter(
+      (c) =>
+        c.taskId === taskId &&
+        c.occurrenceDate >= startDate &&
+        c.occurrenceDate <= endDate
+    );
+  }
+  const verifiedUserId = authCheck.userId;
+
   const { data, error } = await supabase
     .from('daily_task_completions')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .eq('task_id', taskId)
     .gte('occurrence_date', startDate)
     .lte('occurrence_date', endDate)

@@ -55,11 +55,12 @@ export function scheduleToDbRow(
 export async function fetchUserSchedules(userId: string): Promise<ScheduleEntry[]> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { data, error } = await supabase
     .from('schedules')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .order('date', { ascending: true })
     .order('start_time', { ascending: true });
 

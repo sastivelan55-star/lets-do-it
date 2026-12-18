@@ -7,7 +7,7 @@ import {
   isSupabaseSessionExpired,
 } from '../services/supabaseClient';
 import { isSupabaseConfigured } from '../config/env';
-import { clearAllData } from '../db/storage';
+import { clearAllUserLocalData } from '../db/storage';
 
 interface AuthContextValue {
   user: User | null;
@@ -92,17 +92,28 @@ export function formatAuthErrorMessage(
 }
 
 const LIFEOS_AUTH_USER_KEY = 'lifeos_auth_user';
-const LIFEOS_AUTH_SESSION_KEY = 'lifeos_auth_session';
 const LIFEOS_GUEST_MODE_KEY = 'lifeos_guest_mode';
+
+function sanitizeCachedUserProfile(u: User): Pick<User, 'id' | 'email' | 'app_metadata' | 'user_metadata' | 'aud' | 'created_at'> {
+  return {
+    id: u.id,
+    email: u.email,
+    aud: u.aud || 'authenticated',
+    created_at: u.created_at || '',
+    app_metadata: {},
+    user_metadata: {
+      ...(u.user_metadata?.full_name ? { full_name: u.user_metadata.full_name } : {}),
+      ...(u.user_metadata?.name ? { name: u.user_metadata.name } : {}),
+      ...(u.user_metadata?.avatar_url ? { avatar_url: u.user_metadata.avatar_url } : {}),
+    },
+  };
+}
 
 function getCachedRefreshSession(): Session | null {
   if (typeof window === 'undefined') return null;
   try {
-    const rawSession = localStorage.getItem(LIFEOS_AUTH_SESSION_KEY);
-    if (rawSession) {
-      const parsed = JSON.parse(rawSession) as Session;
-      if (parsed?.access_token && parsed?.refresh_token) return parsed;
-    }
+    // Purge legacy custom session key that duplicated GoTrue tokens in localStorage
+    localStorage.removeItem('lifeos_auth_session');
 
     const rawToken = localStorage.getItem('lifeos_supabase_auth_token');
     if (rawToken) {
@@ -129,13 +140,8 @@ function getCachedRefreshSession(): Session | null {
 function getInitialSession(): Session | null {
   if (typeof window === 'undefined') return null;
   try {
-    const rawSession = localStorage.getItem(LIFEOS_AUTH_SESSION_KEY);
-    if (rawSession) {
-      const parsed = JSON.parse(rawSession) as Session;
-      if (parsed && parsed.access_token && !isSupabaseSessionExpired(parsed, 0)) {
-        return parsed;
-      }
-    }
+    // Rely exclusively on Supabase GoTrue SDK storage keys; remove legacy duplicate session key
+    localStorage.removeItem('lifeos_auth_session');
 
     const rawToken = localStorage.getItem('lifeos_supabase_auth_token');
     if (rawToken) {
@@ -212,19 +218,16 @@ function getInitialGuestMode(): boolean {
   }
 }
 
-function persistAuthState(u: User | null, s: Session | null) {
+function persistAuthState(u: User | null, _s: Session | null) {
   if (typeof window === 'undefined') return;
   try {
+    // Never store raw auth tokens or sessions in custom localStorage keys; GoTrue manages its own session store.
+    localStorage.removeItem('lifeos_auth_session');
     if (u) {
-      localStorage.setItem(LIFEOS_AUTH_USER_KEY, JSON.stringify(u));
+      localStorage.setItem(LIFEOS_AUTH_USER_KEY, JSON.stringify(sanitizeCachedUserProfile(u)));
       localStorage.removeItem(LIFEOS_GUEST_MODE_KEY);
     } else {
       localStorage.removeItem(LIFEOS_AUTH_USER_KEY);
-    }
-    if (s) {
-      localStorage.setItem(LIFEOS_AUTH_SESSION_KEY, JSON.stringify(s));
-    } else {
-      localStorage.removeItem(LIFEOS_AUTH_SESSION_KEY);
     }
   } catch {}
 }
@@ -279,21 +282,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     persistAuthState(null, null);
-    try {
-      localStorage.removeItem(LIFEOS_GUEST_MODE_KEY);
-      localStorage.removeItem('lifeos_supabase_auth_token');
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const key = localStorage.key(i);
-        if (key && (key.startsWith('sb-') || key.startsWith('lifeos_')) && key.endsWith('-auth-token')) {
-          localStorage.removeItem(key);
-        }
-      }
-    } catch {}
-    try {
-      await clearAllData();
-    } catch {
-      // Ignore IndexedDB cleanup errors during sign-out
-    }
+    await clearAllUserLocalData();
     const supabase = getSupabase();
     if (supabase) {
       try {

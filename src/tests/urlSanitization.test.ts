@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeExternalUrl, isSafeHttpUrl } from '../utils/urlSanitizer';
-import { isValidUrl } from '../utils/vaultUtils';
+import { sanitizeExternalUrl, isSafeHttpUrl, sanitizeMediaUrl } from '../utils/urlSanitizer';
+import { isValidUrl, extractYouTubeVideoId } from '../utils/vaultUtils';
 
 describe('sanitizeExternalUrl & isSafeHttpUrl', () => {
   it('accepts valid https and http URLs', () => {
@@ -63,5 +63,24 @@ describe('sanitizeExternalUrl & isSafeHttpUrl', () => {
     expect(isValidUrl('https://react.dev/reference')).toBe(true);
     expect(isValidUrl('java\tscript:alert(1)')).toBe(false);
     expect(isValidUrl('\u0001javascript:alert(1)')).toBe(false);
+  });
+
+  it('sanitizeMediaUrl allows safe raster/http/blob images and blocks SVG/HTML/JS XSS vectors', () => {
+    expect(sanitizeMediaUrl('https://cdn.example.com/thumb.webp')).toBe('https://cdn.example.com/thumb.webp');
+    expect(sanitizeMediaUrl('blob:https://lets-do-it-cr4w.vercel.app/img-1')).toBe(
+      'blob:https://lets-do-it-cr4w.vercel.app/img-1'
+    );
+    expect(sanitizeMediaUrl('data:image/png;base64,iVBORw0KGgo=')).toBe('data:image/png;base64,iVBORw0KGgo=');
+
+    expect(sanitizeMediaUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeMediaUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(sanitizeMediaUrl('data:image/svg+xml,<svg onload=alert(1)>')).toBeNull();
+    expect(sanitizeMediaUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBeNull();
+  });
+
+  it('extractYouTubeVideoId validates strict 11-char alphanumeric IDs', () => {
+    expect(extractYouTubeVideoId('https://www.youtube.com/watch?v=jfKfPfyJRdk')).toBe('jfKfPfyJRdk');
+    expect(extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ?t=10')).toBe('dQw4w9WgXcQ');
+    expect(extractYouTubeVideoId('https://youtube.com/watch?v=abc/../../../bad')).toBeNull();
   });
 });

@@ -20,6 +20,7 @@ import {
   formatBytes,
 } from '../../utils/vaultUtils';
 import { uploadUserFile, validateUploadFile, SAFE_UPLOAD_ACCEPT } from '../../services/uploadService';
+import { sanitizeMediaUrl } from '../../utils/urlSanitizer';
 
 interface VaultAddModalProps {
   isOpen: boolean;
@@ -947,10 +948,10 @@ export default function VaultAddModal({
           </div>
 
           {/* Thumbnail preview if available */}
-          {thumbnailUrl && (
+          {sanitizeMediaUrl(thumbnailUrl) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <img
-                src={thumbnailUrl}
+                src={sanitizeMediaUrl(thumbnailUrl) || undefined}
                 alt="Thumbnail preview"
                 style={{
                   width: '80px',

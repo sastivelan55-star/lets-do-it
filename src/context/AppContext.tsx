@@ -118,6 +118,7 @@ import {
   importAllData,
   mergeImportData,
   clearAllData,
+  clearAllUserLocalData,
 } from '../db/storage';
 import { INITIAL_MILESTONES, INITIAL_PROJECTS } from '../db/seedData';
 import { today, nowISO } from '../utils/dates';
@@ -1280,6 +1281,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const currentId = user?.id ?? null;
 
     if (prevId !== undefined && prevId !== currentId) {
+      if (prevId && currentId) {
+        // Switching accounts: clear prior user's local IndexedDB/cache data immediately
+        void clearAllUserLocalData({ preserveAuthTokens: true });
+      }
       setAllTasks([]);
       setSchedules([]);
       setNotes([]);

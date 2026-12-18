@@ -1,6 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { taskToDbRow } from '../services/taskService';
 import { formatAuthErrorMessage, canPerformProtectedWrite } from '../context/AuthContext';
+import { getUploadSignedUrl } from '../services/uploadService';
+import {
+  setGoogleTasksToken,
+  getGoogleTasksToken,
+  disconnectGoogleTasks,
+} from '../services/googleTasksService';
 import type { Task } from '../types';
 
 describe('Security & Isolation Assurances', () => {
@@ -257,6 +265,111 @@ describe('Security & Isolation Assurances', () => {
           isGuest: false,
         })
       ).toBe(true);
+    });
+  });
+
+  describe('Credential Storage, Signed URL IDOR & RLS Policy Audit', () => {
+    afterEach(() => {
+      disconnectGoogleTasks();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('keeps OAuth tokens out of durable localStorage and purges legacy localStorage tokens', () => {
+      const localMap: Record<string, string> = {
+        google_tasks_access_token: 'legacy-leaked-oauth-token',
+      };
+      const sessionMap: Record<string, string> = {};
+
+      vi.stubGlobal('localStorage', {
+        getItem: (k: string) => localMap[k] ?? null,
+        setItem: (k: string, v: string) => {
+          localMap[k] = v;
+        },
+        removeItem: (k: string) => {
+          delete localMap[k];
+        },
+      });
+      vi.stubGlobal('sessionStorage', {
+        getItem: (k: string) => sessionMap[k] ?? null,
+        setItem: (k: string, v: string) => {
+          sessionMap[k] = v;
+        },
+        removeItem: (k: string) => {
+          delete sessionMap[k];
+        },
+      });
+
+      expect(getGoogleTasksToken()).toBeNull();
+      expect(localMap['google_tasks_access_token']).toBeUndefined();
+
+      setGoogleTasksToken('fresh-session-oauth-token');
+      expect(localMap['google_tasks_access_token']).toBeUndefined();
+      expect(sessionMap['google_tasks_access_token']).toBe('fresh-session-oauth-token');
+      expect(getGoogleTasksToken()).toBe('fresh-session-oauth-token');
+
+      disconnectGoogleTasks();
+      expect(sessionMap['google_tasks_access_token']).toBeUndefined();
+      expect(getGoogleTasksToken()).toBeNull();
+    });
+
+    it('blocks getUploadSignedUrl IDOR attempts when storage path belongs to another user', async () => {
+      const createSignedUrlSpy = vi.fn(async () => ({
+        data: { signedUrl: 'https://signed.example/file' },
+        error: null,
+      }));
+      const supabaseMod = await import('../services/supabaseClient');
+      vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({
+        auth: {
+          getSession: vi.fn(async () => ({
+            data: {
+              session: {
+                access_token: 'valid-jwt',
+                expires_at: Math.floor(Date.now() / 1000) + 3600,
+                user: { id: 'user-a' },
+              },
+            },
+            error: null,
+          })),
+        },
+        storage: {
+          from: () => ({ createSignedUrl: createSignedUrlSpy }),
+        },
+      } as any);
+
+      await expect(getUploadSignedUrl('user-b/private-doc.pdf')).rejects.toThrow(/Access denied/i);
+      expect(createSignedUrlSpy).not.toHaveBeenCalled();
+
+      const ownUrl = await getUploadSignedUrl('user-a/own-doc.pdf');
+      expect(ownUrl).toBe('https://signed.example/file');
+      expect(createSignedUrlSpy).toHaveBeenCalledWith('user-a/own-doc.pdf', 3600);
+    });
+
+    it('supabase/rls_security_audit.sql enforces strict auth.uid() RLS across all migrated tables and media-vault storage', () => {
+      const rootDir = path.resolve(import.meta.dirname, '../..');
+      const migrationsDir = path.join(rootDir, 'supabase', 'migrations');
+      const auditSql = fs.readFileSync(path.join(rootDir, 'supabase', 'rls_security_audit.sql'), 'utf8');
+
+      const tableRegex = /CREATE TABLE IF NOT EXISTS public\.([a-z0-9_]+)/gi;
+      const migratedTables = new Set<string>();
+      for (const file of fs.readdirSync(migrationsDir)) {
+        if (!file.endsWith('.sql')) continue;
+        const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+        let m: RegExpExecArray | null;
+        while ((m = tableRegex.exec(sql)) !== null) {
+          migratedTables.add(m[1]);
+        }
+      }
+
+      expect(migratedTables.size).toBeGreaterThanOrEqual(25);
+      for (const table of migratedTables) {
+        expect(auditSql, `rls_security_audit.sql missing table ${table}`).toContain(table);
+      }
+
+      expect(auditSql).toContain('auth.uid() = user_id');
+      expect(auditSql).toContain('ENABLE ROW LEVEL SECURITY');
+      expect(auditSql).toContain("bucket_id = 'media-vault'");
+      expect(auditSql).toContain('(storage.foldername(name))[1] = auth.uid()::text');
     });
   });
 });

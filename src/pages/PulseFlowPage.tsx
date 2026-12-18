@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { sanitizeExternalUrl } from '../utils/urlSanitizer';
+import { sanitizeExternalUrl, sanitizeMediaUrl } from '../utils/urlSanitizer';
 import {
   Search,
   Bookmark,
@@ -1114,7 +1114,8 @@ export default function PulseFlowPage() {
   };
 
   const handleShare = (art: NewsArticleItem) => {
-    const text = `${art.title} — ${art.url || window.location.href}`;
+    const safeUrl = sanitizeExternalUrl(art.url);
+    const text = `${art.title} — ${safeUrl || window.location.href}`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text);
       showToast('Story link copied to clipboard!');
@@ -2002,7 +2003,7 @@ export default function PulseFlowPage() {
                       }}
                     >
                       <img
-                        src={topStory.imageUrl}
+                        src={sanitizeMediaUrl(topStory.imageUrl) || undefined}
                         alt={topStory.title}
                         style={{
                           width: '100%',
@@ -2231,7 +2232,7 @@ export default function PulseFlowPage() {
                       </div>
 
                       {/* Right Thumbnail Image (72x72) */}
-                      {local.imageUrl && (
+                      {sanitizeMediaUrl(local.imageUrl) && (
                         <div
                           style={{
                             width: '72px',
@@ -2243,7 +2244,7 @@ export default function PulseFlowPage() {
                           }}
                         >
                           <img
-                            src={local.imageUrl}
+                            src={sanitizeMediaUrl(local.imageUrl) || undefined}
                             alt={local.title}
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                           />
@@ -2373,7 +2374,7 @@ export default function PulseFlowPage() {
                           {art.title}
                         </h3>
 
-                        {art.imageUrl && (
+                        {sanitizeMediaUrl(art.imageUrl) && (
                           <div
                             style={{
                               width: '76px',
@@ -2385,7 +2386,7 @@ export default function PulseFlowPage() {
                             }}
                           >
                             <img
-                              src={art.imageUrl}
+                              src={sanitizeMediaUrl(art.imageUrl) || undefined}
                               alt={art.title}
                               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                             />
@@ -2473,10 +2474,10 @@ export default function PulseFlowPage() {
               flexDirection: 'column',
             }}
           >
-            {selectedArticle.imageUrl && (
+            {sanitizeMediaUrl(selectedArticle.imageUrl) && (
               <div style={{ width: '100%', height: '260px', overflow: 'hidden', position: 'relative' }}>
                 <img
-                  src={selectedArticle.imageUrl}
+                  src={sanitizeMediaUrl(selectedArticle.imageUrl) || undefined}
                   alt={selectedArticle.title}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />

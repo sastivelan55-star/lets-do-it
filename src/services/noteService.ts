@@ -46,11 +46,12 @@ export function noteToDbRow(note: Partial<Note>, userId: string): Partial<DbNote
 export async function fetchUserNotes(userId: string): Promise<Note[]> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { data, error } = await supabase
     .from('notes')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .order('is_pinned', { ascending: false })
     .order('updated_at', { ascending: false });
 

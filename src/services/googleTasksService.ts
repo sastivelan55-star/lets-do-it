@@ -28,25 +28,28 @@ export interface GoogleTasksResult {
 }
 
 const STORAGE_KEY_TOKEN = 'google_tasks_access_token';
+let inMemoryGoogleTasksToken: string | null = null;
 
 /**
- * Retrieve current Google Tasks OAuth access token from localStorage, sessionStorage,
- * or active Supabase provider token if available.
+ * Retrieve current Google Tasks OAuth access token from ephemeral memory or sessionStorage.
+ * Never persists OAuth bearer tokens in durable localStorage across browser sessions.
  */
 export function getGoogleTasksToken(): string | null {
   try {
-    const local = localStorage.getItem(STORAGE_KEY_TOKEN);
-    if (local && local.trim()) return local.trim();
+    // Purge any legacy durable localStorage token if present
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY_TOKEN);
+    }
 
-    const session = sessionStorage.getItem(STORAGE_KEY_TOKEN);
-    if (session && session.trim()) return session.trim();
+    if (inMemoryGoogleTasksToken && inMemoryGoogleTasksToken.trim()) {
+      return inMemoryGoogleTasksToken.trim();
+    }
 
-    // Check supabase auth token if stored in localStorage
-    const sbKey = Object.keys(localStorage).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
-    if (sbKey) {
-      const sbData = JSON.parse(localStorage.getItem(sbKey) || '{}');
-      if (sbData?.provider_token) {
-        return sbData.provider_token;
+    if (typeof sessionStorage !== 'undefined') {
+      const session = sessionStorage.getItem(STORAGE_KEY_TOKEN);
+      if (session && session.trim()) {
+        inMemoryGoogleTasksToken = session.trim();
+        return inMemoryGoogleTasksToken;
       }
     }
   } catch {
@@ -63,11 +66,22 @@ export function isGoogleTasksConnected(): boolean {
 }
 
 /**
- * Save an external Google Tasks access token (for user configuration)
+ * Save an external Google Tasks access token for the current browser session only
  */
 export function setGoogleTasksToken(token: string): void {
+  const clean = token.trim();
+  inMemoryGoogleTasksToken = clean || null;
   try {
-    localStorage.setItem(STORAGE_KEY_TOKEN, token.trim());
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY_TOKEN);
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      if (clean) {
+        sessionStorage.setItem(STORAGE_KEY_TOKEN, clean);
+      } else {
+        sessionStorage.removeItem(STORAGE_KEY_TOKEN);
+      }
+    }
   } catch {
     // ignore
   }
@@ -77,9 +91,14 @@ export function setGoogleTasksToken(token: string): void {
  * Disconnect Google Tasks integration
  */
 export function disconnectGoogleTasks(): void {
+  inMemoryGoogleTasksToken = null;
   try {
-    localStorage.removeItem(STORAGE_KEY_TOKEN);
-    sessionStorage.removeItem(STORAGE_KEY_TOKEN);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY_TOKEN);
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(STORAGE_KEY_TOKEN);
+    }
   } catch {
     // ignore
   }

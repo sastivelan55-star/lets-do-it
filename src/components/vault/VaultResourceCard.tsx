@@ -17,7 +17,7 @@ import {
 import type { VaultResource } from '../../types/vault';
 import { useVault } from '../../context/VaultContext';
 import { RESOURCE_TYPE_CONFIG, formatBytes } from '../../utils/vaultUtils';
-import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
+import { sanitizeExternalUrl, sanitizeMediaUrl } from '../../utils/urlSanitizer';
 
 interface VaultResourceCardProps {
   resource: VaultResource;
@@ -48,6 +48,8 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
   const typeConfig = RESOURCE_TYPE_CONFIG[resource.resourceType] || RESOURCE_TYPE_CONFIG.other;
   const collection = collections.find((c) => c.id === resource.collectionId);
   const safeResourceUrl = sanitizeExternalUrl(resource.url);
+  const safeThumbnailUrl = sanitizeMediaUrl(resource.thumbnailUrl);
+  const safeFaviconUrl = sanitizeMediaUrl(resource.faviconUrl);
   const displayNote =
     resource.description?.trim() ||
     (resource.resourceType !== 'note' ? resource.notes?.trim() : undefined) ||
@@ -84,7 +86,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
 
   const handleCopyLink = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const link = resource.url || window.location.href;
+    const link = safeResourceUrl || window.location.href;
     navigator.clipboard.writeText(link);
     setCopiedLink(true);
     setIsMenuOpen(false);
@@ -151,9 +153,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
             overflow: 'hidden',
           }}
         >
-          {resource.faviconUrl ? (
+          {safeFaviconUrl ? (
             <img
-              src={resource.faviconUrl}
+              src={safeFaviconUrl}
               alt=""
               style={{ width: '18px', height: '18px', objectFit: 'contain' }}
               onError={(e) => {
@@ -373,7 +375,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
       }}
     >
       {/* Visual Thumbnail Area */}
-      {resource.thumbnailUrl ? (
+      {safeThumbnailUrl ? (
         <div
           style={{
             position: 'relative',
@@ -385,7 +387,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
           }}
         >
           <img
-            src={resource.thumbnailUrl}
+            src={safeThumbnailUrl}
             alt={resource.title}
             style={{
               width: '100%',
@@ -541,9 +543,9 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
-            {resource.faviconUrl ? (
+            {safeFaviconUrl ? (
               <img
-                src={resource.faviconUrl}
+                src={safeFaviconUrl}
                 alt=""
                 style={{ width: '15px', height: '15px', borderRadius: '3px', objectFit: 'contain' }}
                 onError={(e) => {
@@ -688,7 +690,7 @@ export default function VaultResourceCard({ resource, viewMode }: VaultResourceC
                   <span>Edit Resource</span>
                 </button>
 
-                {resource.url && (
+                {safeResourceUrl && (
                   <button
                     onClick={handleCopyLink}
                     style={{

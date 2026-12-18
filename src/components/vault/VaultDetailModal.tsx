@@ -19,7 +19,7 @@ import {
   getYouTubeEmbedUrl,
   RESOURCE_TYPE_CONFIG,
 } from '../../utils/vaultUtils';
-import { sanitizeExternalUrl } from '../../utils/urlSanitizer';
+import { sanitizeExternalUrl, sanitizeMediaUrl } from '../../utils/urlSanitizer';
 
 export default function VaultDetailModal() {
   const {
@@ -313,7 +313,7 @@ export default function VaultDetailModal() {
                 }}
               />
             </div>
-          ) : detailResource.resourceType === 'image' && detailResource.thumbnailUrl ? (
+          ) : detailResource.resourceType === 'image' && sanitizeMediaUrl(detailResource.thumbnailUrl) ? (
             /* Image Preview */
             <div
               style={{
@@ -328,7 +328,7 @@ export default function VaultDetailModal() {
               }}
             >
               <img
-                src={detailResource.thumbnailUrl}
+                src={sanitizeMediaUrl(detailResource.thumbnailUrl) || undefined}
                 alt={detailResource.title}
                 style={{ maxWidth: '100%', maxHeight: '400px', objectFit: 'contain' }}
               />

@@ -252,11 +252,12 @@ export async function uploadViaTus(
 export async function fetchUserUploads(userId: string): Promise<UserUpload[]> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { data, error } = await supabase
     .from('user_uploads')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -269,6 +270,11 @@ export async function fetchUserUploads(userId: string): Promise<UserUpload[]> {
 export async function getUploadSignedUrl(filePath: string, expiresIn: number = 3600): Promise<string> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(undefined, supabase);
+
+  if (!filePath || !filePath.startsWith(`${verifiedUserId}/`)) {
+    throw new Error('Access denied: cannot generate signed URL for another user file.');
+  }
 
   const { data, error } = await supabase.storage
     .from(BUCKET_NAME)

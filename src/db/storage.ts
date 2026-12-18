@@ -5,7 +5,8 @@ import { openDB, type IDBPDatabase } from 'idb';
 import type { AppData, AppSettings, Task, RoadmapMilestone, Project, DailyRecord, ScheduleEntry, Note, UserUpload } from '../types';
 import type { VaultResource } from '../types/vault';
 import { DEFAULT_LIFE_AREAS, DEFAULT_APPEARANCE, DEFAULT_AI_SETTINGS, DEFAULT_PERSONALIZATION } from '../types';
-import { getSupabase } from '../services/supabaseClient';
+import { getSupabase, ensureActiveSupabaseSession } from '../services/supabaseClient';
+import { disconnectGoogleTasks } from '../services/googleTasksService';
 
 const STORE_TO_TABLE_MAP: Record<string, string> = {
   careerItems: 'career_items',
@@ -363,13 +364,13 @@ export async function getAllFromStore<T>(storeName: string): Promise<T[]> {
   try {
     const supabase = getSupabase();
     if (!supabase) return local;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return local;
+    const authCheck = await ensureActiveSupabaseSession({ client: supabase });
+    if (!authCheck.valid || !authCheck.userId) return local;
 
     const { data, error } = await supabase
       .from(tableName)
       .select('*')
-      .eq('user_id', user.id);
+      .eq('user_id', authCheck.userId);
 
     if (!error && data && data.length > 0) {
       const cloudItems = data.map(dbRowToObject) as T[];
@@ -393,10 +394,10 @@ export async function saveToStore<T>(storeName: string, item: T): Promise<void> 
   try {
     const supabase = getSupabase();
     if (!supabase) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    const authCheck = await ensureActiveSupabaseSession({ client: supabase });
+    if (!authCheck.valid || !authCheck.userId) return;
 
-    const payload = objectToDbRow(item, user.id);
+    const payload = objectToDbRow(item, authCheck.userId);
     await supabase.from(tableName).upsert(payload, { onConflict: 'id' });
   } catch {}
 }
@@ -411,10 +412,10 @@ export async function deleteFromStore(storeName: string, id: string): Promise<vo
   try {
     const supabase = getSupabase();
     if (!supabase) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    const authCheck = await ensureActiveSupabaseSession({ client: supabase });
+    if (!authCheck.valid || !authCheck.userId) return;
 
-    await supabase.from(tableName).delete().eq('id', id).eq('user_id', user.id);
+    await supabase.from(tableName).delete().eq('id', id).eq('user_id', authCheck.userId);
   } catch {}
 }
 
@@ -570,12 +571,82 @@ export async function mergeImportData(
 }
 
 export async function clearAllData(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
   const db = await getDB();
   const tx = db.transaction(Object.values(STORES), 'readwrite');
   for (const store of Object.values(STORES)) {
     await tx.objectStore(store).clear();
   }
   await tx.done;
+}
+
+const USER_LOCAL_STORAGE_PREFIXES = [
+  'lifemap_chk_',
+  'lifeos_vault_',
+  'lifeos_groceries_',
+  'lifeos_timetable_mission_draft_',
+  'career_',
+  'comm_',
+  'creativity_',
+  'health_',
+];
+
+const USER_LOCAL_STORAGE_EXACT_KEYS = [
+  'lifeos_auth_session',
+  'lifeos.daily_task_completions.v1',
+  'lifeos.custom_task_lists.v1',
+  'nova_conversations_v4',
+  'nova_active_conversation_id_v4',
+  'newspro_articles_cache_v2',
+  'lifeos_google_news_bookmarks',
+  'lifeos_followed_topics',
+];
+
+/**
+ * Clears all IndexedDB stores and per-user local caches on sign-out or account switch
+ * so another account signing into the same browser never sees prior user records.
+ */
+export async function clearAllUserLocalData(options?: { preserveAuthTokens?: boolean }): Promise<void> {
+  try {
+    await clearAllData();
+  } catch {
+    // Ignore IndexedDB cleanup failures in constrained contexts
+  }
+
+  disconnectGoogleTasks();
+
+  if (typeof window === 'undefined') return;
+  try {
+    for (const exactKey of USER_LOCAL_STORAGE_EXACT_KEYS) {
+      localStorage.removeItem(exactKey);
+    }
+
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+
+      if (USER_LOCAL_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        localStorage.removeItem(key);
+        continue;
+      }
+
+      if (
+        !options?.preserveAuthTokens &&
+        (key === 'lifeos_auth_user' ||
+          key === 'lifeos_guest_mode' ||
+          key === 'lifeos_supabase_auth_token' ||
+          ((key.startsWith('sb-') || key.startsWith('lifeos_')) && key.endsWith('-auth-token')))
+      ) {
+        localStorage.removeItem(key);
+      }
+    }
+
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('lifeos_migrated_users');
+    }
+  } catch {
+    // Ignore storage cleanup errors
+  }
 }
 
 

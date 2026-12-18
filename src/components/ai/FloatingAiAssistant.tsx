@@ -599,7 +599,7 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
 
   const renderInlineMarkdown = (text: string) => {
     const parts: React.ReactNode[] = [];
-    const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+    const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>)"]+)/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     let keyIdx = 0;
@@ -636,6 +636,23 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
           } else {
             parts.push(<span key={keyIdx++}>{linkMatch[1]}</span>);
           }
+        }
+      } else if (token.startsWith('http://') || token.startsWith('https://')) {
+        const safeHref = sanitizeExternalUrl(token);
+        if (safeHref) {
+          parts.push(
+            <a
+              key={keyIdx++}
+              href={safeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: '#38bdf8', textDecoration: 'underline', wordBreak: 'break-all' }}
+            >
+              {token}
+            </a>
+          );
+        } else {
+          parts.push(<span key={keyIdx++}>{token}</span>);
         }
       }
       lastIndex = match.index + token.length;

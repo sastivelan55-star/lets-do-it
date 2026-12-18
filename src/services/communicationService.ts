@@ -65,15 +65,21 @@ export function sessionToDbRow(session: Partial<CommunicationSession>, userId: s
 
 export async function fetchUserCommunicationSessions(userId: string): Promise<CommunicationSession[]> {
   const supabase = getSupabase();
-  if (!supabase) {
+  if (!supabase || !userId || userId === 'guest') {
     return getAllFromStore<CommunicationSession>(DB_STORE);
   }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) {
+    return getAllFromStore<CommunicationSession>(DB_STORE);
+  }
+  const verifiedUserId = authCheck.userId;
 
   try {
     const { data, error } = await supabase
       .from('communication_sessions')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .order('date', { ascending: false });
 
     if (error) {

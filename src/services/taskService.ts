@@ -272,11 +272,12 @@ function stripExtensionColumns(payload: Partial<DbTaskRow>): Partial<DbTaskRow> 
 export async function fetchUserTasks(userId: string): Promise<Task[]> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
   const { data, error } = await supabase
     .from('tasks')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', verifiedUserId)
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -632,13 +633,17 @@ function persistStoredCustomLists(lists: CustomTaskList[]): void {
 export async function fetchUserCustomLists(userId?: string): Promise<CustomTaskList[]> {
   const local = getStoredCustomLists();
   const supabase = getSupabase();
-  if (!supabase || !userId) return local;
+  if (!supabase || !userId || userId === 'guest') return local;
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) return local;
+  const verifiedUserId = authCheck.userId;
 
   try {
     const { data, error } = await supabase
       .from('custom_task_lists')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', verifiedUserId)
       .order('order_index', { ascending: true });
 
     if (error) {

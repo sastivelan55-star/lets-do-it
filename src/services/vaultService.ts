@@ -322,20 +322,23 @@ export async function fetchVaultCollections(userId?: string | null): Promise<Vau
 
   const supabase = getSupabase();
   if (supabase && userId && userId !== 'guest') {
-    try {
-      const { data, error } = await supabase
-        .from('vault_collections')
-        .select('*')
-        .eq('user_id', userId)
-        .order('order_index', { ascending: true });
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid && authCheck.userId) {
+      try {
+        const { data, error } = await supabase
+          .from('vault_collections')
+          .select('*')
+          .eq('user_id', authCheck.userId)
+          .order('order_index', { ascending: true });
 
-      if (!error && data && data.length > 0) {
-        const cloudCollections = (data as DbVaultCollectionRow[]).map(dbRowToCollection);
-        saveLocalCollections(cloudCollections, userId);
-        return cloudCollections;
+        if (!error && data && data.length > 0) {
+          const cloudCollections = (data as DbVaultCollectionRow[]).map(dbRowToCollection);
+          saveLocalCollections(cloudCollections, userId);
+          return cloudCollections;
+        }
+      } catch (err) {
+        logSafeError('fetchVaultCollections cloud', err);
       }
-    } catch (err) {
-      logSafeError('fetchVaultCollections cloud', err);
     }
   }
 
@@ -496,21 +499,24 @@ export async function fetchVaultResources(userId?: string | null): Promise<Vault
 
   const supabase = getSupabase();
   if (supabase && userId && userId !== 'guest') {
-    try {
-      const { data, error } = await supabase
-        .from('vault_resources')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
+    const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+    if (authCheck.valid && authCheck.userId) {
+      try {
+        const { data, error } = await supabase
+          .from('vault_resources')
+          .select('*')
+          .eq('user_id', authCheck.userId)
+          .order('created_at', { ascending: false });
 
-      if (!error && data && data.length > 0) {
-        const cloudResources = (data as DbVaultResourceRow[]).map(dbRowToResource);
-        saveLocalResources(cloudResources, userId);
-        void replaceUserVaultResources(userId, cloudResources).catch(() => {});
-        return cloudResources;
+        if (!error && data && data.length > 0) {
+          const cloudResources = (data as DbVaultResourceRow[]).map(dbRowToResource);
+          saveLocalResources(cloudResources, userId);
+          void replaceUserVaultResources(userId, cloudResources).catch(() => {});
+          return cloudResources;
+        }
+      } catch (err) {
+        logSafeError('fetchVaultResources cloud', err);
       }
-    } catch (err) {
-      logSafeError('fetchVaultResources cloud', err);
     }
   }
 

@@ -92,23 +92,27 @@ def get_articles(
     query = "SELECT * FROM articles WHERE 1=1"
     params: List[Any] = []
 
-    if category and category.lower() not in ("all", "all news"):
-        # Support case-insensitive partial match for category
+    clean_category = category.strip() if isinstance(category, str) else ""
+    if clean_category and clean_category.lower() not in ("all", "all news"):
+        # Support case-insensitive match for category using parameterized binding
         query += " AND LOWER(category) = LOWER(?)"
-        params.append(category)
+        params.append(clean_category)
 
-    if source and source.lower() not in ("all", "all channels"):
+    clean_source = source.strip() if isinstance(source, str) else ""
+    if clean_source and clean_source.lower() not in ("all", "all channels"):
         query += " AND LOWER(source) = LOWER(?)"
-        params.append(source)
+        params.append(clean_source)
 
-    if search:
-        search_term = f"%{search.strip().lower()}%"
+    clean_search = search.strip() if isinstance(search, str) else ""
+    if clean_search:
+        search_term = f"%{clean_search.lower()}%"
         query += " AND (LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(source) LIKE ?)"
         params.extend([search_term, search_term, search_term])
 
+    safe_limit = max(1, min(int(limit), 200))
     # Sort strictly by real published_at descending
     query += " ORDER BY published_at DESC LIMIT ?"
-    params.append(limit)
+    params.append(safe_limit)
 
     cursor.execute(query, params)
     rows = cursor.fetchall()
@@ -120,7 +124,8 @@ def get_all_article_titles(limit: int = 150) -> List[str]:
     """Used by deduplication to prevent near-duplicate stories."""
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT title FROM articles ORDER BY published_at DESC LIMIT ?", (limit,))
+    safe_limit = max(1, min(int(limit), 500))
+    cursor.execute("SELECT title FROM articles ORDER BY published_at DESC LIMIT ?", (safe_limit,))
     rows = cursor.fetchall()
     conn.close()
     return [row["title"] for row in rows]
