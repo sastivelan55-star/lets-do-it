@@ -43,6 +43,10 @@ import CelestialThemeSwitch from '../components/ui/CelestialThemeSwitch';
 import PushNotificationSettingsCard from '../components/notifications/PushNotificationSettingsCard';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
 import {
+  getPreImportRollbackSnapshot,
+  type PreImportRollbackRecord,
+} from '../db/storage';
+import {
   checkAiConfig,
   testAiConnection,
   normalizeModelForProvider,
@@ -437,6 +441,7 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
     updateAppearance,
     exportData,
     importData,
+    rollbackLastImport,
     resetData,
     syncStatus,
     tasks,
@@ -680,6 +685,7 @@ export default function SettingsPage({ initialTab, hideHeader = false, hideTabs 
         <DataManagementSection
           onExport={exportData}
           onImport={importData}
+          onRollback={rollbackLastImport}
           onReset={resetData}
           onSuccess={showSaveSuccess}
           onError={showSaveError}
@@ -2199,6 +2205,7 @@ function RecycleBinEmbeddedSection({
 function DataManagementSection({
   onExport,
   onImport,
+  onRollback,
   onReset,
   onSuccess,
   onError,
@@ -2208,6 +2215,7 @@ function DataManagementSection({
     source: File | ValidatedBackupResult,
     options?: ImportBackupOptions
   ) => Promise<ValidatedBackupSummary>;
+  onRollback: () => Promise<boolean>;
   onReset: () => Promise<void>;
   onSuccess: (msg: string) => void;
   onError: (msg: string) => void;
@@ -2215,7 +2223,11 @@ function DataManagementSection({
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isRollingBack, setIsRollingBack] = useState(false);
   const [importError, setImportError] = useState('');
+  const [rollbackSnapshot, setRollbackSnapshot] = useState<PreImportRollbackRecord | null>(() =>
+    getPreImportRollbackSnapshot()
+  );
   const [pendingImport, setPendingImport] = useState<{
     fileName: string;
     validated: ValidatedBackupResult;
@@ -2268,6 +2280,7 @@ function DataManagementSection({
       const actionLabel =
         importMode === 'merge' ? 'merged with your existing records' : 'restored';
       setPendingImport(null);
+      setRollbackSnapshot(getPreImportRollbackSnapshot());
       onSuccess(
         `Backup ${actionLabel}: ${summary.tasks} tasks, ${summary.notes} notes, ${summary.projects} projects.`
       );
@@ -2276,8 +2289,30 @@ function DataManagementSection({
       setImportError(message);
       onError(message);
       setPendingImport(null);
+      setRollbackSnapshot(getPreImportRollbackSnapshot());
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const handleRollbackClick = async () => {
+    if (isRollingBack) return;
+    setIsRollingBack(true);
+    setImportError('');
+    try {
+      const reverted = await onRollback();
+      setRollbackSnapshot(getPreImportRollbackSnapshot());
+      if (reverted) {
+        onSuccess('Previous workspace state has been restored from pre-import snapshot.');
+      } else {
+        onError('No pre-import snapshot found to roll back.');
+      }
+    } catch (err: unknown) {
+      const message = formatSafeErrorMessage(err, 'Failed to roll back last import.');
+      setImportError(message);
+      onError(message);
+    } finally {
+      setIsRollingBack(false);
     }
   };
 
@@ -2330,6 +2365,40 @@ function DataManagementSection({
           </div>
         )}
 
+        {rollbackSnapshot && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+              padding: '0.8rem 1rem',
+              marginBottom: '1.25rem',
+              borderRadius: '10px',
+              background: 'var(--bg-surface-2)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div>
+              <strong style={{ fontSize: '0.84rem', color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <RotateCcw size={14} color="#818cf8" /> Pre-Import Safety Snapshot Ready
+              </strong>
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
+                Saved {new Date(rollbackSnapshot.savedAt).toLocaleString()} ({rollbackSnapshot.data.tasks.length} tasks)
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleRollbackClick}
+              disabled={isRollingBack || isImporting}
+            >
+              <RotateCcw size={13} /> {isRollingBack ? 'Rolling Back…' : 'Rollback Last Import'}
+            </button>
+          </div>
+        )}
+
         {/* Destructive Reset Area */}
         <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1.25rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -2363,7 +2432,7 @@ function DataManagementSection({
               </div>
               {pendingImport.validated.summary.exportedAt && (
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                  Exported:{' '}
+                  Schema v{pendingImport.validated.summary.version ?? 2} · Exported:{' '}
                   {Number.isNaN(Date.parse(pendingImport.validated.summary.exportedAt))
                     ? pendingImport.validated.summary.exportedAt
                     : new Date(pendingImport.validated.summary.exportedAt).toLocaleString()}

@@ -3,6 +3,7 @@ import {
   FileText,
   BookOpen,
 } from 'lucide-react';
+import ErrorBoundary from '../components/common/ErrorBoundary';
 
 const NotesPage = React.lazy(() => import('./NotesPage'));
 
@@ -76,26 +77,28 @@ export default function KnowledgePage({ initialTab = 'notes' }: KnowledgePagePro
 
       {/* Content Area */}
       <div className="composite-content">
-        <Suspense
-          fallback={
-            <div style={{ padding: '3rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-3)', color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
-              <div
-                className="animate-spin"
-                style={{
-                  width: '22px',
-                  height: '22px',
-                  borderRadius: 'var(--radius-full)',
-                  border: '2px solid var(--border)',
-                  borderTopColor: 'var(--accent)',
-                }}
-              />
-              <span>Loading notes…</span>
-            </div>
-          }
-        >
-          {activeTab === 'notes' && <NotesPage key="notes" mode="all" />}
-          {activeTab === 'knowledge' && <NotesPage key="knowledge" mode="knowledge" />}
-        </Suspense>
+        <ErrorBoundary resetKey={activeTab} title="Knowledge Section Failed to Load">
+          <Suspense
+            fallback={
+              <div style={{ padding: '3rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-3)', color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+                <div
+                  className="animate-spin"
+                  style={{
+                    width: '22px',
+                    height: '22px',
+                    borderRadius: 'var(--radius-full)',
+                    border: '2px solid var(--border)',
+                    borderTopColor: 'var(--accent)',
+                  }}
+                />
+                <span>Loading notes…</span>
+              </div>
+            }
+          >
+            {activeTab === 'notes' && <NotesPage key="notes" mode="all" />}
+            {activeTab === 'knowledge' && <NotesPage key="knowledge" mode="knowledge" />}
+          </Suspense>
+        </ErrorBoundary>
       </div>
     </div>
   );

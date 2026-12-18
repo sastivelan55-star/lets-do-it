@@ -3,6 +3,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { DailyTaskCompletion } from '../types';
 import { extractErrorInfo, logSafeError, formatSafeErrorMessage } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 // ── DB Row Shape ─────────────────────────────────────────────────────────────
 
@@ -334,3 +335,29 @@ export function subscribeToUserCompletions(
     supabase.removeChannel(channel).catch(() => {});
   };
 }
+
+export const fetchCompletionsForDateSafe = (
+  userId: string,
+  date: string
+): Promise<ServiceResult<DailyTaskCompletion[]>> =>
+  executeServiceCall('Fetch daily completions', () => fetchCompletionsForDate(userId, date));
+
+export const fetchCompletionsForTaskSafe = (
+  userId: string,
+  taskId: string,
+  startDate: string,
+  endDate: string
+): Promise<ServiceResult<DailyTaskCompletion[]>> =>
+  executeServiceCall('Fetch task completion history', () =>
+    fetchCompletionsForTask(userId, taskId, startDate, endDate)
+  );
+
+export const upsertTaskCompletionSafe = (
+  userId: string,
+  taskId: string,
+  occurrenceDate: string,
+  isCompleted: boolean
+): Promise<ServiceResult<DailyTaskCompletion>> =>
+  executeServiceCall('Update task completion', () =>
+    upsertTaskCompletion(userId, taskId, occurrenceDate, isCompleted)
+  );

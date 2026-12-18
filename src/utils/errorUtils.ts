@@ -3,6 +3,8 @@
 // Guarantees that "[object Object]" is NEVER displayed to users.
 // Ensures tokens, secrets, and sensitive credentials are sanitized from logs.
 
+import { redactSensitiveValue, logger } from './logger';
+
 export interface SafeErrorInfo {
   message: string;
   code?: string;
@@ -18,15 +20,10 @@ export interface SafeErrorInfo {
 }
 
 /**
- * Sanitizes strings to prevent sensitive credentials or tokens from leaking into logs or UI.
+ * Sanitizes strings to prevent sensitive credentials, tokens, or emails from leaking into logs or UI.
  */
 export function sanitizeDiagnostics(input: string): string {
-  if (!input) return '';
-  return input
-    .replace(/Bearer\s+([A-Za-z0-9-_=]+\.[A-Za-z0-9-_=]+\.?[A-Za-z0-9-_.+/=]*)/gi, 'Bearer [REDACTED_TOKEN]')
-    .replace(/sb_publishable_[A-Za-z0-9_-]+/g, 'sb_publishable_[REDACTED]')
-    .replace(/sb_secret_[A-Za-z0-9_-]+/g, 'sb_secret_[REDACTED]')
-    .replace(/eyJ[A-Za-z0-9-_=]+\.[A-Za-z0-9-_=]+\.?[A-Za-z0-9-_.+/=]*/g, '[REDACTED_JWT]');
+  return redactSensitiveValue(input);
 }
 
 /**
@@ -249,12 +246,11 @@ export function formatSafeErrorMessage(err: unknown, fallback = 'Operation faile
 }
 
 /**
- * Logs comprehensive diagnostics to developer console safely without leaking tokens or keys.
+ * Logs comprehensive diagnostics using structured redacting logger without leaking tokens, emails, or keys.
  */
 export function logSafeError(operation: string, err: unknown): void {
   const info = extractErrorInfo(err, operation);
-  console.error(`[LifeMap Diagnostics] ${operation} failed:`, {
-    message: info.message,
+  logger.error(operation, info.message, {
     code: info.code ?? 'none',
     details: info.details ?? 'none',
     hint: info.hint ?? 'none',

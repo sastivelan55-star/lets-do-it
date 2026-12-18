@@ -519,6 +519,9 @@ export async function exportAllData(): Promise<AppData> {
   ]);
 
   return {
+    exportedAt: new Date().toISOString(),
+    version: 2,
+    schemaVersion: '2.0.0',
     settings: settings ?? getDefaultSettings(),
     tasks,
     schedules,
@@ -646,7 +649,57 @@ const USER_LOCAL_STORAGE_EXACT_KEYS = [
   'newspro_articles_cache_v2',
   'lifeos_google_news_bookmarks',
   'lifeos_followed_topics',
+  'lifeos_pre_import_rollback_snapshot_v1',
 ];
+
+const PRE_IMPORT_ROLLBACK_KEY = 'lifeos_pre_import_rollback_snapshot_v1';
+
+export interface PreImportRollbackRecord {
+  savedAt: string;
+  data: AppData;
+}
+
+/**
+ * Stores an automatic safety snapshot before destructive backup restoration so
+ * partial failures or unintended imports can roll back cleanly.
+ */
+export function savePreImportRollbackSnapshot(data: AppData): boolean {
+  if (typeof window === 'undefined' || !('localStorage' in window)) return false;
+  try {
+    const record: PreImportRollbackRecord = {
+      savedAt: new Date().toISOString(),
+      data,
+    };
+    window.localStorage.setItem(PRE_IMPORT_ROLLBACK_KEY, JSON.stringify(record));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getPreImportRollbackSnapshot(): PreImportRollbackRecord | null {
+  if (typeof window === 'undefined' || !('localStorage' in window)) return null;
+  try {
+    const raw = window.localStorage.getItem(PRE_IMPORT_ROLLBACK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PreImportRollbackRecord;
+    if (!parsed || typeof parsed.savedAt !== 'string' || !parsed.data || !Array.isArray(parsed.data.tasks)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPreImportRollbackSnapshot(): void {
+  if (typeof window === 'undefined' || !('localStorage' in window)) return;
+  try {
+    window.localStorage.removeItem(PRE_IMPORT_ROLLBACK_KEY);
+  } catch {
+    // Ignore storage error
+  }
+}
 
 /**
  * Clears all IndexedDB stores and per-user local caches on sign-out or account switch

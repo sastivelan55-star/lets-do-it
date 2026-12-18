@@ -42,7 +42,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    logSafeError('GlobalErrorBoundary', {
+    logSafeError('ErrorBoundary', {
       name: error.name,
       message: error.message,
       componentStack: info.componentStack,

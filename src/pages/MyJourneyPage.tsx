@@ -18,6 +18,7 @@ import TechnicalPage from './TechnicalPage';
 import ProjectsPage from './ProjectsPage';
 import CareerPage from './CareerPage';
 import CreativityPage from './CreativityPage';
+import ErrorBoundary from '../components/common/ErrorBoundary';
 
 export type JourneyTab =
   | 'overview'
@@ -382,11 +383,13 @@ export default function MyJourneyPage({ initialTab = 'overview' }: MyJourneyPage
         )}
 
         {/* Preserved Sub-Page Views */}
-        {activeTab === 'roadmap' && <RoadmapPage />}
-        {activeTab === 'technical' && <TechnicalPage />}
-        {activeTab === 'projects' && <ProjectsPage />}
-        {activeTab === 'career' && <CareerPage />}
-        {activeTab === 'creativity' && <CreativityPage />}
+        <ErrorBoundary resetKey={activeTab} title="Journey Tab Failed to Load">
+          {activeTab === 'roadmap' && <RoadmapPage />}
+          {activeTab === 'technical' && <TechnicalPage />}
+          {activeTab === 'projects' && <ProjectsPage />}
+          {activeTab === 'career' && <CareerPage />}
+          {activeTab === 'creativity' && <CreativityPage />}
+        </ErrorBoundary>
       </div>
     </div>
   );

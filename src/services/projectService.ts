@@ -2,6 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { Project, ProjectStatus, ProjectTask, ProjectMilestone, TaskPriority } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 import {
   getAllProjects,
   saveProject as saveLocalProject,
@@ -272,3 +273,17 @@ export function subscribeToUserProjects(userId: string, onChange: () => void): (
     supabase.removeChannel(channel);
   };
 }
+
+export const fetchUserProjectsSafe = (
+  userId: string
+): Promise<ServiceResult<{ projects: Project[]; isCloud: boolean }>> =>
+  executeServiceCall('Fetch projects', () => fetchUserProjects(userId));
+
+export const createCloudProjectSafe = (project: Project, userId: string): Promise<ServiceResult<Project>> =>
+  executeServiceCall('Create project', () => createCloudProject(project, userId));
+
+export const updateCloudProjectSafe = (project: Project, userId: string): Promise<ServiceResult<Project>> =>
+  executeServiceCall('Update project', () => updateCloudProject(project, userId));
+
+export const deleteCloudProjectSafe = (id: string, userId: string): Promise<ServiceResult<void>> =>
+  executeServiceCall('Delete project', () => deleteCloudProject(id, userId));

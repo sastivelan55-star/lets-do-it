@@ -51,6 +51,13 @@ const NEWS_RATE_LIMIT_MAX = 30;
 const NEWS_RATE_LIMIT_WINDOW_MS = 60_000;
 const newsRateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
+export const NEWS_CACHE_TTL_MS = 120_000;
+const newsResponseCache = new Map<string, { cachedAt: number; payload: { count: number; fetchedAt: string; articles: LiveNewsArticle[] } }>();
+
+export function resetNewsCache(): void {
+  newsResponseCache.clear();
+}
+
 export function resetNewsRateLimits(): void {
   newsRateLimitStore.clear();
 }
@@ -337,7 +344,23 @@ export async function handleHttpNewsRequest(
 
   const categoryFilter = rawCategory.toLowerCase();
   const queryFilter = rawSearch.toLowerCase();
-  const fetchedAt = new Date().toISOString();
+  const cacheKey = `${categoryFilter || 'all'}:${queryFilter}`;
+  const nowMs = Date.now();
+  const cachedEntry = newsResponseCache.get(cacheKey);
+  if (cachedEntry && nowMs - cachedEntry.cachedAt < NEWS_CACHE_TTL_MS) {
+    return {
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+        'X-Cache': 'HIT',
+      },
+      body: cachedEntry.payload,
+    };
+  }
+
+  const fetchedAt = new Date(nowMs).toISOString();
   const feedsToFetch = resolveAllowedFeeds(categoryFilter);
 
   try {
@@ -397,18 +420,24 @@ export async function handleHttpNewsRequest(
       })
     );
 
+    const responsePayload = {
+      count: combined.length,
+      fetchedAt,
+      articles: combined.slice(0, 80),
+    };
+    if (combined.length > 0) {
+      newsResponseCache.set(cacheKey, { cachedAt: Date.now(), payload: responsePayload });
+    }
+
     return {
       status: 200,
       headers: {
         ...baseHeaders,
         'Content-Type': 'application/json',
-        'Cache-Control': 's-maxage=300, stale-while-revalidate=600',
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+        'X-Cache': 'MISS',
       },
-      body: {
-        count: combined.length,
-        fetchedAt,
-        articles: combined.slice(0, 80),
-      },
+      body: responsePayload,
     };
   } catch {
     return {

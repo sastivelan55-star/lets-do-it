@@ -90,6 +90,8 @@ import {
 } from '../services/groceryService';
 import { migrateLocalDataToCloud } from '../services/localMigrationService';
 import { extractErrorInfo, formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
+import { logger } from '../utils/logger';
+import { notifyErrorToast } from '../utils/errorToast';
 import { nanoid } from '../utils/nanoid';
 import {
   getSettings,
@@ -125,6 +127,9 @@ import {
   mergeImportData,
   clearAllData,
   clearAllUserLocalData,
+  savePreImportRollbackSnapshot,
+  getPreImportRollbackSnapshot,
+  clearPreImportRollbackSnapshot,
 } from '../db/storage';
 import { INITIAL_MILESTONES, INITIAL_PROJECTS } from '../db/seedData';
 import { today, nowISO } from '../utils/dates';
@@ -232,6 +237,7 @@ interface AppContextValue {
     source: File | ValidatedBackupResult,
     options?: ImportBackupOptions
   ) => Promise<ValidatedBackupSummary>;
+  rollbackLastImport: () => Promise<boolean>;
   resetData: () => Promise<void>;
 
   // Computed & Weighted progress
@@ -507,6 +513,7 @@ export function buildFullBackupSnapshot(
     ...base,
     exportedAt: new Date().toISOString(),
     version: 2,
+    schemaVersion: '2.0.0',
     settings: live.settings,
     tasks: live.tasks,
     routines,
@@ -523,6 +530,47 @@ export function buildFullBackupSnapshot(
       activeListId: live.groceries.activeListId,
     },
   };
+}
+
+/**
+ * Performs backup restoration atomically with a pre-import safety snapshot and
+ * automatic rollback if IndexedDB, grocery storage, or post-restore steps fail.
+ */
+export async function executeAtomicBackupRestore(params: {
+  validated: ValidatedBackupResult;
+  mode: ImportBackupMode;
+  captureSnapshot: () => Promise<AppData>;
+  saveRollbackRecord?: (snapshot: AppData) => void;
+  applyRestore: (data: AppData, mode: ImportBackupMode, includeSettings: boolean) => Promise<void>;
+  applyGroceries?: (groceries: NonNullable<AppData['groceries']>, mode: ImportBackupMode) => void;
+  rollbackRestore: (snapshot: AppData) => Promise<void>;
+}): Promise<ValidatedBackupSummary> {
+  const preSnapshot = await params.captureSnapshot();
+  params.saveRollbackRecord?.(preSnapshot);
+
+  try {
+    await params.applyRestore(
+      params.validated.data,
+      params.mode,
+      params.validated.summary.hasSettings
+    );
+    if (params.validated.data.groceries && params.applyGroceries) {
+      params.applyGroceries(params.validated.data.groceries, params.mode);
+    }
+    return params.validated.summary;
+  } catch (restoreErr: unknown) {
+    logger.error('BackupRestoreRollback', restoreErr, { mode: params.mode });
+    try {
+      await params.rollbackRestore(preSnapshot);
+    } catch (rollbackErr: unknown) {
+      logger.error('BackupRollbackFailure', rollbackErr);
+      const rollbackMsg = formatSafeErrorMessage(rollbackErr, 'Rollback failed');
+      const originalMsg = formatSafeErrorMessage(restoreErr, 'Backup restore failed');
+      throw new Error(`${originalMsg} Automatic rollback also failed: ${rollbackMsg}`);
+    }
+    const baseMsg = formatSafeErrorMessage(restoreErr, 'Backup restore failed');
+    throw new Error(`${baseMsg} Previous workspace data was automatically restored.`);
+  }
 }
 
 export const MULTI_TAB_SYNC_CHANNEL = 'lifeos-sync';
@@ -712,6 +760,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Start loading=true until auth resolves, so we never flash stale/offline data
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (error) {
+      notifyErrorToast(error);
+    }
+  }, [error]);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -2771,72 +2824,103 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? parseAndValidateBackupJson(await source.text())
           : source;
 
-      if (mode === 'merge') {
-        await mergeImportData(validated.data, {
-          includeSettings: validated.summary.hasSettings,
-        });
-      } else {
-        await importAllData(validated.data);
-      }
-
       const uid = user?.id || 'guest';
-      if (validated.data.groceries) {
-        if (mode === 'merge') {
+
+      const reloadLocalState = async () => {
+        const [t, sc, nt, ms, ps, dr, s, comm] = await Promise.all([
+          getAllTasks(),
+          getAllSchedules(),
+          getAllNotes(),
+          getAllMilestones(),
+          getAllProjects(),
+          getAllDailyRecords(),
+          getSettings(),
+          fetchUserCommunicationSessions(user?.id || ''),
+        ]);
+        setAllTasks(t);
+        allTasksRef.current = t;
+        setSchedules(sc);
+        setNotes(nt);
+        setMilestones(ms);
+        setProjects(ps);
+        setDailyRecords(dr);
+        setCommunicationSessions(comm);
+        if (s) {
+          settingsRef.current = s;
+          setSettings(s);
+          applyTheme(s.theme, s.appearance);
+        }
+        return s;
+      };
+
+      const applyGroceryRestore = (
+        incomingGroceries: NonNullable<AppData['groceries']>,
+        restoreMode: ImportBackupMode
+      ) => {
+        if (restoreMode === 'merge') {
           const existingGroceries = loadGroceryData(uid);
-          const mergedLists = mergeRecordsById(
-            existingGroceries.lists,
-            validated.data.groceries.lists
-          );
-          const mergedItems = mergeRecordsById(
-            existingGroceries.items,
-            validated.data.groceries.items
-          );
+          const mergedLists = mergeRecordsById(existingGroceries.lists, incomingGroceries.lists);
+          const mergedItems = mergeRecordsById(existingGroceries.items, incomingGroceries.items);
           saveGroceryData(uid, {
             lists: mergedLists,
             items: mergedItems,
             activeListId:
               existingGroceries.activeListId ||
-              validated.data.groceries.activeListId ||
+              incomingGroceries.activeListId ||
               mergedLists[0]?.id ||
               'list-weekly',
           });
         } else {
           saveGroceryData(uid, {
-            lists: validated.data.groceries.lists,
-            items: validated.data.groceries.items,
+            lists: incomingGroceries.lists,
+            items: incomingGroceries.items,
             activeListId:
-              validated.data.groceries.activeListId ||
-              validated.data.groceries.lists[0]?.id ||
+              incomingGroceries.activeListId ||
+              incomingGroceries.lists[0]?.id ||
               'list-weekly',
           });
         }
-      }
+      };
 
-      // Reload restored IndexedDB stores into live React state
-      const [t, sc, nt, ms, ps, dr, s, comm] = await Promise.all([
-        getAllTasks(),
-        getAllSchedules(),
-        getAllNotes(),
-        getAllMilestones(),
-        getAllProjects(),
-        getAllDailyRecords(),
-        getSettings(),
-        fetchUserCommunicationSessions(user?.id || ''),
-      ]);
-      setAllTasks(t);
-      allTasksRef.current = t;
-      setSchedules(sc);
-      setNotes(nt);
-      setMilestones(ms);
-      setProjects(ps);
-      setDailyRecords(dr);
-      setCommunicationSessions(comm);
-      if (s) {
-        settingsRef.current = s;
-        setSettings(s);
-        applyTheme(s.theme, s.appearance);
-      }
+      const summary = await executeAtomicBackupRestore({
+        validated,
+        mode,
+        captureSnapshot: async () => {
+          const baseSnapshot = await exportAllData();
+          return {
+            ...baseSnapshot,
+            groceries: loadGroceryData(uid),
+          };
+        },
+        saveRollbackRecord: (snapshot) => {
+          savePreImportRollbackSnapshot(snapshot);
+        },
+        applyRestore: async (data, restoreMode, includeSettings) => {
+          if (restoreMode === 'merge') {
+            await mergeImportData(data, { includeSettings });
+          } else {
+            await importAllData(data);
+          }
+        },
+        applyGroceries: applyGroceryRestore,
+        rollbackRestore: async (snapshot) => {
+          await importAllData(snapshot);
+          if (snapshot.groceries) {
+            saveGroceryData(uid, {
+              lists: snapshot.groceries.lists,
+              items: snapshot.groceries.items,
+              activeListId:
+                snapshot.groceries.activeListId ||
+                snapshot.groceries.lists[0]?.id ||
+                'list-weekly',
+            });
+          }
+          const restoredSettings = await reloadLocalState();
+          broadcastSync('all', restoredSettings ? { settings: restoredSettings } : undefined);
+        },
+      });
 
+      const s = await reloadLocalState();
       broadcastSync('all', s ? { settings: s } : undefined);
 
       // Non-blocking background sync of restored local records if signed in & online
@@ -2868,10 +2952,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      return validated.summary;
+      return summary;
     },
     [user, isConfigured, broadcastSync]
   );
+
+  const rollbackLastImport = useCallback(async (): Promise<boolean> => {
+    const snapshotRecord = getPreImportRollbackSnapshot();
+    if (!snapshotRecord) return false;
+
+    const uid = user?.id || 'guest';
+    await importAllData(snapshotRecord.data);
+    if (snapshotRecord.data.groceries) {
+      saveGroceryData(uid, {
+        lists: snapshotRecord.data.groceries.lists,
+        items: snapshotRecord.data.groceries.items,
+        activeListId:
+          snapshotRecord.data.groceries.activeListId ||
+          snapshotRecord.data.groceries.lists[0]?.id ||
+          'list-weekly',
+      });
+    }
+
+    const [t, sc, nt, ms, ps, dr, s, comm] = await Promise.all([
+      getAllTasks(),
+      getAllSchedules(),
+      getAllNotes(),
+      getAllMilestones(),
+      getAllProjects(),
+      getAllDailyRecords(),
+      getSettings(),
+      fetchUserCommunicationSessions(user?.id || ''),
+    ]);
+    setAllTasks(t);
+    allTasksRef.current = t;
+    setSchedules(sc);
+    setNotes(nt);
+    setMilestones(ms);
+    setProjects(ps);
+    setDailyRecords(dr);
+    setCommunicationSessions(comm);
+    if (s) {
+      settingsRef.current = s;
+      setSettings(s);
+      applyTheme(s.theme, s.appearance);
+    }
+    clearPreImportRollbackSnapshot();
+    broadcastSync('all', s ? { settings: s } : undefined);
+    return true;
+  }, [user?.id, broadcastSync]);
 
   const resetData = useCallback(async () => {
     await clearAllData();
@@ -2957,6 +3086,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         saveTodayRecord,
         exportData,
         importData,
+        rollbackLastImport,
         resetData,
         todayCompletionRate,
         weightedTodayRate,

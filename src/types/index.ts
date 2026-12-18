@@ -510,6 +510,7 @@ export interface AppSettings {
 export interface AppData {
   exportedAt?: string;
   version?: number;
+  schemaVersion?: string;
   settings: AppSettings;
   tasks: Task[];
   routines?: Task[];

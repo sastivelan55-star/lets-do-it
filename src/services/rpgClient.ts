@@ -1,5 +1,6 @@
 import { supabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { HunterProgressSummary, XpLedgerEntry } from '../utils/rpgEngine';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 async function getBearerToken(): Promise<string | null> {
   if (!supabase) return null;
@@ -52,3 +53,11 @@ export async function postServerRpgAction(payload: Record<string, unknown>): Pro
     return null;
   }
 }
+
+export const fetchServerRpgSnapshotSafe = (): Promise<ServiceResult<ServerRpgSnapshot | null>> =>
+  executeServiceCall('Fetch RPG progress', () => fetchServerRpgSnapshot());
+
+export const postServerRpgActionSafe = (
+  payload: Record<string, unknown>
+): Promise<ServiceResult<ServerRpgSnapshot | null>> =>
+  executeServiceCall('Update RPG progress', () => postServerRpgAction(payload));

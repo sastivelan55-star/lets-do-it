@@ -2,6 +2,7 @@
 import type { Task, LifeArea, TaskPriority } from '../types';
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import { today } from '../utils/dates';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 export interface AiTaskAction {
   intent: 'create_task' | 'edit_task' | 'assign_task' | 'add_subtasks' | 'reschedule_tasks' | 'summarize_progress' | 'clarify';
@@ -1030,3 +1031,21 @@ export async function sendAiChatMessage(
     model: 'NewsPro Live v2',
   };
 }
+
+export const checkAiConfigSafe = (): Promise<ServiceResult<AiStatusResult>> =>
+  executeServiceCall('Check AI configuration', () => checkAiConfig(), { toastOnError: false });
+
+export const testAiConnectionSafe = (
+  ...args: Parameters<typeof testAiConnection>
+): Promise<ServiceResult<Awaited<ReturnType<typeof testAiConnection>>>> =>
+  executeServiceCall('Test AI connection', () => testAiConnection(...args));
+
+export const runAiPromptSafe = (
+  ...args: Parameters<typeof runAiPrompt>
+): Promise<ServiceResult<Awaited<ReturnType<typeof runAiPrompt>>>> =>
+  executeServiceCall('Run AI prompt', () => runAiPrompt(...args));
+
+export const sendAiChatMessageSafe = (
+  ...args: Parameters<typeof sendAiChatMessage>
+): Promise<ServiceResult<Awaited<ReturnType<typeof sendAiChatMessage>>>> =>
+  executeServiceCall('Send AI chat message', () => sendAiChatMessage(...args));

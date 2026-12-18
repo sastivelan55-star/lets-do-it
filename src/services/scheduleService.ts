@@ -2,6 +2,7 @@
 import { getSupabase, requireValidCloudSession } from './supabaseClient';
 import type { ScheduleEntry } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 export interface DbScheduleRow {
   id: string;
@@ -215,3 +216,24 @@ export function subscribeToUserSchedules(userId: string, onChange: () => void): 
     supabase.removeChannel(channel);
   };
 }
+
+export const fetchUserSchedulesSafe = (userId: string): Promise<ServiceResult<ScheduleEntry[]>> =>
+  executeServiceCall('Fetch schedules', () => fetchUserSchedules(userId));
+
+export const createCloudScheduleSafe = (
+  scheduleData: Omit<ScheduleEntry, 'id' | 'createdAt' | 'updatedAt'> | ScheduleEntry,
+  userId: string
+): Promise<ServiceResult<ScheduleEntry>> =>
+  executeServiceCall('Create schedule', () => createCloudSchedule(scheduleData, userId));
+
+export const updateCloudScheduleSafe = (
+  schedule: ScheduleEntry,
+  userId: string
+): Promise<ServiceResult<ScheduleEntry>> =>
+  executeServiceCall('Update schedule', () => updateCloudSchedule(schedule, userId));
+
+export const deleteCloudScheduleSafe = (
+  scheduleId: string,
+  userId: string
+): Promise<ServiceResult<void>> =>
+  executeServiceCall('Delete schedule', () => deleteCloudSchedule(scheduleId, userId));

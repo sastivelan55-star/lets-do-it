@@ -2,6 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession, requireValidCloudSession } from './supabaseClient';
 import type { Task, LifeArea, TaskPriority, TaskStatus } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 export interface DbTaskRow {
   id: string;
@@ -802,3 +803,24 @@ export async function deleteUserCustomList(listId: string, userId?: string): Pro
     }
   }
 }
+
+export const fetchUserTasksSafe = (userId: string): Promise<ServiceResult<Task[]>> =>
+  executeServiceCall('Fetch tasks', () => fetchUserTasks(userId));
+
+export const createCloudTaskSafe = (
+  taskData: Omit<Task, 'id' | 'createdAt' | 'updatedAt'> | Task,
+  userId: string
+): Promise<ServiceResult<Task>> =>
+  executeServiceCall('Create task', () => createCloudTask(taskData, userId));
+
+export const updateCloudTaskSafe = (task: Task, userId: string): Promise<ServiceResult<Task>> =>
+  executeServiceCall('Update task', () => updateCloudTask(task, userId));
+
+export const batchUpsertCloudTasksSafe = (
+  tasks: Array<Omit<Task, 'id' | 'createdAt' | 'updatedAt'> | Task>,
+  userId: string
+): Promise<ServiceResult<Task[]>> =>
+  executeServiceCall('Sync tasks batch', () => batchUpsertCloudTasks(tasks, userId));
+
+export const deleteCloudTaskSafe = (taskId: string, userId: string): Promise<ServiceResult<void>> =>
+  executeServiceCall('Delete task', () => deleteCloudTask(taskId, userId));

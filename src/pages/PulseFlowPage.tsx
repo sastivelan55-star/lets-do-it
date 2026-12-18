@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { sanitizeExternalUrl, sanitizeMediaUrl } from '../utils/urlSanitizer';
+import { fetchWeatherWithCache } from '../utils/weatherCache';
 import {
   Search,
   Bookmark,
@@ -525,17 +526,7 @@ const CATEGORY_NAV_TABS = [
   { id: 'Health', label: 'Health', icon: <HeartPulse size={14} /> },
 ];
 
-// ── WEATHER CITIES (OPEN-METEO LIVE + FALLBACK) ──────────────────────────────
-function wmoCodeToLabel(code: number): string {
-  if (code === 0) return 'Clear Sky';
-  if (code <= 3) return 'Partly Cloudy';
-  if (code <= 48) return 'Mist / Fog';
-  if (code <= 67) return 'Rain Showers';
-  if (code <= 82) return 'Heavy Rain';
-  if (code >= 95) return 'Thunderstorm';
-  return 'Cloudy';
-}
-
+// ── WEATHER CITIES (OPEN-METEO LIVE + MULTI-LAYER CACHE) ─────────────────────
 const WEATHER_LOCATIONS: Array<{
   city: string;
   lat: number;
@@ -893,34 +884,20 @@ export default function PulseFlowPage() {
     }
   }, [activeNavTab, debouncedSearch]);
 
-  // Live Weather Fetch via Open-Meteo (keyless)
+  // Live Weather Fetch via Open-Meteo with 15-minute multi-layer cache
   useEffect(() => {
     const loc = WEATHER_LOCATIONS[weatherIdx];
     if (!loc) return;
     let cancelled = false;
-    fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto`
-    )
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.current) return;
-        const cur = data.current;
-        const maxT = data.daily?.temperature_2m_max?.[0];
-        const minT = data.daily?.temperature_2m_min?.[0];
-        setLiveWeatherMap((prev) => ({
-          ...prev,
-          [loc.city]: {
-            ...loc,
-            temp: `${Math.round(cur.temperature_2m)}°C`,
-            condition: wmoCodeToLabel(Number(cur.weather_code ?? 0)),
-            high: typeof maxT === 'number' ? `${Math.round(maxT)}°C` : loc.high,
-            low: typeof minT === 'number' ? `${Math.round(minT)}°C` : loc.low,
-            humidity: typeof cur.relative_humidity_2m === 'number' ? `${Math.round(cur.relative_humidity_2m)}%` : loc.humidity,
-            wind: typeof cur.wind_speed_10m === 'number' ? `${Math.round(cur.wind_speed_10m)} km/h` : loc.wind,
-          },
-        }));
-      })
-      .catch(() => {});
+
+    void fetchWeatherWithCache(loc).then(({ data }) => {
+      if (cancelled || !data) return;
+      setLiveWeatherMap((prev) => ({
+        ...prev,
+        [loc.city]: data,
+      }));
+    });
+
     return () => {
       cancelled = true;
     };

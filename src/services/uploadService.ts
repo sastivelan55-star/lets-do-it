@@ -4,6 +4,7 @@ import { getSupabase, requireValidCloudSession } from './supabaseClient';
 import { ENV } from '../config/env';
 import type { UserUpload, UploadCategory } from '../types';
 import { extractErrorInfo } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 // Supabase Free Tier global upload ceiling is 50 MB per file.
 // For Pro Tier (5 GB limit), this constant can be adjusted or set via environment variable.
@@ -430,3 +431,22 @@ export async function updateUserUploadMetadata(
 
   return dbRowToUpload(data as DbUploadRow);
 }
+
+export const fetchUserUploadsSafe = (userId: string): Promise<ServiceResult<UserUpload[]>> =>
+  executeServiceCall('Fetch uploads', () => fetchUserUploads(userId));
+
+export const getUploadSignedUrlSafe = (
+  filePath: string,
+  expiresIn = 3600
+): Promise<ServiceResult<string>> =>
+  executeServiceCall('Generate download URL', () => getUploadSignedUrl(filePath, expiresIn));
+
+export const deleteUserUploadSafe = (upload: UserUpload, userId: string): Promise<ServiceResult<void>> =>
+  executeServiceCall('Delete upload', () => deleteUserUpload(upload, userId));
+
+export const updateUserUploadMetadataSafe = (
+  id: string,
+  userId: string,
+  updates: { fileName?: string; description?: string }
+): Promise<ServiceResult<UserUpload>> =>
+  executeServiceCall('Update upload metadata', () => updateUserUploadMetadata(id, userId, updates));

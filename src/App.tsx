@@ -6,6 +6,7 @@ import MobileNav from './components/layout/MobileNav';
 import TopBar from './components/layout/TopBar';
 import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
 import AppUpdateToast from './components/common/AppUpdateToast';
+import ErrorToast from './components/common/ErrorToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { getDocumentTitle } from './utils/documentTitle';
 
@@ -394,52 +395,60 @@ function AppContent() {
 
       {/* Global Universal Search Command Palette */}
       {isSearchOpen && (
-        <Suspense fallback={null}>
-          <UniversalSearchModal
-            isOpen={isSearchOpen}
-            onClose={() => setIsSearchOpen(false)}
-            onNavigate={(target) => {
-              setSection(target);
-              setIsSearchOpen(false);
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary resetKey="search" title="Search Palette Unavailable">
+          <Suspense fallback={null}>
+            <UniversalSearchModal
+              isOpen={isSearchOpen}
+              onClose={() => setIsSearchOpen(false)}
+              onNavigate={(target) => {
+                setSection(target);
+                setIsSearchOpen(false);
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Global Quick Capture Modal */}
       {isQuickCaptureOpen && (
-        <Suspense fallback={null}>
-          <QuickCaptureModal
-            isOpen={isQuickCaptureOpen}
-            onClose={() => setIsQuickCaptureOpen(false)}
-            onSuccessNavigate={(target) => {
-              const parsed = parseValidSection(target);
-              if (parsed) {
-                setSection(parsed);
-              }
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary resetKey="capture" title="Quick Capture Unavailable">
+          <Suspense fallback={null}>
+            <QuickCaptureModal
+              isOpen={isQuickCaptureOpen}
+              onClose={() => setIsQuickCaptureOpen(false)}
+              onSuccessNavigate={(target) => {
+                const parsed = parseValidSection(target);
+                if (parsed) {
+                  setSection(parsed);
+                }
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Global Floating AI Assistant */}
-      <Suspense fallback={null}>
-        <FloatingAiAssistant onNavigate={setSection} />
-      </Suspense>
+      <ErrorBoundary resetKey="ai-assistant" title="Nova AI Unavailable">
+        <Suspense fallback={null}>
+          <FloatingAiAssistant onNavigate={setSection} />
+        </Suspense>
+      </ErrorBoundary>
 
       {/* Notification Reschedule & Snooze Modal */}
       {rescheduleTaskId && (
-        <Suspense fallback={null}>
-          <RescheduleSheetModal
-            taskId={rescheduleTaskId}
-            onClose={() => {
-              setRescheduleTaskId(null);
-              if (typeof window !== 'undefined' && window.location.search.includes('rescheduleTask')) {
-                window.history.replaceState({}, '', window.location.pathname);
-              }
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary resetKey={rescheduleTaskId} title="Reschedule Dialog Unavailable">
+          <Suspense fallback={null}>
+            <RescheduleSheetModal
+              taskId={rescheduleTaskId}
+              onClose={() => {
+                setRescheduleTaskId(null);
+                if (typeof window !== 'undefined' && window.location.search.includes('rescheduleTask')) {
+                  window.history.replaceState({}, '', window.location.pathname);
+                }
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Keyboard Shortcuts Cheatsheet (?) */}
@@ -451,6 +460,9 @@ function AppContent() {
           />
         </Suspense>
       )}
+
+      {/* Global User-Facing Error & Status Toasts */}
+      <ErrorToast isMobile={isMobile} />
 
       {/* Global 4s Recycle Bin Undo Toast */}
       <RecycleBinUndoToast isMobile={isMobile} />

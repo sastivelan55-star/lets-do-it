@@ -2,6 +2,7 @@
 import { getSupabase, requireValidCloudSession } from './supabaseClient';
 import type { Note } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 export interface DbNoteRow {
   id: string;
@@ -185,3 +186,18 @@ export function subscribeToUserNotes(userId: string, onChange: () => void): () =
     supabase.removeChannel(channel);
   };
 }
+
+export const fetchUserNotesSafe = (userId: string): Promise<ServiceResult<Note[]>> =>
+  executeServiceCall('Fetch notes', () => fetchUserNotes(userId));
+
+export const createCloudNoteSafe = (
+  noteData: Omit<Note, 'id' | 'createdAt' | 'updatedAt'> | Note,
+  userId: string
+): Promise<ServiceResult<Note>> =>
+  executeServiceCall('Create note', () => createCloudNote(noteData, userId));
+
+export const updateCloudNoteSafe = (note: Note, userId: string): Promise<ServiceResult<Note>> =>
+  executeServiceCall('Update note', () => updateCloudNote(note, userId));
+
+export const deleteCloudNoteSafe = (noteId: string, userId: string): Promise<ServiceResult<void>> =>
+  executeServiceCall('Delete note', () => deleteCloudNote(noteId, userId));

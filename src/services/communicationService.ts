@@ -2,6 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { CommunicationSession } from '../types';
 import { logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 import { getAllFromStore, saveToStore, saveManyLocalOnly, deleteFromStore } from '../db/storage';
 import { nanoid } from '../utils/nanoid';
 
@@ -188,3 +189,23 @@ export async function deleteCommunicationSession(
 
   await deleteFromStore(DB_STORE, id);
 }
+
+export const fetchUserCommunicationSessionsSafe = (
+  userId: string
+): Promise<ServiceResult<CommunicationSession[]>> =>
+  executeServiceCall('Fetch communication sessions', () => fetchUserCommunicationSessions(userId));
+
+export const createCommunicationSessionSafe = (
+  session: Omit<CommunicationSession, 'id' | 'createdAt' | 'updatedAt'>,
+  userId?: string
+): Promise<ServiceResult<CommunicationSession>> =>
+  executeServiceCall('Create communication session', () => createCommunicationSession(session, userId));
+
+export const updateCommunicationSessionSafe = (
+  session: CommunicationSession,
+  userId?: string
+): Promise<ServiceResult<CommunicationSession>> =>
+  executeServiceCall('Update communication session', () => updateCommunicationSession(session, userId));
+
+export const deleteCommunicationSessionSafe = (id: string, userId?: string): Promise<ServiceResult<void>> =>
+  executeServiceCall('Delete communication session', () => deleteCommunicationSession(id, userId));

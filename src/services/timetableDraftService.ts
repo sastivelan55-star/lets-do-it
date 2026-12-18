@@ -1,6 +1,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { LifeArea, TaskPriority } from '../types';
 import { logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 export interface TimetableMissionDraft {
   title: string;
@@ -263,3 +264,12 @@ export async function clearAllDrafts(userId?: string | null): Promise<void> {
     }
   }
 }
+
+export const loadDraftSafe = (userId?: string | null): Promise<ServiceResult<TimetableMissionDraft | null>> =>
+  executeServiceCall('Load mission draft', () => loadDraft(userId));
+
+export const saveDraftSafe = (
+  draft: TimetableMissionDraft,
+  userId?: string | null
+): Promise<ServiceResult<{ success: boolean; cloudSynced: boolean; error?: string }>> =>
+  executeServiceCall('Save mission draft', () => saveDraft(draft, userId));

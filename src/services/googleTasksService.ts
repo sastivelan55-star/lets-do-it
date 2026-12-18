@@ -10,6 +10,8 @@
  * 4. Provides direct links and clear navigation instructions across Google Workspace.
  */
 
+import { executeServiceCall, type ServiceResult } from './serviceResult';
+
 export interface GoogleTaskItem {
   id?: string;
   title: string;
@@ -201,4 +203,11 @@ You can view and manage your Google Tasks across any connected Google Workspace 
 3. **Gmail:** Open [Gmail](https://mail.google.com) and click the **Tasks icon** on the vertical panel on the far right.
 4. **Google Tasks Mobile App:** Open the official Google Tasks app on Android or iOS signed in with your Google account.`;
 }
+
+export const createGoogleTaskSafe = (params: {
+  title: string;
+  notes?: string;
+  dueDate?: string;
+}): Promise<ServiceResult<GoogleTasksResult>> =>
+  executeServiceCall('Create Google Task', () => createGoogleTask(params));
 

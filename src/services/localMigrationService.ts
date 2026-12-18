@@ -16,6 +16,7 @@ import { createCloudSchedule, batchCreateCloudSchedules } from './scheduleServic
 import { createCloudNote, batchCreateCloudNotes } from './noteService';
 import { saveCloudDailyRecord, batchSaveCloudDailyRecords } from './dailyRecordService';
 import { logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 // Track migrations per user in sessionStorage so we don't spam requests repeatedly
 const MIGRATED_USERS_KEY = 'lifeos_migrated_users';
@@ -227,3 +228,12 @@ export async function migrateLocalDataToCloud(
 
   return summary;
 }
+
+export const migrateLocalDataToCloudSafe = (
+  userId: string,
+  cloudData: Parameters<typeof migrateLocalDataToCloud>[1],
+  options?: { force?: boolean }
+): Promise<ServiceResult<MigrationSummary>> =>
+  executeServiceCall('Migrate local data to cloud', () =>
+    migrateLocalDataToCloud(userId, cloudData, options)
+  );

@@ -2,6 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { RoadmapMilestone, MilestoneSubtask, LearningSession } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 import { getAllMilestones, saveMilestone as saveLocalMilestone, saveMilestonesBatch } from '../db/storage';
 
 export interface DbMilestoneRow {
@@ -201,3 +202,14 @@ export function subscribeToUserMilestones(userId: string, onChange: () => void):
     supabase.removeChannel(channel);
   };
 }
+
+export const fetchUserMilestonesSafe = (
+  userId: string
+): Promise<ServiceResult<{ milestones: RoadmapMilestone[]; isCloud: boolean }>> =>
+  executeServiceCall('Fetch milestones', () => fetchUserMilestones(userId));
+
+export const saveCloudMilestoneSafe = (
+  milestone: RoadmapMilestone,
+  userId: string
+): Promise<ServiceResult<RoadmapMilestone>> =>
+  executeServiceCall('Save milestone', () => saveCloudMilestone(milestone, userId));

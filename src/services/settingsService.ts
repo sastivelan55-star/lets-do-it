@@ -2,6 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { AppSettings } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 import { getSettings as getLocalSettings, saveSettings as saveLocalSettings, getDefaultSettings } from '../db/storage';
 
 export interface DbUserSettingsRow {
@@ -121,3 +122,14 @@ export function subscribeToUserSettings(userId: string, onChange: (settings: App
     supabase.removeChannel(channel);
   };
 }
+
+export const fetchUserSettingsSafe = (
+  userId: string
+): Promise<ServiceResult<{ settings: AppSettings; isCloud: boolean }>> =>
+  executeServiceCall('Fetch user settings', () => fetchUserSettings(userId));
+
+export const saveCloudSettingsSafe = (
+  settings: AppSettings,
+  userId: string
+): Promise<ServiceResult<AppSettings>> =>
+  executeServiceCall('Save user settings', () => saveCloudSettings(settings, userId));

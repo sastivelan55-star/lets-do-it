@@ -1,4 +1,5 @@
 import { supabase, ensureActiveSupabaseSession } from './supabaseClient';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 export interface RegisteredPushDevice {
   id: string;
@@ -231,3 +232,36 @@ export async function rescheduleOrSnoozeTask(params: {
   });
   return res.ok;
 }
+
+export const fetchPushStateSafe = () =>
+  executeServiceCall('Fetch push notification state', () => fetchPushState(), { toastOnError: false });
+
+export const subscribeBrowserToPushSafe = (
+  vapidPublicKeyOverride?: string,
+  deviceName = 'This Device'
+): Promise<ServiceResult<{ success: boolean; error?: string }>> =>
+  executeServiceCall('Enable push notifications', () =>
+    subscribeBrowserToPush(vapidPublicKeyOverride, deviceName)
+  );
+
+export const removePushDeviceSafe = (id: string): Promise<ServiceResult<boolean>> =>
+  executeServiceCall('Remove push device', () => removePushDevice(id));
+
+export const updateNotificationPreferencesSafe = (
+  prefs: NotificationPreferences
+): Promise<ServiceResult<NotificationPreferences | null>> =>
+  executeServiceCall('Update notification preferences', () => updateNotificationPreferences(prefs));
+
+export const fetchNotificationHistorySafe = (): Promise<ServiceResult<NotificationHistoryItem[]>> =>
+  executeServiceCall('Fetch notifications', () => fetchNotificationHistory());
+
+export const markNotificationsReadSafe = (id?: string): Promise<ServiceResult<boolean>> =>
+  executeServiceCall('Mark notifications read', () => markNotificationsRead(id));
+
+export const rescheduleOrSnoozeTaskSafe = (params: {
+  taskId: string;
+  remindAt: string;
+  type?: 'due' | 'custom';
+  snooze?: boolean;
+}): Promise<ServiceResult<boolean>> =>
+  executeServiceCall('Reschedule reminder', () => rescheduleOrSnoozeTask(params));

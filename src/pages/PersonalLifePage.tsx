@@ -14,6 +14,7 @@ import {
 import { useApp } from '../context/AppContext';
 import CommunicationPage from './CommunicationPage';
 import HealthPage from './HealthPage';
+import ErrorBoundary from '../components/common/ErrorBoundary';
 
 export type PersonalTab =
   | 'overview'
@@ -375,11 +376,13 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
         )}
 
         {/* Preserved Sub-Page Views with Deep-Linked Subtab Views */}
-        {activeTab === 'communication' && <CommunicationPage key="comm" initialView="communication" />}
-        {activeTab === 'attendance' && <CommunicationPage key="attend" initialView="attendance" />}
-        {activeTab === 'health' && <HealthPage key="health" initialFocus="health" />}
-        {activeTab === 'reflection' && <HealthPage key="refl" initialFocus="reflection" />}
-        {activeTab === 'relationships' && <HealthPage key="relat" initialFocus="relationships" />}
+        <ErrorBoundary resetKey={activeTab} title="Personal Life Tab Failed to Load">
+          {activeTab === 'communication' && <CommunicationPage key="comm" initialView="communication" />}
+          {activeTab === 'attendance' && <CommunicationPage key="attend" initialView="attendance" />}
+          {activeTab === 'health' && <HealthPage key="health" initialFocus="health" />}
+          {activeTab === 'reflection' && <HealthPage key="refl" initialFocus="reflection" />}
+          {activeTab === 'relationships' && <HealthPage key="relat" initialFocus="relationships" />}
+        </ErrorBoundary>
       </div>
     </div>
   );

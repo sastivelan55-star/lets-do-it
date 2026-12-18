@@ -9,6 +9,7 @@ import {
   Database,
 } from 'lucide-react';
 import SettingsPage, { type SettingsTab } from './SettingsPage';
+import ErrorBoundary from '../components/common/ErrorBoundary';
 
 export type ReviewTab =
   | 'areas'
@@ -114,12 +115,14 @@ export default function ReviewSettingsPage({ initialTab = 'areas' }: ReviewSetti
 
       {/* Content Area */}
       <div className="composite-content">
-        <SettingsPage
-          key={activeTab}
-          initialTab={getSettingsInitialTab(activeTab)}
-          hideHeader={true}
-          hideTabs={true}
-        />
+        <ErrorBoundary resetKey={activeTab} title="Settings Tab Failed to Load">
+          <SettingsPage
+            key={activeTab}
+            initialTab={getSettingsInitialTab(activeTab)}
+            hideHeader={true}
+            hideTabs={true}
+          />
+        </ErrorBoundary>
       </div>
     </div>
   );

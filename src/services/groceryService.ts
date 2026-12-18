@@ -2,6 +2,7 @@
 import type { GroceryItem, GroceryList } from '../types/grocery';
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import { logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 const STORAGE_PREFIX = 'lifeos_groceries_';
 
@@ -470,3 +471,14 @@ export async function deleteCloudPurchasedItems(userId: string, listId: string):
     logSafeError('deleteCloudPurchasedItems', err);
   }
 }
+
+export const fetchCloudGroceryDataSafe = (
+  userId: string
+): Promise<ServiceResult<{ state: GroceryStorageState | null; schemaMissing: boolean }>> =>
+  executeServiceCall('Fetch grocery data', () => fetchCloudGroceryData(userId));
+
+export const syncGroceryDataToCloudSafe = (
+  userId: string,
+  data: GroceryStorageState
+): Promise<ServiceResult<{ success: boolean; schemaMissing: boolean; error?: string }>> =>
+  executeServiceCall('Sync grocery data', () => syncGroceryDataToCloud(userId, data));

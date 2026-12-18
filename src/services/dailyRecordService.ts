@@ -2,6 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { DailyRecord } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 import { getAllDailyRecords, saveDailyRecord as saveLocalDailyRecord, saveDailyRecordsBatch } from '../db/storage';
 
 export interface DbDailyRecordRow {
@@ -161,6 +162,17 @@ export async function batchSaveCloudDailyRecords(
 
   return records;
 }
+
+export const fetchUserDailyRecordsSafe = (
+  userId: string
+): Promise<ServiceResult<{ records: DailyRecord[]; isCloud: boolean }>> =>
+  executeServiceCall('Fetch daily records', () => fetchUserDailyRecords(userId));
+
+export const saveCloudDailyRecordSafe = (
+  record: DailyRecord,
+  userId: string
+): Promise<ServiceResult<DailyRecord>> =>
+  executeServiceCall('Save daily record', () => saveCloudDailyRecord(record, userId));
 
 // ── Realtime Subscription ────────────────────────────────────────────────────
 

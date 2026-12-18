@@ -4,6 +4,7 @@
 
 import type { NewsArticle } from '../types';
 import { sanitizeExternalUrl } from '../utils/urlSanitizer';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 
 export const BACKEND_BASE_URL =
   import.meta.env.VITE_NEWS_API_URL || 'http://127.0.0.1:8000';
@@ -575,3 +576,16 @@ async function fetchHackerNewsArticles(): Promise<NewsArticle[]> {
     return [];
   }
 }
+
+export const syncLiveNewsForAssistantSafe = (): Promise<
+  ServiceResult<{ articles: CachedLiveNewsItem[]; isLive: boolean; sourceLabel: string }>
+> => executeServiceCall('Sync live news', () => syncLiveNewsForAssistant());
+
+export const fetchVercelLiveNewsSafe = (params?: {
+  category?: string;
+  search?: string;
+}): Promise<ServiceResult<{ articles: BackendArticle[]; fetchedAt: string } | null>> =>
+  executeServiceCall('Fetch live news feeds', () => fetchVercelLiveNews(params));
+
+export const checkBackendHealthSafe = () =>
+  executeServiceCall('Check news backend health', () => checkBackendHealth(), { toastOnError: false });

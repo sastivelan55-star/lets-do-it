@@ -3,6 +3,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { VaultResource, VaultCollection, VaultResourceType } from '../types/vault';
 import { logSafeError } from '../utils/errorUtils';
+import { executeServiceCall, type ServiceResult } from './serviceResult';
 import {
   getVaultResourcesByUser,
   saveVaultResourceRecord,
@@ -758,3 +759,23 @@ export function subscribeToVault(userId: string, onChange: () => void): () => vo
     supabase.removeChannel(channel);
   };
 }
+
+export const fetchVaultCollectionsSafe = (
+  userId?: string | null
+): Promise<ServiceResult<VaultCollection[]>> =>
+  executeServiceCall('Fetch vault collections', () => fetchVaultCollections(userId));
+
+export const fetchVaultResourcesSafe = (userId?: string | null): Promise<ServiceResult<VaultResource[]>> =>
+  executeServiceCall('Fetch vault resources', () => fetchVaultResources(userId));
+
+export const createVaultResourceSafe = (
+  data: Partial<VaultResource>,
+  userId: string
+): Promise<ServiceResult<VaultResource>> =>
+  executeServiceCall('Create vault resource', () => createVaultResource(data, userId));
+
+export const updateVaultResourceSafe = (
+  resource: VaultResource,
+  userId: string
+): Promise<ServiceResult<VaultResource>> =>
+  executeServiceCall('Update vault resource', () => updateVaultResource(resource, userId));

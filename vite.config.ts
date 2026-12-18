@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { handleHttpAiRequest } from './api/ai.ts'
 import { handleHttpNewsRequest } from './api/news.ts'
+import { handleHttpHealthRequest } from './api/health.ts'
 
 const SERVER_ENV_KEYS = [
   'GEMINI_API_KEY',
@@ -98,6 +99,23 @@ function attachAiMiddleware(
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ error: 'Unable to fetch news feeds at this time.' }));
+    }
+  });
+
+  middlewares.use('/api/health', async (req, res) => {
+    try {
+      const response = await handleHttpHealthRequest(req.method, req.headers);
+      for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
+      res.statusCode = response.status;
+      if (response.body === null) {
+        res.end();
+        return;
+      }
+      res.end(JSON.stringify(response.body));
+    } catch {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ status: 'error', error: 'Health check unavailable.' }));
     }
   });
 }
