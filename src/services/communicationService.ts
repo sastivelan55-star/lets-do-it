@@ -2,7 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { CommunicationSession } from '../types';
 import { logSafeError } from '../utils/errorUtils';
-import { getAllFromStore, saveToStore, deleteFromStore } from '../db/storage';
+import { getAllFromStore, saveToStore, saveManyLocalOnly, deleteFromStore } from '../db/storage';
 import { nanoid } from '../utils/nanoid';
 
 const DB_STORE = 'communicationEntries';
@@ -88,10 +88,8 @@ export async function fetchUserCommunicationSessions(userId: string): Promise<Co
     }
 
     const sessions = (data as DbCommunicationSessionRow[]).map(dbRowToSession);
-    // Cache in local IndexedDB
-    for (const s of sessions) {
-      await saveToStore(DB_STORE, s);
-    }
+    // Cache in local IndexedDB in one transaction (avoid redundant cloud re-upserts)
+    await saveManyLocalOnly(DB_STORE, sessions);
     return sessions;
   } catch (err) {
     logSafeError('fetchUserCommunicationSessions.catch', err);

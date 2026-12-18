@@ -22,6 +22,7 @@ import {
   fetchUserTasks,
   createCloudTask,
   updateCloudTask,
+  batchUpsertCloudTasks,
   softDeleteCloudTasks,
   restoreCloudTasks,
   permanentDeleteCloudTasks,
@@ -95,17 +96,22 @@ import {
   saveSettings,
   getAllTasks,
   saveTask,
-  deleteTask,
+  saveTasksBatch,
+  deleteTasksBatch,
   getAllSchedules,
   saveSchedule,
+  saveSchedulesBatch,
   deleteSchedule,
   getAllNotes,
   saveNote,
+  saveNotesBatch,
   deleteNote,
   getAllMilestones,
   saveMilestone,
+  saveMilestonesBatch,
   getAllProjects,
   saveProject,
+  saveProjectsBatch,
   deleteProject,
   getAllDailyRecords,
   saveDailyRecord,
@@ -852,14 +858,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         let ms = await getAllMilestones();
         if (ms.length === 0) {
-          for (const m of INITIAL_MILESTONES) await saveMilestone(m);
+          await saveMilestonesBatch(INITIAL_MILESTONES);
           ms = INITIAL_MILESTONES;
         }
         setMilestones(ms);
 
         let ps = await getAllProjects();
         if (ps.length === 0) {
-          for (const p of INITIAL_PROJECTS) await saveProject(p);
+          await saveProjectsBatch(INITIAL_PROJECTS);
           ps = INITIAL_PROJECTS;
         }
         setProjects(ps);
@@ -918,10 +924,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // 1. Process Tasks
         if (tasksRes.status === 'fulfilled') {
           setAllTasks(tasksRes.value);
-          // Mirror to local IndexedDB for fast offline cache
-          for (const t of tasksRes.value) {
-            saveTask(t).catch(() => { });
-          }
+          // Mirror to local IndexedDB in one transaction for fast offline cache
+          saveTasksBatch(tasksRes.value).catch(() => { });
         } else {
           hasCriticalTaskError = true;
           logSafeError('Load User Tasks', tasksRes.reason);
@@ -938,9 +942,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // 2. Process Schedules
         if (schedulesRes.status === 'fulfilled') {
           setSchedules(schedulesRes.value);
-          for (const s of schedulesRes.value) {
-            saveSchedule(s).catch(() => { });
-          }
+          saveSchedulesBatch(schedulesRes.value).catch(() => { });
         } else {
           logSafeError('Load User Schedules', schedulesRes.reason);
           setSchedules([]);
@@ -949,9 +951,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // 3. Process Notes
         if (notesRes.status === 'fulfilled') {
           setNotes(notesRes.value);
-          for (const n of notesRes.value) {
-            saveNote(n).catch(() => { });
-          }
+          saveNotesBatch(notesRes.value).catch(() => { });
         } else {
           logSafeError('Load User Notes', notesRes.reason);
           setNotes([]);
@@ -1587,16 +1587,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         prev.map((t) => (updatedMap.has(t.id) ? updatedMap.get(t.id)! : t))
       );
 
-      // Save all updated tasks locally in IndexedDB / localStorage
-      await Promise.allSettled(updatedTasks.map((t) => saveTask(t)));
+      // Save all updated tasks locally in a single IndexedDB transaction
+      await saveTasksBatch(updatedTasks);
 
-      // Sync to cloud if configured
+      // Sync to cloud in batched chunked upsert (eliminates N+1 PATCH roundtrips)
       if (user && isConfigured) {
         try {
           setSyncStatus('syncing');
-          await Promise.allSettled(
-            updatedTasks.map((t) => updateCloudTask(t, user.id))
-          );
+          await batchUpsertCloudTasks(updatedTasks, user.id);
           setSyncStatus('synced');
         } catch {
           setSyncStatus('offline');
@@ -1678,20 +1676,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       setSyncStatus('syncing');
 
+      const deletedBatch: Task[] = snapshotTasks
+        .filter((t) => allIdsToDelete.has(t.id))
+        .map((item) => ({
+          ...item,
+          isDeleted: true,
+          deletedAt: deletionTime,
+          updatedAt: deletionTime,
+        }));
+
       if (user && isConfigured) {
         try {
           await softDeleteCloudTasks(Array.from(allIdsToDelete), user.id, deletionTime);
-          for (const taskId of allIdsToDelete) {
-            const item = snapshotTasks.find((t) => t.id === taskId);
-            if (item) {
-              await saveTask({
-                ...item,
-                isDeleted: true,
-                deletedAt: deletionTime,
-                updatedAt: deletionTime,
-              }).catch(() => { });
-            }
-          }
+          await saveTasksBatch(deletedBatch).catch(() => { });
           setSyncStatus('synced');
           broadcastSync('tasks');
         } catch (err: unknown) {
@@ -1704,17 +1701,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           throw err;
         }
       } else {
-        for (const taskId of allIdsToDelete) {
-          const item = snapshotTasks.find((t) => t.id === taskId);
-          if (item) {
-            await saveTask({
-              ...item,
-              isDeleted: true,
-              deletedAt: deletionTime,
-              updatedAt: deletionTime,
-            });
-          }
-        }
+        await saveTasksBatch(deletedBatch);
         setSyncStatus('offline');
         broadcastSync('tasks');
       }
@@ -1801,11 +1788,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           throw err;
         }
       } else {
+        const snapshotMap = new Map(snapshotTasks.map((t) => [t.id, t]));
+        const restoredBatch: Task[] = [];
         for (const item of restorePayloads) {
-          const found = snapshotTasks.find((t) => t.id === item.id);
+          const found = snapshotMap.get(item.id);
           if (found) {
             const shouldReopen = revertCompletion && found.id === id;
-            await saveTask({
+            restoredBatch.push({
               ...found,
               isDeleted: false,
               deletedAt: undefined,
@@ -1816,6 +1805,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
           }
         }
+        await saveTasksBatch(restoredBatch);
         setSyncStatus('offline');
         broadcastSync('tasks');
       }
@@ -1896,9 +1886,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           await permanentDeleteCloudTasks(idList, user.id);
-          for (const tId of idList) {
-            await deleteTask(tId).catch(() => { });
-          }
+          await deleteTasksBatch(idList).catch(() => { });
           setSyncStatus('synced');
           broadcastSync('tasks');
         } catch (err: unknown) {
@@ -1910,9 +1898,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           throw err;
         }
       } else {
-        for (const tId of idList) {
-          await deleteTask(tId);
-        }
+        await deleteTasksBatch(idList);
         setSyncStatus('offline');
         broadcastSync('tasks');
       }
@@ -1935,9 +1921,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (user && isConfigured) {
       try {
         await emptyCloudRecycleBin(user.id);
-        for (const tId of deletedIds) {
-          await deleteTask(tId).catch(() => { });
-        }
+        await deleteTasksBatch(deletedIds).catch(() => { });
         setSyncStatus('synced');
         broadcastSync('tasks');
       } catch (err: unknown) {
@@ -1949,9 +1933,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         throw err;
       }
     } else {
-      for (const tId of deletedIds) {
-        await deleteTask(tId);
-      }
+      await deleteTasksBatch(deletedIds);
       setSyncStatus('offline');
       broadcastSync('tasks');
     }
@@ -1989,12 +1971,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           throw err;
         }
       } else {
+        const reorderTime = nowISO();
+        const taskMap = new Map(allTasks.map((t) => [t.id, t]));
+        const reorderedBatch: Task[] = [];
         for (const u of updates) {
-          const item = allTasks.find((t) => t.id === u.id);
+          const item = taskMap.get(u.id);
           if (item) {
-            await saveTask({ ...item, orderIndex: u.orderIndex, updatedAt: nowISO() });
+            reorderedBatch.push({ ...item, orderIndex: u.orderIndex, updatedAt: reorderTime });
           }
         }
+        await saveTasksBatch(reorderedBatch);
         setSyncStatus('offline');
         broadcastSync('tasks');
       }
@@ -2017,18 +2003,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setError(msg);
       }
     } else {
-      // Local seed
-      const localSeeded: Task[] = [];
-      for (const st of STARTER_TASKS) {
-        const t: Task = {
-          ...st,
-          id: nanoid(),
-          createdAt: nowISO(),
-          updatedAt: nowISO(),
-        };
-        await saveTask(t);
-        localSeeded.push(t);
-      }
+      // Local seed in one batch transaction
+      const seedNow = nowISO();
+      const localSeeded: Task[] = STARTER_TASKS.map((st) => ({
+        ...st,
+        id: nanoid(),
+        createdAt: seedNow,
+        updatedAt: seedNow,
+      }));
+      await saveTasksBatch(localSeeded);
       setAllTasks((prev) => [...localSeeded, ...prev]);
       broadcastSync('tasks');
     }
@@ -2084,23 +2067,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (toReschedule.length === 0) return { count: 0 };
 
-      setSyncStatus('syncing');
       const updateTime = nowISO();
-      for (const task of toReschedule) {
-        const updated: Task = {
-          ...task,
-          dueDate: newDate,
-          status: 'rescheduled',
-          rescheduledFrom: task.dueDate,
-          rescheduledTo: newDate,
-          updatedAt: updateTime,
-        };
-        await updateTask(updated);
-      }
-      setSyncStatus('synced');
+      const updatedBatch: Task[] = toReschedule.map((task) => ({
+        ...task,
+        dueDate: newDate,
+        status: 'rescheduled',
+        rescheduledFrom: task.dueDate,
+        rescheduledTo: newDate,
+        updatedAt: updateTime,
+      }));
+      await batchUpdateTasks(updatedBatch);
       return { count: toReschedule.length };
     },
-    [allTasks, updateTask]
+    [allTasks, batchUpdateTasks]
   );
 
   // ── Reactive Current Date & Midnight Rollover Engine ───────────────────────
@@ -2908,8 +2887,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUploads([]);
     setDailyRecords([]);
     setCommunicationSessions([]);
-    for (const m of INITIAL_MILESTONES) await saveMilestone(m);
-    for (const p of INITIAL_PROJECTS) await saveProject(p);
+    await Promise.all([
+      saveMilestonesBatch(INITIAL_MILESTONES),
+      saveProjectsBatch(INITIAL_PROJECTS),
+    ]);
     setMilestones(INITIAL_MILESTONES);
     setProjects(INITIAL_PROJECTS);
     broadcastSync('all', { settings: s });

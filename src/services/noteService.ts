@@ -94,6 +94,30 @@ export async function createCloudNote(
   return dbRowToNote(data as DbNoteRow);
 }
 
+export async function batchCreateCloudNotes(notes: Note[], userId: string): Promise<Note[]> {
+  if (notes.length === 0) return [];
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
+
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const payloads = notes.map((n) => {
+    const row = noteToDbRow(n, verifiedUserId);
+    if (row.id && !uuidRegex.test(row.id)) {
+      delete row.id;
+    }
+    return row;
+  });
+
+  const { data, error } = await supabase.from('notes').insert(payloads).select();
+  if (error) {
+    logSafeError('Batch create notes', error);
+    throw new Error(formatSafeErrorMessage(error, 'Failed to migrate notes batch'));
+  }
+
+  return ((data || []) as DbNoteRow[]).map(dbRowToNote);
+}
+
 export async function updateCloudNote(note: Note, userId: string): Promise<Note> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');

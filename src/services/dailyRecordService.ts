@@ -2,7 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { DailyRecord } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
-import { getAllDailyRecords, saveDailyRecord as saveLocalDailyRecord } from '../db/storage';
+import { getAllDailyRecords, saveDailyRecord as saveLocalDailyRecord, saveDailyRecordsBatch } from '../db/storage';
 
 export interface DbDailyRecordRow {
   id: string;
@@ -78,9 +78,7 @@ export async function fetchUserDailyRecords(userId: string): Promise<{ records: 
 
     if (data && data.length > 0) {
       const cloudRecords = (data as DbDailyRecordRow[]).map(dbRowToDailyRecord);
-      for (const cr of cloudRecords) {
-        await saveLocalDailyRecord(cr);
-      }
+      await saveDailyRecordsBatch(cloudRecords);
       return { records: cloudRecords, isCloud: true };
     }
 
@@ -124,6 +122,44 @@ export async function saveCloudDailyRecord(record: DailyRecord, userId: string):
   }
 
   return record;
+}
+
+export async function batchSaveCloudDailyRecords(
+  records: DailyRecord[],
+  userId: string
+): Promise<DailyRecord[]> {
+  if (records.length === 0) return [];
+  await saveDailyRecordsBatch(records);
+
+  const supabase = getSupabase();
+  if (!supabase || !userId || userId === 'guest') {
+    return records;
+  }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('batchSaveCloudDailyRecords blocked (unauthenticated/expired session)', authCheck.error);
+    return records;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
+  try {
+    const payloads = records.map((r) => dailyRecordToDbRow(r, verifiedUserId));
+    const { data, error } = await supabase
+      .from('daily_records')
+      .upsert(payloads, { onConflict: 'user_id,date' })
+      .select();
+
+    if (!error && data) {
+      const saved = (data as DbDailyRecordRow[]).map(dbRowToDailyRecord);
+      await saveDailyRecordsBatch(saved);
+      return saved;
+    }
+  } catch (err) {
+    logSafeError('batchSaveCloudDailyRecords', err);
+  }
+
+  return records;
 }
 
 // ── Realtime Subscription ────────────────────────────────────────────────────

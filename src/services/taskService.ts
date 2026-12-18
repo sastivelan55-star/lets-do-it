@@ -259,6 +259,8 @@ function isMissingColumnError(error: { message?: string; code?: string }): boole
   );
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function stripExtensionColumns(payload: Partial<DbTaskRow>): Partial<DbTaskRow> {
   const stripped = { ...payload };
   for (const col of EXTENSION_COLUMNS) {
@@ -266,6 +268,8 @@ function stripExtensionColumns(payload: Partial<DbTaskRow>): Partial<DbTaskRow> 
   }
   return stripped;
 }
+
+const TASK_BATCH_CHUNK_SIZE = 100;
 
 // ── CRUD Operations ──────────────────────────────────────────────────────────
 
@@ -370,6 +374,70 @@ export async function updateCloudTask(task: Task, userId: string): Promise<Task>
   return dbRowToTask(data as DbTaskRow);
 }
 
+/**
+ * Batch upsert/insert tasks in chunked PostgreSQL queries to avoid N+1 network roundtrips.
+ */
+export async function batchUpsertCloudTasks(
+  tasks: Array<Omit<Task, 'id' | 'createdAt' | 'updatedAt'> | Task>,
+  userId: string
+): Promise<Task[]> {
+  if (tasks.length === 0) return [];
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
+
+  const upsertPayloads: Partial<DbTaskRow>[] = [];
+  const insertPayloads: Partial<DbTaskRow>[] = [];
+
+  for (const item of tasks) {
+    const row = taskToDbRow(item, verifiedUserId);
+    if (row.id && UUID_REGEX.test(row.id)) {
+      upsertPayloads.push(row);
+    } else {
+      delete row.id;
+      insertPayloads.push(row);
+    }
+  }
+
+  const executeBatchChunk = async (
+    rows: Partial<DbTaskRow>[],
+    mode: 'upsert' | 'insert'
+  ): Promise<Task[]> => {
+    const runQuery = (batch: Partial<DbTaskRow>[]) =>
+      mode === 'upsert'
+        ? supabase.from('tasks').upsert(batch, { onConflict: 'id' }).select()
+        : supabase.from('tasks').insert(batch).select();
+
+    const { data, error } = await runQuery(rows);
+    if (error) {
+      if (isMissingColumnError(error)) {
+        const fallbackBatch = rows.map(stripExtensionColumns);
+        const { data: retryData, error: retryError } = await runQuery(fallbackBatch);
+        if (!retryError && retryData) {
+          return (retryData as DbTaskRow[]).map(dbRowToTask);
+        }
+        logSafeError(`Batch ${mode} tasks (fallback)`, retryError || error);
+        throw new Error(formatSafeErrorMessage(retryError || error, 'Failed to sync tasks batch'));
+      }
+      logSafeError(`Batch ${mode} tasks`, error);
+      throw new Error(formatSafeErrorMessage(error, 'Failed to sync tasks batch'));
+    }
+
+    return ((data || []) as DbTaskRow[]).map(dbRowToTask);
+  };
+
+  const results: Task[] = [];
+  for (let i = 0; i < upsertPayloads.length; i += TASK_BATCH_CHUNK_SIZE) {
+    const chunk = upsertPayloads.slice(i, i + TASK_BATCH_CHUNK_SIZE);
+    results.push(...(await executeBatchChunk(chunk, 'upsert')));
+  }
+  for (let i = 0; i < insertPayloads.length; i += TASK_BATCH_CHUNK_SIZE) {
+    const chunk = insertPayloads.slice(i, i + TASK_BATCH_CHUNK_SIZE);
+    results.push(...(await executeBatchChunk(chunk, 'insert')));
+  }
+  return results;
+}
+
 export async function deleteCloudTask(taskId: string, userId: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
@@ -418,25 +486,33 @@ export async function restoreCloudTasks(
   if (restores.length === 0) return;
   const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
 
-  const promises = restores.map((item) => {
-    const patch: { is_deleted: boolean; deleted_at: null; parent_id?: string | null } = {
-      is_deleted: false,
-      deleted_at: null,
-    };
-    if (item.parentId !== undefined) {
-      patch.parent_id = item.parentId;
-    }
-    return supabase
-      .from('tasks')
-      .update(patch)
-      .eq('id', item.id)
-      .eq('user_id', verifiedUserId);
-  });
+  const plainIds = restores.filter((item) => item.parentId === undefined).map((item) => item.id);
+  const reparented = restores.filter((item) => item.parentId !== undefined);
 
-  const results = await Promise.allSettled(promises);
+  const queries: PromiseLike<{ error: unknown }>[] = [];
+  if (plainIds.length > 0) {
+    queries.push(
+      supabase
+        .from('tasks')
+        .update({ is_deleted: false, deleted_at: null })
+        .in('id', plainIds)
+        .eq('user_id', verifiedUserId)
+    );
+  }
+  for (const item of reparented) {
+    queries.push(
+      supabase
+        .from('tasks')
+        .update({ is_deleted: false, deleted_at: null, parent_id: item.parentId })
+        .eq('id', item.id)
+        .eq('user_id', verifiedUserId)
+    );
+  }
+
+  const results = await Promise.allSettled(queries);
   for (const res of results) {
-    if (res.status === 'rejected') {
-      logSafeError('Restore tasks', res.reason);
+    if (res.status === 'rejected' || (res.status === 'fulfilled' && res.value.error)) {
+      logSafeError('Restore tasks', res.status === 'rejected' ? res.reason : res.value.error);
       throw new Error('Failed to restore tasks from Recycle Bin');
     }
   }
@@ -589,12 +665,7 @@ export const STARTER_TASKS: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>[] = [
 ];
 
 export async function seedStarterTasks(userId: string): Promise<Task[]> {
-  const created: Task[] = [];
-  for (const item of STARTER_TASKS) {
-    const task = await createCloudTask(item, userId);
-    created.push(task);
-  }
-  return created;
+  return batchUpsertCloudTasks(STARTER_TASKS, userId);
 }
 
 // ── Custom Task Lists CRUD (Cloud + Local Fallback) ──────────────────────────

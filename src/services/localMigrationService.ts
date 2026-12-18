@@ -9,12 +9,12 @@ import {
   getAllNotes,
   getAllDailyRecords,
 } from '../db/storage';
-import { createCloudTask } from './taskService';
-import { createCloudProject } from './projectService';
-import { saveCloudMilestone } from './milestoneService';
-import { createCloudSchedule } from './scheduleService';
-import { createCloudNote } from './noteService';
-import { saveCloudDailyRecord } from './dailyRecordService';
+import { createCloudTask, batchUpsertCloudTasks } from './taskService';
+import { createCloudProject, batchUpsertCloudProjects } from './projectService';
+import { saveCloudMilestone, batchSaveCloudMilestones } from './milestoneService';
+import { createCloudSchedule, batchCreateCloudSchedules } from './scheduleService';
+import { createCloudNote, batchCreateCloudNotes } from './noteService';
+import { saveCloudDailyRecord, batchSaveCloudDailyRecords } from './dailyRecordService';
 import { logSafeError } from '../utils/errorUtils';
 
 // Track migrations per user in sessionStorage so we don't spam requests repeatedly
@@ -97,81 +97,126 @@ export async function migrateLocalDataToCloud(
     const cloudNoteIdSet = new Set(cloudData.notes.map((n) => n.id));
     const cloudRecordDateSet = new Set(cloudData.dailyRecords.map((r) => r.date));
 
-    // 1. Migrate Local Tasks that don't exist in cloud and belong to this user (or unowned guest)
-    for (const lt of localTasks) {
-      if (
+    // 1. Migrate Local Tasks (single helper for 1 offline task, batched upsert for 2+)
+    const tasksToMigrate = localTasks.filter(
+      (lt) =>
         !cloudTaskIdSet.has(lt.id) &&
         lt.title &&
         lt.title.trim().length > 0 &&
         !lt.isDeleted &&
         (!lt.userId || lt.userId === userId)
-      ) {
-        try {
-          await createCloudTask(lt, userId);
-          summary.tasksMigrated++;
-        } catch (err) {
-          logSafeError('migrateLocalData: task', err);
-        }
+    );
+    if (tasksToMigrate.length === 1) {
+      try {
+        await createCloudTask(tasksToMigrate[0], userId);
+        summary.tasksMigrated = 1;
+      } catch (err) {
+        logSafeError('migrateLocalData: task', err);
+      }
+    } else if (tasksToMigrate.length > 1) {
+      try {
+        const migrated = await batchUpsertCloudTasks(tasksToMigrate, userId);
+        summary.tasksMigrated = migrated.length;
+      } catch (err) {
+        logSafeError('migrateLocalData: tasks batch', err);
       }
     }
 
-    // 2. Migrate Local Projects
-    for (const lp of localProjects) {
-      if (!cloudProjectIdSet.has(lp.id) && lp.name && lp.name.trim().length > 0) {
-        try {
-          await createCloudProject(lp, userId);
-          summary.projectsMigrated++;
-        } catch (err) {
-          logSafeError('migrateLocalData: project', err);
-        }
+    // 2. Migrate Local Projects in a single batch
+    const projectsToMigrate = localProjects.filter(
+      (lp) => !cloudProjectIdSet.has(lp.id) && lp.name && lp.name.trim().length > 0
+    );
+    if (projectsToMigrate.length === 1) {
+      try {
+        await createCloudProject(projectsToMigrate[0], userId);
+        summary.projectsMigrated = 1;
+      } catch (err) {
+        logSafeError('migrateLocalData: project', err);
+      }
+    } else if (projectsToMigrate.length > 1) {
+      try {
+        const migrated = await batchUpsertCloudProjects(projectsToMigrate, userId);
+        summary.projectsMigrated = migrated.length;
+      } catch (err) {
+        logSafeError('migrateLocalData: projects batch', err);
       }
     }
 
-    // 3. Migrate Local Milestones
-    for (const lm of localMilestones) {
-      if (!cloudMilestoneIdSet.has(lm.id) && lm.title && lm.title.trim().length > 0) {
-        try {
-          await saveCloudMilestone(lm, userId);
-          summary.milestonesMigrated++;
-        } catch (err) {
-          logSafeError('migrateLocalData: milestone', err);
-        }
+    // 3. Migrate Local Milestones in a single batch
+    const milestonesToMigrate = localMilestones.filter(
+      (lm) => !cloudMilestoneIdSet.has(lm.id) && lm.title && lm.title.trim().length > 0
+    );
+    if (milestonesToMigrate.length === 1) {
+      try {
+        await saveCloudMilestone(milestonesToMigrate[0], userId);
+        summary.milestonesMigrated = 1;
+      } catch (err) {
+        logSafeError('migrateLocalData: milestone', err);
+      }
+    } else if (milestonesToMigrate.length > 1) {
+      try {
+        const migrated = await batchSaveCloudMilestones(milestonesToMigrate, userId);
+        summary.milestonesMigrated = migrated.length;
+      } catch (err) {
+        logSafeError('migrateLocalData: milestones batch', err);
       }
     }
 
-    // 4. Migrate Local Schedules
-    for (const ls of localSchedules) {
-      if (!cloudScheduleIdSet.has(ls.id) && ls.title && ls.title.trim().length > 0) {
-        try {
-          await createCloudSchedule(ls, userId);
-          summary.schedulesMigrated++;
-        } catch (err) {
-          logSafeError('migrateLocalData: schedule', err);
-        }
+    // 4. Migrate Local Schedules in a single batch
+    const schedulesToMigrate = localSchedules.filter(
+      (ls) => !cloudScheduleIdSet.has(ls.id) && ls.title && ls.title.trim().length > 0
+    );
+    if (schedulesToMigrate.length === 1) {
+      try {
+        await createCloudSchedule(schedulesToMigrate[0], userId);
+        summary.schedulesMigrated = 1;
+      } catch (err) {
+        logSafeError('migrateLocalData: schedule', err);
+      }
+    } else if (schedulesToMigrate.length > 1) {
+      try {
+        const migrated = await batchCreateCloudSchedules(schedulesToMigrate, userId);
+        summary.schedulesMigrated = migrated.length;
+      } catch (err) {
+        logSafeError('migrateLocalData: schedules batch', err);
       }
     }
 
-    // 5. Migrate Local Notes
-    for (const ln of localNotes) {
-      if (!cloudNoteIdSet.has(ln.id) && ln.title && ln.title.trim().length > 0) {
-        try {
-          await createCloudNote(ln, userId);
-          summary.notesMigrated++;
-        } catch (err) {
-          logSafeError('migrateLocalData: note', err);
-        }
+    // 5. Migrate Local Notes in a single batch
+    const notesToMigrate = localNotes.filter(
+      (ln) => !cloudNoteIdSet.has(ln.id) && ln.title && ln.title.trim().length > 0
+    );
+    if (notesToMigrate.length === 1) {
+      try {
+        await createCloudNote(notesToMigrate[0], userId);
+        summary.notesMigrated = 1;
+      } catch (err) {
+        logSafeError('migrateLocalData: note', err);
+      }
+    } else if (notesToMigrate.length > 1) {
+      try {
+        const migrated = await batchCreateCloudNotes(notesToMigrate, userId);
+        summary.notesMigrated = migrated.length;
+      } catch (err) {
+        logSafeError('migrateLocalData: notes batch', err);
       }
     }
 
-    // 6. Migrate Local Daily Records
-    for (const lr of localRecords) {
-      if (!cloudRecordDateSet.has(lr.date)) {
-        try {
-          await saveCloudDailyRecord(lr, userId);
-          summary.dailyRecordsMigrated++;
-        } catch (err) {
-          logSafeError('migrateLocalData: dailyRecord', err);
-        }
+    // 6. Migrate Local Daily Records in a single batch
+    const recordsToMigrate = localRecords.filter((lr) => !cloudRecordDateSet.has(lr.date));
+    if (recordsToMigrate.length === 1) {
+      try {
+        await saveCloudDailyRecord(recordsToMigrate[0], userId);
+        summary.dailyRecordsMigrated = 1;
+      } catch (err) {
+        logSafeError('migrateLocalData: dailyRecord', err);
+      }
+    } else if (recordsToMigrate.length > 1) {
+      try {
+        const migrated = await batchSaveCloudDailyRecords(recordsToMigrate, userId);
+        summary.dailyRecordsMigrated = migrated.length;
+      } catch (err) {
+        logSafeError('migrateLocalData: dailyRecords batch', err);
       }
     }
 

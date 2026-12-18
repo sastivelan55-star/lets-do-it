@@ -200,9 +200,17 @@ export async function saveTask(task: Task): Promise<void> {
   await db.put(STORES.tasks, task);
 }
 
+export async function saveTasksBatch(tasks: Task[]): Promise<void> {
+  await saveManyLocalOnly(STORES.tasks, tasks);
+}
+
 export async function deleteTask(id: string): Promise<void> {
   const db = await getDB();
   await db.delete(STORES.tasks, id);
+}
+
+export async function deleteTasksBatch(ids: string[]): Promise<void> {
+  await deleteManyLocalOnly(STORES.tasks, ids);
 }
 
 // ─── Schedules ───────────────────────────────────────────────────────────────
@@ -215,6 +223,10 @@ export async function getAllSchedules(): Promise<ScheduleEntry[]> {
 export async function saveSchedule(schedule: ScheduleEntry): Promise<void> {
   const db = await getDB();
   await db.put(STORES.schedules, schedule);
+}
+
+export async function saveSchedulesBatch(schedules: ScheduleEntry[]): Promise<void> {
+  await saveManyLocalOnly(STORES.schedules, schedules);
 }
 
 export async function deleteSchedule(id: string): Promise<void> {
@@ -233,6 +245,10 @@ export async function getAllNotes(): Promise<Note[]> {
 export async function saveNote(note: Note): Promise<void> {
   const db = await getDB();
   await db.put(STORES.notes, note);
+}
+
+export async function saveNotesBatch(notes: Note[]): Promise<void> {
+  await saveManyLocalOnly(STORES.notes, notes);
 }
 
 export async function deleteNote(id: string): Promise<void> {
@@ -257,6 +273,10 @@ export async function saveDailyRecord(record: DailyRecord): Promise<void> {
   await db.put(STORES.dailyRecords, record);
 }
 
+export async function saveDailyRecordsBatch(records: DailyRecord[]): Promise<void> {
+  await saveManyLocalOnly(STORES.dailyRecords, records);
+}
+
 // ─── Roadmap Milestones ───────────────────────────────────────────────────────
 
 export async function getAllMilestones(): Promise<RoadmapMilestone[]> {
@@ -270,6 +290,10 @@ export async function saveMilestone(milestone: RoadmapMilestone): Promise<void> 
   await db.put(STORES.roadmapMilestones, milestone);
 }
 
+export async function saveMilestonesBatch(milestones: RoadmapMilestone[]): Promise<void> {
+  await saveManyLocalOnly(STORES.roadmapMilestones, milestones);
+}
+
 // ─── Projects ────────────────────────────────────────────────────────────────
 
 export async function getAllProjects(): Promise<Project[]> {
@@ -280,6 +304,10 @@ export async function getAllProjects(): Promise<Project[]> {
 export async function saveProject(project: Project): Promise<void> {
   const db = await getDB();
   await db.put(STORES.projects, project);
+}
+
+export async function saveProjectsBatch(projects: Project[]): Promise<void> {
+  await saveManyLocalOnly(STORES.projects, projects);
 }
 
 export async function deleteProject(id: string): Promise<void> {
@@ -354,6 +382,26 @@ export async function replaceUserVaultResources(userId: string, resources: Vault
 
 // ─── Generic store helpers ────────────────────────────────────────────────────
 
+export async function saveManyLocalOnly<T>(storeName: string, items: T[]): Promise<void> {
+  if (typeof indexedDB === 'undefined' || items.length === 0) return;
+  const db = await getDB();
+  const tx = db.transaction(storeName, 'readwrite');
+  for (const item of items) {
+    void tx.store.put(item);
+  }
+  await tx.done;
+}
+
+export async function deleteManyLocalOnly(storeName: string, ids: string[]): Promise<void> {
+  if (typeof indexedDB === 'undefined' || ids.length === 0) return;
+  const db = await getDB();
+  const tx = db.transaction(storeName, 'readwrite');
+  for (const id of ids) {
+    void tx.store.delete(id);
+  }
+  await tx.done;
+}
+
 export async function getAllFromStore<T>(storeName: string): Promise<T[]> {
   const db = await getDB();
   const local = await db.getAll(storeName);
@@ -374,9 +422,7 @@ export async function getAllFromStore<T>(storeName: string): Promise<T[]> {
 
     if (!error && data && data.length > 0) {
       const cloudItems = data.map(dbRowToObject) as T[];
-      for (const item of cloudItems) {
-        await db.put(storeName, item);
-      }
+      await saveManyLocalOnly(storeName, cloudItems);
       return cloudItems;
     }
   } catch {}

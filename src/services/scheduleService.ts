@@ -109,6 +109,36 @@ export async function createCloudSchedule(
   return dbRowToSchedule(data as DbScheduleRow);
 }
 
+export async function batchCreateCloudSchedules(
+  schedules: ScheduleEntry[],
+  userId: string
+): Promise<ScheduleEntry[]> {
+  if (schedules.length === 0) return [];
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { userId: verifiedUserId } = await requireValidCloudSession(userId, supabase);
+
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const payloads = schedules.map((s) => {
+    const row = scheduleToDbRow(s, verifiedUserId);
+    if (row.id && !uuidRegex.test(row.id)) {
+      delete row.id;
+    }
+    if (row.linked_task_id && !uuidRegex.test(row.linked_task_id)) {
+      row.linked_task_id = null;
+    }
+    return row;
+  });
+
+  const { data, error } = await supabase.from('schedules').insert(payloads).select();
+  if (error) {
+    logSafeError('Batch create schedules', error);
+    throw new Error(formatSafeErrorMessage(error, 'Failed to migrate schedules batch'));
+  }
+
+  return ((data || []) as DbScheduleRow[]).map(dbRowToSchedule);
+}
+
 export async function updateCloudSchedule(
   schedule: ScheduleEntry,
   userId: string

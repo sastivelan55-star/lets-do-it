@@ -2,7 +2,12 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { Project, ProjectStatus, ProjectTask, ProjectMilestone, TaskPriority } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
-import { getAllProjects, saveProject as saveLocalProject, deleteProject as deleteLocalProject } from '../db/storage';
+import {
+  getAllProjects,
+  saveProject as saveLocalProject,
+  saveProjectsBatch,
+  deleteProject as deleteLocalProject,
+} from '../db/storage';
 
 export interface DbProjectRow {
   id: string;
@@ -102,10 +107,8 @@ export async function fetchUserProjects(userId: string): Promise<{ projects: Pro
 
     if (data && data.length > 0) {
       const cloudProjects = (data as DbProjectRow[]).map(dbRowToProject);
-      // Mirror to local IndexedDB safely
-      for (const cp of cloudProjects) {
-        await saveLocalProject(cp);
-      }
+      // Mirror to local IndexedDB in one transaction
+      await saveProjectsBatch(cloudProjects);
       return { projects: cloudProjects, isCloud: true };
     }
 
@@ -151,6 +154,41 @@ export async function createCloudProject(project: Project, userId: string): Prom
   }
 
   return project;
+}
+
+export async function batchUpsertCloudProjects(projects: Project[], userId: string): Promise<Project[]> {
+  if (projects.length === 0) return [];
+  await saveProjectsBatch(projects);
+
+  const supabase = getSupabase();
+  if (!supabase || !userId || userId === 'guest') {
+    return projects;
+  }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('batchUpsertCloudProjects blocked (unauthenticated/expired session)', authCheck.error);
+    return projects;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
+  try {
+    const payloads = projects.map((p) => projectToDbRow(p, verifiedUserId));
+    const { data, error } = await supabase
+      .from('projects')
+      .upsert(payloads, { onConflict: 'id' })
+      .select();
+
+    if (!error && data) {
+      const saved = (data as DbProjectRow[]).map(dbRowToProject);
+      await saveProjectsBatch(saved);
+      return saved;
+    }
+  } catch (err) {
+    logSafeError('batchUpsertCloudProjects', err);
+  }
+
+  return projects;
 }
 
 export async function updateCloudProject(project: Project, userId: string): Promise<Project> {

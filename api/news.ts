@@ -44,6 +44,9 @@ const DISALLOWED_URL_QUERY_KEYS = new Set([
 ]);
 
 const MAX_QUERY_PARAM_LENGTH = 200;
+export const MAX_NEWS_QUERY_KEYS = 12;
+export const MAX_NEWS_REQUEST_BYTES = 16_384;
+export const MAX_RSS_RESPONSE_CHARS = 1_500_000;
 const NEWS_RATE_LIMIT_MAX = 30;
 const NEWS_RATE_LIMIT_WINDOW_MS = 60_000;
 const newsRateLimitStore = new Map<string, { count: number; resetAt: number }>();
@@ -267,6 +270,28 @@ export async function handleHttpNewsRequest(
     };
   }
 
+  const rawContentLength = Array.isArray(headers?.['content-length'])
+    ? headers['content-length'][0]
+    : headers?.['content-length'];
+  if (rawContentLength !== undefined) {
+    const parsedLength = Number(rawContentLength);
+    if (!Number.isFinite(parsedLength) || parsedLength < 0 || parsedLength > MAX_NEWS_REQUEST_BYTES) {
+      return {
+        status: 413,
+        headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+        body: { error: `Payload too large: request exceeds ${MAX_NEWS_REQUEST_BYTES} bytes.` },
+      };
+    }
+  }
+
+  if (query && typeof query === 'object' && Object.keys(query).length > MAX_NEWS_QUERY_KEYS) {
+    return {
+      status: 400,
+      headers: { ...baseHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: { error: `Too many query parameters: maximum ${MAX_NEWS_QUERY_KEYS} allowed.` },
+    };
+  }
+
   const forwarded = headers?.['x-forwarded-for'];
   const forwardedIp = Array.isArray(forwarded) ? forwarded[0] : forwarded;
   const clientIp = (forwardedIp?.split(',')[0] || remoteIp || 'unknown').trim();
@@ -332,7 +357,7 @@ export async function handleHttpNewsRequest(
             },
           });
           if (!response.ok) return [];
-          const xml = await response.text();
+          const xml = (await response.text()).slice(0, MAX_RSS_RESPONSE_CHARS);
           return parseRssItems(xml, feed, fetchedAt);
         } catch {
           return [];

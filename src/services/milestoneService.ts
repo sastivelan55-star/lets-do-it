@@ -2,7 +2,7 @@
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
 import type { RoadmapMilestone, MilestoneSubtask, LearningSession } from '../types';
 import { logSafeError, extractErrorInfo } from '../utils/errorUtils';
-import { getAllMilestones, saveMilestone as saveLocalMilestone } from '../db/storage';
+import { getAllMilestones, saveMilestone as saveLocalMilestone, saveMilestonesBatch } from '../db/storage';
 
 export interface DbMilestoneRow {
   id: string;
@@ -91,9 +91,7 @@ export async function fetchUserMilestones(userId: string): Promise<{ milestones:
 
     if (data && data.length > 0) {
       const cloudMilestones = (data as DbMilestoneRow[]).map(dbRowToMilestone);
-      for (const cm of cloudMilestones) {
-        await saveLocalMilestone(cm);
-      }
+      await saveMilestonesBatch(cloudMilestones);
       return { milestones: cloudMilestones, isCloud: true };
     }
 
@@ -137,6 +135,44 @@ export async function saveCloudMilestone(milestone: RoadmapMilestone, userId: st
   }
 
   return milestone;
+}
+
+export async function batchSaveCloudMilestones(
+  milestones: RoadmapMilestone[],
+  userId: string
+): Promise<RoadmapMilestone[]> {
+  if (milestones.length === 0) return [];
+  await saveMilestonesBatch(milestones);
+
+  const supabase = getSupabase();
+  if (!supabase || !userId || userId === 'guest') {
+    return milestones;
+  }
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid) {
+    logSafeError('batchSaveCloudMilestones blocked (unauthenticated/expired session)', authCheck.error);
+    return milestones;
+  }
+  const verifiedUserId = authCheck.userId || userId;
+
+  try {
+    const payloads = milestones.map((m) => milestoneToDbRow(m, verifiedUserId));
+    const { data, error } = await supabase
+      .from('roadmap_milestones')
+      .upsert(payloads, { onConflict: 'id' })
+      .select();
+
+    if (!error && data) {
+      const saved = (data as DbMilestoneRow[]).map(dbRowToMilestone);
+      await saveMilestonesBatch(saved);
+      return saved;
+    }
+  } catch (err) {
+    logSafeError('batchSaveCloudMilestones', err);
+  }
+
+  return milestones;
 }
 
 // ── Realtime Subscription ────────────────────────────────────────────────────

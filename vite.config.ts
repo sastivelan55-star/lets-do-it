@@ -41,8 +41,25 @@ function attachAiMiddleware(
     }
     if (req.method === 'POST') {
       let body = '';
-      req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
+      let abortedForSize = false;
+      req.on('data', (chunk: Buffer) => {
+        if (abortedForSize) return;
+        body += chunk.toString();
+        if (body.length > 100_000) {
+          abortedForSize = true;
+          res.statusCode = 413;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: 'Payload too large: request body exceeds maximum 100,000 characters.',
+            })
+          );
+          req.destroy?.();
+        }
+      });
       req.on('end', async () => {
+        if (abortedForSize) return;
         try {
           const response = await handleHttpAiRequest('POST', req.headers, req.socket?.remoteAddress, body);
           for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);

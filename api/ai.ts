@@ -1447,6 +1447,21 @@ export async function handleHttpAiRequest(
 
     let parsedBody: AiApiRequest = { action: 'status' };
     if (method === 'POST') {
+      const contentLengthHeader = getHeaderValue(headers, 'content-length');
+      if (contentLengthHeader) {
+        const declaredBytes = Number(contentLengthHeader);
+        if (!Number.isFinite(declaredBytes) || declaredBytes < 0 || declaredBytes > MAX_AI_RAW_PAYLOAD_CHARS) {
+          return {
+            status: 413,
+            headers: { ...cors.corsHeaders, 'Content-Type': 'application/json' },
+            body: {
+              success: false,
+              error: `Payload too large: request body exceeds maximum ${MAX_AI_RAW_PAYLOAD_CHARS.toLocaleString()} characters.`,
+            },
+          };
+        }
+      }
+
       if (typeof rawBody === 'string' && rawBody.length > MAX_AI_RAW_PAYLOAD_CHARS) {
         return {
           status: 413,

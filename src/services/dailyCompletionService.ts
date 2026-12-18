@@ -85,6 +85,27 @@ function saveLocalCompletionRecord(record: DailyTaskCompletion): void {
   saveLocalCompletions(all);
 }
 
+function saveLocalCompletionRecordsBatch(records: DailyTaskCompletion[]): void {
+  if (records.length === 0) return;
+  const all = getLocalCompletions();
+  const byKey = new Map<string, number>();
+  all.forEach((c, index) => {
+    byKey.set(`${c.taskId}:${c.occurrenceDate}`, index);
+  });
+
+  for (const record of records) {
+    const key = `${record.taskId}:${record.occurrenceDate}`;
+    const existingIdx = byKey.get(key);
+    if (existingIdx !== undefined) {
+      all[existingIdx] = record;
+    } else {
+      byKey.set(key, all.length);
+      all.push(record);
+    }
+  }
+  saveLocalCompletions(all);
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
@@ -132,9 +153,7 @@ export async function fetchCompletionsForDate(
 
     if (data && data.length > 0) {
       const cloudCompletions = (data as DbDailyCompletionRow[]).map(dbRowToCompletion);
-      for (const item of cloudCompletions) {
-        saveLocalCompletionRecord(item);
-      }
+      saveLocalCompletionRecordsBatch(cloudCompletions);
       return cloudCompletions;
     }
 
