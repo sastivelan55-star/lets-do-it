@@ -28,10 +28,14 @@ function attachAiMiddleware(
   middlewares: { use: (path: string, handler: (req: any, res: any) => Promise<void> | void) => void }
 ): void {
   middlewares.use('/api/ai', async (req, res) => {
-    if (req.method === 'GET') {
-      const response = await handleHttpAiRequest('GET', req.headers, req.socket?.remoteAddress, undefined);
+    if (req.method === 'OPTIONS' || req.method === 'GET') {
+      const response = await handleHttpAiRequest(req.method, req.headers, req.socket?.remoteAddress, undefined);
       for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
       res.statusCode = response.status;
+      if (response.status === 204) {
+        res.end();
+        return;
+      }
       res.end(JSON.stringify(response.body));
       return;
     }
@@ -60,7 +64,12 @@ function attachAiMiddleware(
     try {
       const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
       const query = Object.fromEntries(reqUrl.searchParams.entries());
-      const response = await handleHttpNewsRequest(req.method, query);
+      const response = await handleHttpNewsRequest(
+        req.method,
+        query,
+        req.headers,
+        req.socket?.remoteAddress
+      );
       for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
       res.statusCode = response.status;
       if (response.body === null) {

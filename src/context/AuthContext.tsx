@@ -1,7 +1,11 @@
 /* oxlint-disable react/only-export-components */
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
-import { getSupabase, isSupabaseSessionExpired } from '../services/supabaseClient';
+import {
+  getSupabase,
+  ensureActiveSupabaseSession,
+  isSupabaseSessionExpired,
+} from '../services/supabaseClient';
 import { isSupabaseConfigured } from '../config/env';
 import { clearAllData } from '../db/storage';
 
@@ -12,6 +16,7 @@ interface AuthContextValue {
   authError: string | null;
   isConfigured: boolean;
   isGuest: boolean;
+  isAuthenticated: boolean;
   isPasswordRecovery: boolean;
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signUp: (email: string, password: string) => Promise<{ success: boolean; error?: string; message?: string }>;
@@ -19,9 +24,21 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string; message?: string }>;
   updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string; message?: string }>;
+  requireAuthenticatedWrite: (actionLabel?: string) => Promise<{ allowed: boolean; userId?: string; error?: string }>;
   clearError: () => void;
   continueAsGuest: () => void;
   dismissPasswordRecovery: () => void;
+}
+
+export function canPerformProtectedWrite(state: {
+  user: Pick<User, 'id'> | null | undefined;
+  session: Pick<Session, 'access_token' | 'expires_at'> | null | undefined;
+  isGuest?: boolean;
+}): boolean {
+  if (!state.user?.id || !state.session?.access_token || state.isGuest) {
+    return false;
+  }
+  return !isSupabaseSessionExpired(state.session, 0);
 }
 
 import { extractErrorInfo, logSafeError } from '../utils/errorUtils';
@@ -645,6 +662,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setIsLoading(true);
       try {
+        const authCheck = await ensureActiveSupabaseSession({
+          requireUserMatch: false,
+          client: supabase,
+        });
+        if (!authCheck.valid) {
+          const msg = authCheck.error || 'Authentication session expired. Please sign in again.';
+          setAuthError(msg);
+          return { success: false, error: msg };
+        }
+
         const { error } = await supabase.auth.updateUser({ password: newPassword });
         if (error) {
           const formatted = formatAuthErrorMessage(error, 'signin');
@@ -688,6 +715,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsPasswordRecovery(false);
   }, []);
 
+  const isAuthenticated = canPerformProtectedWrite({ user, session, isGuest });
+
+  const requireAuthenticatedWrite = useCallback(
+    async (
+      actionLabel = 'this operation'
+    ): Promise<{ allowed: boolean; userId?: string; error?: string }> => {
+      if (!canPerformProtectedWrite({ user, session, isGuest })) {
+        const msg = `Authentication required to perform ${actionLabel}. Please sign in.`;
+        setAuthError(msg);
+        return { allowed: false, error: msg };
+      }
+
+      const supabase = getSupabase();
+      if (!supabase) {
+        return { allowed: false, error: 'Supabase is not configured.' };
+      }
+
+      const authCheck = await ensureActiveSupabaseSession({
+        expectedUserId: user?.id,
+        client: supabase,
+      });
+      if (!authCheck.valid || !authCheck.userId) {
+        const msg = authCheck.error || `Session expired before ${actionLabel}. Please sign in again.`;
+        setAuthError(msg);
+        setSession(null);
+        setUser(null);
+        persistAuthState(null, null);
+        return { allowed: false, error: msg };
+      }
+
+      return { allowed: true, userId: authCheck.userId };
+    },
+    [user, session, isGuest]
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -697,6 +759,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authError,
         isConfigured: isSupabaseConfigured,
         isGuest,
+        isAuthenticated,
         isPasswordRecovery,
         signIn,
         signUp,
@@ -704,6 +767,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signOut,
         resetPassword,
         updatePassword,
+        requireAuthenticatedWrite,
         clearError,
         continueAsGuest,
         dismissPasswordRecovery,

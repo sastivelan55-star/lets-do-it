@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { taskToDbRow } from '../services/taskService';
-import { formatAuthErrorMessage } from '../context/AuthContext';
+import { formatAuthErrorMessage, canPerformProtectedWrite } from '../context/AuthContext';
 import type { Task } from '../types';
 
 describe('Security & Isolation Assurances', () => {
@@ -222,6 +222,41 @@ describe('Security & Isolation Assurances', () => {
       expect(mockStorage['lifeos_supabase_auth_token']).toBeUndefined();
       expect(mockStorage['lifeos_auth_user']).toBeUndefined();
       expect(mockStorage['sb-proj-auth-token']).toBeUndefined();
+    });
+
+    it('blocks protected writes in AuthContext when unauthenticated, in guest mode, or expired', () => {
+      const validSec = Math.floor(Date.now() / 1000) + 3600;
+      const expiredSec = Math.floor(Date.now() / 1000) - 60;
+
+      expect(canPerformProtectedWrite({ user: null, session: null, isGuest: false })).toBe(false);
+      expect(
+        canPerformProtectedWrite({
+          user: { id: 'user-1' },
+          session: { access_token: 'tok', expires_at: validSec },
+          isGuest: true,
+        })
+      ).toBe(false);
+      expect(
+        canPerformProtectedWrite({
+          user: { id: 'user-1' },
+          session: { access_token: '', expires_at: validSec },
+          isGuest: false,
+        })
+      ).toBe(false);
+      expect(
+        canPerformProtectedWrite({
+          user: { id: 'user-1' },
+          session: { access_token: 'tok', expires_at: expiredSec },
+          isGuest: false,
+        })
+      ).toBe(false);
+      expect(
+        canPerformProtectedWrite({
+          user: { id: 'user-1' },
+          session: { access_token: 'tok', expires_at: validSec },
+          isGuest: false,
+        })
+      ).toBe(true);
     });
   });
 });
