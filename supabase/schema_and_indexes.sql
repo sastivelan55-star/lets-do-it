@@ -477,6 +477,28 @@ CREATE TABLE IF NOT EXISTS public.hunter_achievements (
 );
 
 -- ============================================================================
+-- 8B. FOCUS TIMER SESSIONS
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.focus_sessions (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id          UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    session_key      TEXT NOT NULL,
+    mode             TEXT NOT NULL CHECK (mode IN ('focus', 'short-break', 'long-break')),
+    planned_minutes  INTEGER NOT NULL CHECK (planned_minutes > 0),
+    duration_seconds INTEGER NOT NULL CHECK (duration_seconds > 0),
+    started_at       TIMESTAMPTZ NOT NULL,
+    completed_at     TIMESTAMPTZ NOT NULL,
+    local_date       DATE NOT NULL,
+    task_id          TEXT,
+    task_title       TEXT,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    CONSTRAINT uq_focus_sessions_user_key UNIQUE (user_id, session_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_focus_sessions_user_date
+    ON public.focus_sessions (user_id, local_date DESC);
+
+-- ============================================================================
 -- 9. COMPOSITE PERFORMANCE & INCREMENTAL SYNC INDEXES
 -- ============================================================================
 -- Tasks: active/soft-delete filtering, due date sorting, incremental sync, hierarchy

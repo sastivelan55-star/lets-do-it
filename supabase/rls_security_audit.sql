@@ -32,7 +32,8 @@ DECLARE
     'notification_preferences',
     'hunter_profiles',
     'xp_ledger',
-    'hunter_achievements'
+    'hunter_achievements',
+    'focus_sessions'
   ];
 BEGIN
   FOREACH tbl IN ARRAY user_owned_tables LOOP

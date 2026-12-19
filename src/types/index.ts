@@ -512,6 +512,44 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   isConfigured: false,
 };
 
+export type FocusMode = 'focus' | 'short-break' | 'long-break';
+
+export interface FocusTimerSettings {
+  focusMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
+  dailyTarget: number;
+  soundEnabled: boolean;
+}
+
+export interface FocusSessionRecord {
+  id: string;
+  userId?: string;
+  sessionKey: string;
+  mode: FocusMode;
+  plannedMinutes: number;
+  durationSeconds: number;
+  startedAt: string;   // ISO datetime
+  completedAt: string; // ISO datetime
+  localDate: string;   // YYYY-MM-DD in local timezone
+  taskId?: string;
+  taskTitle?: string;
+}
+
+export interface PersistedFocusTimerState {
+  instanceId: string;
+  mode: FocusMode;
+  status: 'idle' | 'running' | 'paused';
+  durationSeconds: number;
+  remainingSeconds: number;
+  startedAtMs: number | null;
+  endAtMs: number | null;
+  pausedAtMs: number | null;
+  taskId?: string;
+  taskTitle?: string;
+  updatedAtMs: number;
+}
+
 export interface AppSettings {
   theme: 'dark' | 'light' | 'system';
   displayName: string;
@@ -527,6 +565,7 @@ export interface AppSettings {
   timezone: string;
   dataVersion: number;
   taskLists?: TaskList[];
+  focusSettings?: FocusTimerSettings;
 }
 
 export interface AppData {
@@ -536,6 +575,7 @@ export interface AppData {
   settings: AppSettings;
   tasks: Task[];
   taskLists?: TaskList[];
+  focusSessions?: FocusSessionRecord[];
   routines?: Task[];
   schedules?: ScheduleEntry[];
   notes?: Note[];

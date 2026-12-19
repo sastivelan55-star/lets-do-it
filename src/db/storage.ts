@@ -660,6 +660,7 @@ const USER_LOCAL_STORAGE_PREFIXES = [
   'lifeos_vault_',
   'lifeos_groceries_',
   'lifeos_task_lists_',
+  'lifeos_focus_',
   'lifeos_timetable_mission_draft_',
   'career_',
   'comm_',
