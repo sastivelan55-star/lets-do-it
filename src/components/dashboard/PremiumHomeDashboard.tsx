@@ -91,7 +91,6 @@ interface PremiumHomeDashboardProps {
   onNavigateSection?: (section: string) => void;
   onOpenQuickCapture?: () => void;
   onOpenSearch?: () => void;
-  onOpenTimetable?: () => void;
   onOpenTaskBuilder?: () => void;
 }
 
@@ -99,7 +98,6 @@ export default function PremiumHomeDashboard({
   onNavigateSection,
   onOpenQuickCapture,
   onOpenSearch: _onOpenSearch,
-  onOpenTimetable,
   onOpenTaskBuilder: _onOpenTaskBuilder,
 }: PremiumHomeDashboardProps) {
   const { user } = useAuth();
@@ -739,7 +737,7 @@ export default function PremiumHomeDashboard({
           </div>
         </div>
 
-        {/* Right: Return-to-Today, Timetable Shortcut & Live Clock */}
+        {/* Right: Return-to-Today & Live Clock */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2-5)', flexWrap: 'wrap' }}>
           {selectedDate !== today() && (
             <button
@@ -755,18 +753,6 @@ export default function PremiumHomeDashboard({
             >
               <RotateCcw size={13} />
               <span>Viewing {format(parseISO(selectedDate), 'MMM d')} • Today</span>
-            </button>
-          )}
-
-          {onOpenTimetable && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onOpenTimetable}
-              title="Open full Daily Timetable view"
-            >
-              <Clock size={14} style={{ color: 'var(--accent)' }} />
-              <span>Timetable</span>
             </button>
           )}
 
