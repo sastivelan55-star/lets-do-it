@@ -1,12 +1,11 @@
 // Pure, XSS-safe subtask utilities for Main Tasks and Daily Routines.
 // Normalizes legacy tasks missing `subtasks` (or carrying `inlineSubtasks`)
-// and enforces input sanitization, caps, and local-day reset semantics.
+// and enforces plain-text sanitization and local-day reset semantics.
 
 import type { Subtask, Task } from '../types';
 import { today } from './dates';
 import { parseAiJsonArray } from '../services/aiService';
 
-export const MAX_SUBTASKS_PER_TASK = 25;
 export const MAX_SUBTASK_TITLE_LENGTH = 200;
 
 export interface SubtaskValidationResult {
@@ -208,12 +207,6 @@ export function addSubtask(
   todayStr: string = today()
 ): { task: Task; added?: Subtask; error?: string } {
   const current = getEffectiveSubtasksForDate(task, todayStr);
-  if (current.length >= MAX_SUBTASKS_PER_TASK) {
-    return {
-      task,
-      error: `Maximum of ${MAX_SUBTASKS_PER_TASK} subtasks reached for this task.`,
-    };
-  }
 
   const check = sanitizeSubtaskTitle(rawTitle);
   if (!check.valid) {
@@ -239,18 +232,10 @@ export function appendSubtasksBatch(
   todayStr: string = today()
 ): { task: Task; addedCount: number; error?: string } {
   const current = getEffectiveSubtasksForDate(task, todayStr);
-  const remaining = MAX_SUBTASKS_PER_TASK - current.length;
-  if (remaining <= 0) {
-    return {
-      task,
-      addedCount: 0,
-      error: `Maximum of ${MAX_SUBTASKS_PER_TASK} subtasks reached for this task.`,
-    };
-  }
 
   const seen = new Set(current.map((s) => s.title.toLowerCase()));
   const additions: Subtask[] = [];
-  for (let i = 0; i < rawTitles.length && additions.length < remaining; i++) {
+  for (let i = 0; i < rawTitles.length; i++) {
     const check = sanitizeSubtaskTitle(rawTitles[i]);
     if (!check.valid) continue;
     const key = check.title.toLowerCase();
@@ -332,12 +317,12 @@ export function resetRoutineSubtasksForDate(
 }
 
 /**
- * Parses 3–5 actionable plain-text subtask suggestions from an AI Split response.
+ * Parses actionable plain-text subtask suggestions from an AI Split response without hard count caps.
  */
 export function parseAiSubtaskSuggestions(
   rawText: string,
   existingTitles: string[] = [],
-  maxCount = 5
+  maxCount?: number
 ): string[] {
   if (!rawText || !rawText.trim()) return [];
   const existingSet = new Set(existingTitles.map((t) => t.trim().toLowerCase()));
@@ -359,7 +344,7 @@ export function parseAiSubtaskSuggestions(
         .filter((line) => line.length > 0 && !line.startsWith('```'));
 
   for (const candidate of candidates) {
-    if (results.length >= maxCount) break;
+    if (typeof maxCount === 'number' && results.length >= maxCount) break;
     const cleaned = candidate.replace(/^["'`]+|["'`]+$/g, '').trim();
     const check = sanitizeSubtaskTitle(cleaned);
     if (!check.valid) continue;

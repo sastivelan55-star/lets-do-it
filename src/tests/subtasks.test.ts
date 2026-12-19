@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../types';
 import {
-  MAX_SUBTASKS_PER_TASK,
   MAX_SUBTASK_TITLE_LENGTH,
   addSubtask,
   appendSubtasksBatch,
@@ -92,16 +91,20 @@ describe('Subtasks feature — CRUD & input sanitization', () => {
     expect(deleted.subtasks?.[0].title).toBe('Review links');
   });
 
-  it('enforces the 25-subtask maximum cap and deduplicates AI Split suggestions', () => {
+  it('supports adding 30+ subtasks cleanly without count caps and deduplicates AI Split suggestions', () => {
     let task = makeTask();
-    for (let i = 1; i <= MAX_SUBTASKS_PER_TASK; i++) {
+    for (let i = 1; i <= 35; i++) {
       const res = addSubtask(task, `Step ${i}`);
       expect(res.error).toBeUndefined();
       task = res.task;
     }
-    const overflow = addSubtask(task, 'Step 26');
-    expect(overflow.error).toContain(String(MAX_SUBTASKS_PER_TASK));
-    expect(overflow.task.subtasks).toHaveLength(MAX_SUBTASKS_PER_TASK);
+    expect(task.subtasks).toHaveLength(35);
+
+    const extraBatch = Array.from({ length: 10 }, (_, idx) => `Batch ${idx + 1}`);
+    const unlimitedBatch = appendSubtasksBatch(task, extraBatch);
+    expect(unlimitedBatch.error).toBeUndefined();
+    expect(unlimitedBatch.addedCount).toBe(10);
+    expect(unlimitedBatch.task.subtasks).toHaveLength(45);
 
     const parsedJson = parseAiSubtaskSuggestions(
       '```json\n["Write tests", "write tests", "Deploy build", "Verify logs"]\n```',

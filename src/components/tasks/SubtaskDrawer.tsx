@@ -12,7 +12,6 @@ import type { Task } from '../../types';
 import { runAiPrompt } from '../../services/aiService';
 import { today } from '../../utils/dates';
 import {
-  MAX_SUBTASKS_PER_TASK,
   MAX_SUBTASK_TITLE_LENGTH,
   addSubtask,
   appendSubtasksBatch,
@@ -106,7 +105,6 @@ export default function SubtaskDrawer({
   const subtasks = getEffectiveSubtasksForDate(task, targetDate);
   const { total, completed, percent } = getSubtaskProgress(task, targetDate);
   const isRoutine = isRoutineOrRecurringTask(task);
-  const atCap = total >= MAX_SUBTASKS_PER_TASK;
 
   const handleAdd = async () => {
     setErrorMsg(null);
@@ -175,7 +173,7 @@ export default function SubtaskDrawer({
   };
 
   const handleAiSplit = async () => {
-    if (aiLoading || atCap) return;
+    if (aiLoading) return;
     setErrorMsg(null);
     setAiLoading(true);
     try {
@@ -194,7 +192,7 @@ export default function SubtaskDrawer({
         return;
       }
 
-      const suggestions = parseAiSubtaskSuggestions(response.text, existingTitles, 5);
+      const suggestions = parseAiSubtaskSuggestions(response.text, existingTitles);
       if (suggestions.length === 0) {
         setErrorMsg('AI did not return usable new subtasks. Try adding one manually.');
         return;
@@ -238,12 +236,8 @@ export default function SubtaskDrawer({
           type="button"
           className="subtask-ai-btn"
           onClick={() => void handleAiSplit()}
-          disabled={aiLoading || atCap}
-          title={
-            atCap
-              ? `Limit of ${MAX_SUBTASKS_PER_TASK} subtasks reached`
-              : 'Suggest 3–5 actionable subtasks with AI'
-          }
+          disabled={aiLoading}
+          title="Suggest actionable subtasks with AI"
           aria-label={`Suggest subtasks with AI for ${task.title}`}
         >
           {aiLoading ? <Loader2 size={11} className="spin" /> : <Sparkles size={11} />}
@@ -352,14 +346,9 @@ export default function SubtaskDrawer({
         <input
           type="text"
           className="subtask-add-input"
-          placeholder={
-            atCap
-              ? `Limit reached (${MAX_SUBTASKS_PER_TASK} max)`
-              : '+ Add subtask... (Press Enter)'
-          }
+          placeholder="+ Add subtask... (Press Enter)"
           value={newTitle}
           maxLength={MAX_SUBTASK_TITLE_LENGTH}
-          disabled={atCap}
           aria-label={`Add subtask to ${task.title}`}
           onChange={(e) => {
             setNewTitle(e.target.value);
@@ -379,7 +368,7 @@ export default function SubtaskDrawer({
           type="button"
           className="subtask-add-btn"
           onClick={() => void handleAdd()}
-          disabled={atCap || !newTitle.trim()}
+          disabled={!newTitle.trim()}
           aria-label="Add subtask"
           title="Add subtask"
         >
@@ -390,12 +379,6 @@ export default function SubtaskDrawer({
       {errorMsg && (
         <div className="subtask-error" role="alert">
           {errorMsg}
-        </div>
-      )}
-
-      {!errorMsg && atCap && (
-        <div className="subtask-meta-hint">
-          Maximum of {MAX_SUBTASKS_PER_TASK} subtasks reached for this task.
         </div>
       )}
     </div>
