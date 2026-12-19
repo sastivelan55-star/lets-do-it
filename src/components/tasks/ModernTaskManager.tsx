@@ -20,12 +20,9 @@ import {
   MoreVertical,
   ChevronDown,
   Target,
-  LayoutGrid,
-  Timer,
   Archive,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
-import FocusTimerSection from '../focus/FocusTimerSection';
 import { useApp } from '../../context/AppContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { Task, LifeArea, TaskPriority, CustomTaskList } from '../../types';
@@ -35,7 +32,6 @@ import DailyRecurrenceToggle from '../common/DailyRecurrenceToggle';
 import MobileTaskActionMenu from './MobileTaskActionMenu';
 import { getCompactCategoryIcon } from './taskCategoryIcon';
 import SubtaskDrawer, { SubtaskTogglePill } from './SubtaskDrawer';
-import TaskListsBoard from './TaskListsBoard';
 import { isTaskStarred } from '../../utils/taskListUtils';
 
 export type TaskViewId =
@@ -46,8 +42,6 @@ export type TaskViewId =
   | 'starred'
   | 'completed'
   | string;
-
-const HUB_LAYOUT_KEY = 'lifeos.task_hub_mode.v1';
 
 const AREA_COLOR: Record<string, string> = {
   technical: '#6366f1',
@@ -65,13 +59,11 @@ const PRIORITY_COLOR: Record<TaskPriority, string> = {
 };
 
 interface ModernTaskManagerProps {
-  onNavigateSection?: (section: string) => void;
   onOpenRecycleBin?: () => void;
   deletedCount?: number;
 }
 
 export default function ModernTaskManager({
-  onNavigateSection,
   onOpenRecycleBin,
   deletedCount = 0,
 }: ModernTaskManagerProps) {
@@ -93,25 +85,6 @@ export default function ModernTaskManager({
   const textMain = isLight ? '#0f172a' : '#f8fafc';
   const textSub = isLight ? '#475569' : '#94a3b8';
   const optionBg = isLight ? '#ffffff' : '#1e1438';
-
-  const [hubMode, setHubMode] = useState<'board' | 'classic' | 'focus'>(() => {
-    try {
-      const saved = localStorage.getItem(HUB_LAYOUT_KEY);
-      if (saved === 'classic') return 'classic';
-      if (saved === 'focus') return 'focus';
-      return 'board';
-    } catch {
-      return 'board';
-    }
-  });
-  const handleSelectHubMode = (nextMode: 'board' | 'classic' | 'focus') => {
-    setHubMode(nextMode);
-    try {
-      localStorage.setItem(HUB_LAYOUT_KEY, nextMode);
-    } catch {
-      // ignore storage errors
-    }
-  };
 
   // Navigation Views
   const [activeView, setActiveView] = useState<TaskViewId>('all');
@@ -427,225 +400,16 @@ export default function ModernTaskManager({
         boxSizing: 'border-box',
       }}
     >
-      {/* Top Tasks Hub Mode Switcher (Lists Board vs Classic List) */}
       <div
+        className="modern-task-manager"
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px',
-          flexWrap: 'wrap',
-          background: panelBg,
-          border: panelBorder,
-          borderRadius: '16px',
-          padding: '0.55rem 0.85rem',
-          backdropFilter: 'blur(14px)',
+          display: 'grid',
+          gridTemplateColumns: compactWorkspace ? 'minmax(0, 1fr)' : 'minmax(220px, 260px) minmax(0, 1fr)',
+          gap: compactWorkspace ? '0.75rem' : '1.25rem',
+          width: '100%',
+          boxSizing: 'border-box',
         }}
       >
-        <div
-          role="tablist"
-          aria-label="Tasks Hub layout mode"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid var(--border)',
-            borderRadius: '10px',
-            padding: '3px',
-          }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={hubMode === 'board'}
-            onClick={() => handleSelectHubMode('board')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 11px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              background:
-                hubMode === 'board'
-                  ? isLight
-                    ? 'var(--accent-soft)'
-                    : 'rgba(138, 180, 248, 0.22)'
-                  : 'transparent',
-              color:
-                hubMode === 'board'
-                  ? isLight
-                    ? 'var(--accent)'
-                    : '#8ab4f8'
-                  : textSub,
-            }}
-          >
-            <LayoutGrid size={13} />
-            <span>Lists Board</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={hubMode === 'classic'}
-            onClick={() => handleSelectHubMode('classic')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 11px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              background:
-                hubMode === 'classic'
-                  ? isLight
-                    ? 'var(--accent-soft)'
-                    : 'rgba(192, 132, 252, 0.22)'
-                  : 'transparent',
-              color: hubMode === 'classic' ? textMain : textSub,
-            }}
-          >
-            <ListTodo size={13} />
-            <span>Classic List</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={hubMode === 'focus'}
-            onClick={() => handleSelectHubMode('focus')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 11px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              background:
-                hubMode === 'focus'
-                  ? isLight
-                    ? 'rgba(14, 165, 233, 0.14)'
-                    : 'linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(59, 130, 246, 0.22))'
-                  : 'transparent',
-              color: hubMode === 'focus' ? (isLight ? '#0284c7' : '#22d3ee') : textSub,
-            }}
-          >
-            <Timer size={13} />
-            <span>Focus Timer</span>
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 220px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          {hubMode === 'board' && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid var(--border)',
-                borderRadius: '9px',
-                padding: '4px 10px',
-                minWidth: '180px',
-                maxWidth: '280px',
-                flex: '1 1 180px',
-              }}
-            >
-              <Search size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-              <input
-                type="text"
-                aria-label="Search tasks on board"
-                placeholder="Search across all lists..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: textMain,
-                  fontSize: '0.78rem',
-                  outline: 'none',
-                  width: '100%',
-                }}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setSearchQuery('')}
-                  style={{ background: 'none', border: 'none', color: textSub, cursor: 'pointer', display: 'flex', padding: 0 }}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          )}
-
-          {onOpenRecycleBin && (
-            <button
-              type="button"
-              onClick={onOpenRecycleBin}
-              title="Open Recycle Bin"
-              aria-label="Open Recycle Bin"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid var(--border)',
-                borderRadius: '9px',
-                padding: '5px 10px',
-                color: textSub,
-                fontSize: '0.74rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <Archive size={13} color="#f87171" />
-              <span>Recycle Bin</span>
-              {deletedCount > 0 && (
-                <span
-                  style={{
-                    fontSize: '0.66rem',
-                    fontWeight: 700,
-                    background: 'rgba(248, 113, 113, 0.16)',
-                    color: '#f87171',
-                    padding: '0 6px',
-                    borderRadius: '999px',
-                  }}
-                >
-                  {deletedCount}
-                </span>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {hubMode === 'focus' ? (
-        <FocusTimerSection onNavigateSection={onNavigateSection} />
-      ) : hubMode === 'board' ? (
-        <TaskListsBoard searchQuery={searchQuery} />
-      ) : (
-    <div
-      className="modern-task-manager"
-      style={{
-        display: 'grid',
-        gridTemplateColumns: compactWorkspace ? 'minmax(0, 1fr)' : 'minmax(220px, 260px) minmax(0, 1fr)',
-        gap: compactWorkspace ? '0.75rem' : '1.25rem',
-        width: '100%',
-        boxSizing: 'border-box',
-      }}
-    >
       {/* ─── SIDEBAR NAVIGATION (Desktop: Persistent Left Panel) ─────────── */}
       {!compactWorkspace && (
         <aside
@@ -1075,6 +839,44 @@ export default function ModernTaskManager({
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                {onOpenRecycleBin && (
+                  <button
+                    type="button"
+                    onClick={onOpenRecycleBin}
+                    title="Open Recycle Bin"
+                    aria-label="Open Recycle Bin"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '8px',
+                      padding: '3px 8px',
+                      color: textSub,
+                      fontSize: '0.7rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Archive size={12} color="#f87171" />
+                    <span>Recycle Bin</span>
+                    {deletedCount > 0 && (
+                      <span
+                        style={{
+                          fontSize: '0.64rem',
+                          fontWeight: 700,
+                          background: 'rgba(248, 113, 113, 0.16)',
+                          color: '#f87171',
+                          padding: '0 5px',
+                          borderRadius: '999px',
+                        }}
+                      >
+                        {deletedCount}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsNewListOpen(true)}
@@ -1295,6 +1097,45 @@ export default function ModernTaskManager({
               <option value="date" style={{ background: optionBg }}>Sort: Due Date</option>
               <option value="title" style={{ background: optionBg }}>Sort: Title</option>
             </select>
+
+            {onOpenRecycleBin && (
+              <button
+                type="button"
+                onClick={onOpenRecycleBin}
+                title="Open Recycle Bin"
+                aria-label="Open Recycle Bin"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid rgba(192, 132, 252, 0.25)',
+                  borderRadius: '8px',
+                  padding: '6px 10px',
+                  color: textSub,
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Archive size={13} color="#f87171" />
+                <span>Recycle Bin</span>
+                {deletedCount > 0 && (
+                  <span
+                    style={{
+                      fontSize: '0.66rem',
+                      fontWeight: 700,
+                      background: 'rgba(248, 113, 113, 0.16)',
+                      color: '#f87171',
+                      padding: '0 6px',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    {deletedCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
@@ -2142,8 +1983,7 @@ export default function ModernTaskManager({
           await completeTask(t.id, Boolean(t.isRoutine));
         }}
       />
-    </div>
-      )}
+      </div>
     </div>
   );
 }

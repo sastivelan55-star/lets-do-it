@@ -8,10 +8,10 @@ interface TaskBuilderPageProps {
 }
 
 /**
- * Clean Tasks route displaying the Tasks Hub & Multi-List Board (plus built-in Focus Timer tab
- * and Recycle Bin modal) without any legacy RPG views or distracting overlays.
+ * Clean Tasks route rendering the Classic List task manager directly alongside
+ * the Recycle Bin modal without sub-tab view switching or legacy RPG views.
  */
-export default function TaskBuilderPage({ onNavigateSection }: TaskBuilderPageProps = {}) {
+export default function TaskBuilderPage({ onNavigateSection: _onNavigateSection }: TaskBuilderPageProps = {}) {
   const { deletedTasks, restoreTask, permanentDeleteTask, emptyRecycleBin } = useApp();
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
 
@@ -31,7 +31,6 @@ export default function TaskBuilderPage({ onNavigateSection }: TaskBuilderPagePr
         style={{ maxWidth: '1600px', margin: '0 auto', padding: '1rem 1.25rem' }}
       >
         <ModernTaskManager
-          onNavigateSection={onNavigateSection}
           onOpenRecycleBin={() => setIsRecycleBinOpen(true)}
           deletedCount={deletedTasks.length}
         />

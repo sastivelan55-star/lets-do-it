@@ -438,6 +438,10 @@ describe('Tasks cleanup & Focus Timer route architecture audit', () => {
       'AWAKEN FOCUS',
       'BOUNTIES',
       'RPG Mode',
+      'Lists Board',
+      'TaskListsBoard',
+      'FocusTimerSection',
+      'hubMode',
     ]) {
       expect(taskPageSrc).not.toContain(forbidden);
       expect(taskManagerSrc).not.toContain(forbidden);
