@@ -20,10 +20,10 @@ import {
   MoreVertical,
   ChevronDown,
   Target,
+  LayoutGrid,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
 import { useApp } from '../../context/AppContext';
-import { useAuth } from '../../context/AuthContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { Task, LifeArea, TaskPriority, CustomTaskList } from '../../types';
 import { today, formatDate, formatTime } from '../../utils/dates';
@@ -32,12 +32,8 @@ import DailyRecurrenceToggle from '../common/DailyRecurrenceToggle';
 import MobileTaskActionMenu from './MobileTaskActionMenu';
 import { getCompactCategoryIcon } from './taskCategoryIcon';
 import SubtaskDrawer, { SubtaskTogglePill } from './SubtaskDrawer';
-import {
-  fetchUserCustomLists,
-  saveUserCustomList,
-  deleteUserCustomList,
-  DEFAULT_CUSTOM_LISTS,
-} from '../../services/taskService';
+import TaskListsBoard from './TaskListsBoard';
+import { isTaskStarred } from '../../utils/taskListUtils';
 
 export type TaskViewId =
   | 'all'
@@ -46,7 +42,9 @@ export type TaskViewId =
   | 'routines'
   | 'starred'
   | 'completed'
-  | `list-${string}`;
+  | string;
+
+const HUB_LAYOUT_KEY = 'lifeos.task_hub_mode.v1';
 
 const AREA_COLOR: Record<string, string> = {
   technical: '#6366f1',
@@ -72,8 +70,18 @@ export default function ModernTaskManager({
   onOpenTaskBuilderView,
   onNavigateSection: _onNavigateSection,
 }: ModernTaskManagerProps) {
-  const { tasks, addTask, updateTask, completeTask, removeTask, showRecycleUndoToast, settings } = useApp();
-  const { user } = useAuth();
+  const {
+    tasks,
+    taskLists,
+    addTask,
+    updateTask,
+    completeTask,
+    removeTask,
+    showRecycleUndoToast,
+    settings,
+    createTaskList,
+    deleteTaskList,
+  } = useApp();
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
   const panelBg = isLight ? 'var(--bg-surface)' : 'rgba(18, 12, 38, 0.75)';
   const panelBorder = isLight ? '1px solid var(--border)' : '1px solid rgba(192, 132, 252, 0.22)';
@@ -81,9 +89,37 @@ export default function ModernTaskManager({
   const textSub = isLight ? '#475569' : '#94a3b8';
   const optionBg = isLight ? '#ffffff' : '#1e1438';
 
+  const [hubMode, setHubMode] = useState<'board' | 'classic'>(() => {
+    try {
+      const saved = localStorage.getItem(HUB_LAYOUT_KEY);
+      return saved === 'classic' ? 'classic' : 'board';
+    } catch {
+      return 'board';
+    }
+  });
+  const handleSelectHubMode = (nextMode: 'board' | 'classic') => {
+    setHubMode(nextMode);
+    try {
+      localStorage.setItem(HUB_LAYOUT_KEY, nextMode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   // Navigation Views
   const [activeView, setActiveView] = useState<TaskViewId>('all');
-  const [customLists, setCustomLists] = useState<CustomTaskList[]>(DEFAULT_CUSTOM_LISTS);
+  const customLists = useMemo<CustomTaskList[]>(
+    () =>
+      taskLists.map((l) => ({
+        id: l.id,
+        name: l.title,
+        color: l.color || '#8ab4f8',
+        icon: l.icon || 'ListTodo',
+        orderIndex: l.order,
+        createdAt: l.createdAt,
+      })),
+    [taskLists]
+  );
 
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
@@ -147,15 +183,6 @@ export default function ModernTaskManager({
     };
   }, []);
 
-  // Load custom task lists
-  useEffect(() => {
-    fetchUserCustomLists(user?.id).then((lists) => {
-      if (lists && lists.length > 0) {
-        setCustomLists(lists);
-      }
-    });
-  }, [user?.id]);
-
   // Keep selectedTask fresh when tasks update in AppContext
   useEffect(() => {
     if (selectedTask) {
@@ -182,12 +209,11 @@ export default function ModernTaskManager({
       } else if (activeView === 'routines') {
         if (!t.recurring || t.recurring === 'none') return false;
       } else if (activeView === 'starred') {
-        if (!t.isStarred) return false;
+        if (!isTaskStarred(t)) return false;
       } else if (activeView === 'completed') {
         if (t.status !== 'completed') return false;
-      } else if (activeView.startsWith('list-')) {
-        const listId = activeView;
-        if (t.listId !== listId) return false;
+      } else if (customLists.some((l) => l.id === activeView)) {
+        if (t.listId !== activeView) return false;
       }
 
       // Hide completed tasks in non-completed views unless user searched
@@ -216,7 +242,7 @@ export default function ModernTaskManager({
 
       return true;
     });
-  }, [tasks, activeView, searchQuery, filterPriority, filterArea]);
+  }, [tasks, activeView, searchQuery, filterPriority, filterArea, customLists]);
 
   // ── SORTING ─────────────────────────────────────────────────────────────────
   const sortedTasks = useMemo(() => {
@@ -259,7 +285,7 @@ export default function ModernTaskManager({
         return d > todayStr && (!t.recurring || t.recurring === 'none');
       }).length,
       routines: active.filter((t) => t.recurring && t.recurring !== 'none').length,
-      starred: active.filter((t) => t.isStarred).length,
+      starred: active.filter((t) => isTaskStarred(t)).length,
       completed: tasks.filter((t) => !t.isDeleted && t.status === 'completed').length,
     };
   }, [tasks]);
@@ -269,10 +295,8 @@ export default function ModernTaskManager({
     e.preventDefault();
     if (!quickTitle.trim()) return;
 
-    let targetListId: string | undefined = undefined;
-    if (activeView.startsWith('list-')) {
-      targetListId = activeView;
-    }
+    const targetListId = customLists.some((l) => l.id === activeView) ? activeView : undefined;
+    const starNew = activeView === 'starred';
 
     await addTask({
       title: quickTitle.trim(),
@@ -285,7 +309,8 @@ export default function ModernTaskManager({
       recurring: activeView === 'routines' ? 'daily' : 'none',
       isRoutine: activeView === 'routines' ? true : undefined,
       isRoutineActive: activeView === 'routines' ? true : undefined,
-      isStarred: activeView === 'starred',
+      isStarred: starNew,
+      starred: starNew,
       listId: targetListId,
     });
 
@@ -295,9 +320,11 @@ export default function ModernTaskManager({
   // ── TOGGLE STARRED ──────────────────────────────────────────────────────────
   const handleToggleStar = async (task: Task, e: React.MouseEvent) => {
     e.stopPropagation();
+    const nextStar = !isTaskStarred(task);
     await updateTask({
       ...task,
-      isStarred: !task.isStarred,
+      isStarred: nextStar,
+      starred: nextStar,
       updatedAt: new Date().toISOString(),
     });
   };
@@ -343,25 +370,20 @@ export default function ModernTaskManager({
     e.preventDefault();
     if (!newListName.trim()) return;
 
-    const newList: CustomTaskList = {
-      id: `list-${Date.now()}`,
-      name: newListName.trim(),
-      color: newListColor,
-      orderIndex: customLists.length,
-      createdAt: new Date().toISOString(),
-    };
-
-    const saved = await saveUserCustomList(newList, user?.id);
-    setCustomLists((prev) => [...prev, saved]);
-    setActiveView(saved.id as TaskViewId);
-    setNewListName('');
-    setIsNewListOpen(false);
+    try {
+      const created = await createTaskList(newListName.trim(), { color: newListColor });
+      setActiveView(created.id);
+      setNewListName('');
+      setIsNewListOpen(false);
+    } catch {
+      // ignore invalid list name
+    }
   };
 
   const handleDeleteList = async (listId: string) => {
-    if (confirm('Delete this list? Tasks in this list will remain available in All Tasks.')) {
-      await deleteUserCustomList(listId, user?.id);
-      setCustomLists((prev) => prev.filter((l) => l.id !== listId));
+    if (customLists.length <= 1) return;
+    if (confirm('Delete this list? Tasks in this list will remain safely in My Tasks.')) {
+      await deleteTaskList(listId);
       if (activeView === listId) {
         setActiveView('all');
       }
@@ -380,14 +402,184 @@ export default function ModernTaskManager({
   const activeViewLabel = useMemo(() => {
     const found = primaryViews.find((v) => v.id === activeView);
     if (found) return found.label;
-    if (activeView.startsWith('list-')) {
-      const list = customLists.find((l) => l.id === activeView);
-      if (list) return list.name;
-    }
+    const list = customLists.find((l) => l.id === activeView);
+    if (list) return list.name;
     return 'Tasks';
   }, [activeView, primaryViews, customLists]);
 
   return (
+    <div
+      style={{
+        width: '100%',
+        maxWidth: '1440px',
+        margin: '0 auto',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.85rem',
+        padding: '0.25rem 0.5rem calc(80px + env(safe-area-inset-bottom, 20px))',
+        boxSizing: 'border-box',
+      }}
+    >
+      {/* Top Tasks Hub Mode Switcher (Lists Board vs Classic List) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px',
+          flexWrap: 'wrap',
+          background: panelBg,
+          border: panelBorder,
+          borderRadius: '16px',
+          padding: '0.55rem 0.85rem',
+          backdropFilter: 'blur(14px)',
+        }}
+      >
+        <div
+          role="tablist"
+          aria-label="Tasks Hub layout mode"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid var(--border)',
+            borderRadius: '10px',
+            padding: '3px',
+          }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={hubMode === 'board'}
+            onClick={() => handleSelectHubMode('board')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 11px',
+              borderRadius: '8px',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              background:
+                hubMode === 'board'
+                  ? isLight
+                    ? 'var(--accent-soft)'
+                    : 'rgba(138, 180, 248, 0.22)'
+                  : 'transparent',
+              color:
+                hubMode === 'board'
+                  ? isLight
+                    ? 'var(--accent)'
+                    : '#8ab4f8'
+                  : textSub,
+            }}
+          >
+            <LayoutGrid size={13} />
+            <span>Lists Board</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={hubMode === 'classic'}
+            onClick={() => handleSelectHubMode('classic')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 11px',
+              borderRadius: '8px',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              background:
+                hubMode === 'classic'
+                  ? isLight
+                    ? 'var(--accent-soft)'
+                    : 'rgba(192, 132, 252, 0.22)'
+                  : 'transparent',
+              color: hubMode === 'classic' ? textMain : textSub,
+            }}
+          >
+            <ListTodo size={13} />
+            <span>Classic List</span>
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 220px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          {hubMode === 'board' && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid var(--border)',
+                borderRadius: '9px',
+                padding: '4px 10px',
+                minWidth: '180px',
+                maxWidth: '280px',
+                flex: '1 1 180px',
+              }}
+            >
+              <Search size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+              <input
+                type="text"
+                aria-label="Search tasks on board"
+                placeholder="Search across all lists..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: textMain,
+                  fontSize: '0.78rem',
+                  outline: 'none',
+                  width: '100%',
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                  style={{ background: 'none', border: 'none', color: textSub, cursor: 'pointer', display: 'flex', padding: 0 }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          )}
+
+          {onOpenTaskBuilderView && (
+            <button
+              type="button"
+              onClick={onOpenTaskBuilderView}
+              style={{
+                background: 'rgba(236, 72, 153, 0.15)',
+                border: '1px solid rgba(236, 72, 153, 0.3)',
+                borderRadius: '8px',
+                padding: '5px 10px',
+                color: '#ec4899',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+              title="Switch to RPG Quest Board"
+            >
+              RPG Mode
+            </button>
+          )}
+        </div>
+      </div>
+
+      {hubMode === 'board' ? (
+        <TaskListsBoard searchQuery={searchQuery} />
+      ) : (
     <div
       className="modern-task-manager"
       style={{
@@ -395,9 +587,6 @@ export default function ModernTaskManager({
         gridTemplateColumns: compactWorkspace ? 'minmax(0, 1fr)' : 'minmax(220px, 260px) minmax(0, 1fr)',
         gap: compactWorkspace ? '0.75rem' : '1.25rem',
         width: '100%',
-        maxWidth: '1440px',
-        margin: '0 auto',
-        padding: '0.25rem 0.5rem calc(80px + env(safe-area-inset-bottom, 20px))',
         boxSizing: 'border-box',
       }}
     >
@@ -1346,14 +1535,14 @@ export default function ModernTaskManager({
                         style={{
                           background: 'none',
                           border: 'none',
-                          color: task.isStarred ? '#facc15' : '#64748b',
+                          color: isTaskStarred(task) ? '#facc15' : '#64748b',
                           cursor: 'pointer',
                           display: 'flex',
                           padding: '2px',
                         }}
-                        title={task.isStarred ? 'Unstar task' : 'Star task'}
+                        title={isTaskStarred(task) ? 'Unstar task' : 'Star task'}
                       >
-                        <Star size={16} fill={task.isStarred ? '#facc15' : 'none'} />
+                        <Star size={16} fill={isTaskStarred(task) ? '#facc15' : 'none'} />
                       </button>
 
                       <button
@@ -1936,6 +2125,8 @@ export default function ModernTaskManager({
           await completeTask(t.id, Boolean(t.isRoutine));
         }}
       />
+    </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // Cloud Task Service (Supabase PostgreSQL with RLS)
 import { getSupabase, ensureActiveSupabaseSession, requireValidCloudSession } from './supabaseClient';
-import type { Task, LifeArea, TaskPriority, TaskStatus } from '../types';
+import type { Task, LifeArea, TaskPriority, TaskStatus, TaskList } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 import { executeServiceCall, type ServiceResult } from './serviceResult';
 import { normalizeSubtaskList } from '../utils/subtaskUtils';
@@ -157,6 +157,7 @@ export function dbRowToTask(row: DbTaskRow): Task {
     isDeleted: Boolean(row.is_deleted),
     deletedAt: row.deleted_at ?? undefined,
     isStarred,
+    starred: isStarred,
     listId,
     recurrenceStartDate,
     reminderDate,
@@ -210,12 +211,19 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
   }
   if (task.recurring !== undefined) row.recurring_rule = task.recurring || null;
 
+  const resolvedStarred =
+    task.starred !== undefined
+      ? Boolean(task.starred)
+      : task.isStarred !== undefined
+      ? Boolean(task.isStarred)
+      : undefined;
+
   // Combine notes and metadata tags
   let finalNotes = task.notes || '';
   if (task.parentRecurringId && !finalNotes.includes(`[recur_parent:${task.parentRecurringId}]`)) {
     finalNotes = `[recur_parent:${task.parentRecurringId}] ${finalNotes}`.trim();
   }
-  if (task.isStarred && !finalNotes.includes('[starred:true]')) {
+  if (resolvedStarred && !finalNotes.includes('[starred:true]')) {
     finalNotes = `[starred:true] ${finalNotes}`.trim();
   }
   if (task.listId && !finalNotes.includes(`[list:${task.listId}]`)) {
@@ -245,7 +253,7 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
   if (task.orderIndex !== undefined) row.order_index = task.orderIndex ?? 0;
   if (task.isDeleted !== undefined) row.is_deleted = task.isDeleted;
   if (task.deletedAt !== undefined) row.deleted_at = task.deletedAt || null;
-  if (task.isStarred !== undefined) row.is_starred = task.isStarred;
+  if (resolvedStarred !== undefined) row.is_starred = resolvedStarred;
   if (task.listId !== undefined) row.list_id = task.listId || null;
   if (task.recurrenceStartDate !== undefined) row.recurrence_start_date = task.recurrenceStartDate || null;
   if (task.reminderDate !== undefined) row.reminder_date = task.reminderDate || null;
@@ -875,6 +883,103 @@ export async function deleteUserCustomList(listId: string, userId?: string): Pro
     } else {
       logSafeError('Delete custom list blocked (unauthenticated/expired session)', authCheck.error);
     }
+  }
+}
+
+/**
+ * Fetches cloud TaskList records from public.custom_task_lists when authenticated.
+ * Falls back gracefully to [] if offline or columns haven't been migrated yet.
+ */
+export async function fetchUserTaskLists(userId?: string): Promise<TaskList[]> {
+  const supabase = getSupabase();
+  if (!supabase || !userId || userId === 'guest') return [];
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) return [];
+
+  try {
+    const { data, error } = await supabase
+      .from('custom_task_lists')
+      .select('*')
+      .eq('user_id', authCheck.userId)
+      .order('order_index', { ascending: true });
+
+    if (error || !Array.isArray(data)) {
+      if (error) logSafeError('Fetch task lists cloud', error);
+      return [];
+    }
+
+    return data.map((d: any, index: number) => ({
+      id: d.id,
+      title: d.name,
+      isRoutineList: Boolean(d.is_routine_list),
+      visible: d.visible !== undefined ? Boolean(d.visible) : true,
+      order: typeof d.order_index === 'number' ? d.order_index : index,
+      createdAt: d.created_at || new Date().toISOString(),
+      color: d.color || '#8ab4f8',
+      icon: d.icon || 'ListTodo',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Syncs UUID-keyed TaskLists to public.custom_task_lists with missing-column fallback.
+ * Complete board state (including string-ID defaults) also syncs via user_settings.taskLists.
+ */
+export async function syncTaskListsToCloud(lists: TaskList[], userId?: string): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase || !userId || userId === 'guest') return;
+
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) return;
+
+  const cloudRows = lists
+    .filter((l) => UUID_REGEX.test(l.id))
+    .map((l) => ({
+      id: l.id,
+      user_id: authCheck.userId!,
+      name: l.title,
+      color: l.color || '#8ab4f8',
+      icon: l.icon || 'ListTodo',
+      is_routine_list: Boolean(l.isRoutineList),
+      visible: l.visible !== false,
+      order_index: l.order,
+    }));
+
+  if (cloudRows.length === 0) return;
+
+  try {
+    const { error } = await supabase.from('custom_task_lists').upsert(cloudRows);
+    if (error && isMissingColumnError(error)) {
+      const legacyRows = cloudRows.map(({ is_routine_list: _r, visible: _v, ...rest }) => rest);
+      const { error: retryErr } = await supabase.from('custom_task_lists').upsert(legacyRows);
+      if (retryErr) {
+        logSafeError('Sync task lists cloud (fallback)', retryErr);
+      }
+    } else if (error) {
+      logSafeError('Sync task lists cloud', error);
+    }
+  } catch (err) {
+    logSafeError('Sync task lists cloud', err);
+  }
+}
+
+export async function deleteCloudTaskListById(listId: string, userId?: string): Promise<void> {
+  if (!UUID_REGEX.test(listId)) return;
+  const supabase = getSupabase();
+  if (!supabase || !userId || userId === 'guest') return;
+  const authCheck = await ensureActiveSupabaseSession({ expectedUserId: userId, client: supabase });
+  if (!authCheck.valid || !authCheck.userId) return;
+  try {
+    await supabase
+      .from('custom_task_lists')
+      .delete()
+      .eq('id', listId)
+      .eq('user_id', authCheck.userId);
+  } catch (err) {
+    logSafeError('Delete task list cloud', err);
   }
 }
 

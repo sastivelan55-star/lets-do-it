@@ -15,6 +15,7 @@ import type {
   CommunicationSession,
   LifeArea,
   TaskPriority,
+  TaskList,
 } from '../types';
 import { DEFAULT_LIFE_AREAS, DEFAULT_APPEARANCE } from '../types';
 import { useAuth } from './AuthContext';
@@ -31,9 +32,26 @@ import {
   subscribeToUserTasks,
   seedStarterTasks,
   STARTER_TASKS,
+  fetchUserCustomLists,
+  fetchUserTaskLists,
+  syncTaskListsToCloud,
+  deleteCloudTaskListById,
 } from '../services/taskService';
 import { getAllDescendantIds } from '../utils/taskTreeUtils';
-import { normalizeTaskSubtasks } from '../utils/subtaskUtils';
+import { normalizeSubtasks, normalizeTaskSubtasks } from '../utils/subtaskUtils';
+import {
+  DEFAULT_MY_TASKS_LIST_ID,
+  autoResetRoutineListsForDate,
+  createDefaultTaskLists,
+  isTaskCompletedForDate,
+  isTaskStarred,
+  loadCachedTaskLists,
+  migrateTasksAndLists,
+  normalizeTaskStarAndSubtasks,
+  resolveDefaultListIdForTask,
+  sanitizeListTitle,
+  saveCachedTaskLists,
+} from '../utils/taskListUtils';
 import {
   fetchUserSchedules,
   createCloudSchedule,
@@ -200,6 +218,15 @@ interface AppContextValue {
   todaysTasks: Task[];
   overdueTasks: Task[];
   deletedTasks: Task[];
+
+  // Multi-List Board CRUD
+  taskLists: TaskList[];
+  createTaskList: (title: string, options?: { isRoutineList?: boolean; color?: string }) => Promise<TaskList>;
+  renameTaskList: (listId: string, title: string) => Promise<void>;
+  toggleTaskListVisibility: (listId: string) => Promise<void>;
+  toggleTaskListRoutineReset: (listId: string) => Promise<void>;
+  deleteCompletedInList: (listId: string, targetDate?: string) => Promise<number>;
+  deleteTaskList: (listId: string) => Promise<void>;
 
   // Schedules CRUD
   addSchedule: (data: Omit<ScheduleEntry, 'id' | 'createdAt' | 'updatedAt'>) => Promise<ScheduleEntry>;
@@ -378,6 +405,11 @@ export function parseAndValidateBackupJson(rawText: string): ValidatedBackupResu
     assertObjectItemsWithStringField(rawDailyRecords, 'dailyRecords', ['date']);
   }
 
+  const rawTaskLists = assertOptionalArray(parsed, 'taskLists');
+  if (rawTaskLists) {
+    assertObjectItemsWithStringField(rawTaskLists, 'taskLists', ['id', 'title']);
+  }
+
   const optionalStoreKeys = [
     'communicationEntries',
     'communicationSessions',
@@ -432,14 +464,25 @@ export function parseAndValidateBackupJson(rawText: string): ValidatedBackupResu
 
   const taskMap = new Map<string, Task>();
   for (const t of parsed.tasks as Task[]) {
-    taskMap.set(t.id, normalizeTaskSubtasks(t));
+    taskMap.set(t.id, normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(t)));
   }
   for (const r of (rawRoutines ?? []) as Task[]) {
     if (!taskMap.has(r.id)) {
-      taskMap.set(r.id, normalizeTaskSubtasks({ ...r, isRoutine: r.isRoutine ?? true }));
+      taskMap.set(
+        r.id,
+        normalizeTaskStarAndSubtasks(normalizeTaskSubtasks({ ...r, isRoutine: r.isRoutine ?? true }))
+      );
     }
   }
-  const mergedTasks = Array.from(taskMap.values());
+  const initialMergedTasks = Array.from(taskMap.values());
+  const migratedBackup = migrateTasksAndLists(
+    initialMergedTasks,
+    (rawTaskLists as TaskList[] | undefined) ?? validatedSettings?.taskLists
+  );
+  const mergedTasks = migratedBackup.tasks;
+  if (validatedSettings) {
+    validatedSettings.taskLists = migratedBackup.taskLists;
+  }
   const routinesList = mergedTasks.filter((t) =>
     Boolean(t.isRoutine || (t.recurring && t.recurring !== 'none'))
   );
@@ -455,6 +498,7 @@ export function parseAndValidateBackupJson(rawText: string): ValidatedBackupResu
     version: typeof parsed.version === 'number' ? parsed.version : undefined,
     settings: validatedSettings ?? getDefaultSettings(),
     tasks: mergedTasks,
+    taskLists: migratedBackup.taskLists,
     routines: routinesList,
     schedules,
     notes,
@@ -496,6 +540,7 @@ export function buildFullBackupSnapshot(
   live: {
     settings: AppSettings;
     tasks: Task[];
+    taskLists?: TaskList[];
     schedules: ScheduleEntry[];
     notes: Note[];
     uploads: UserUpload[];
@@ -506,7 +551,11 @@ export function buildFullBackupSnapshot(
     groceries: GroceryStorageState;
   }
 ) {
-  const normalizedTasks = live.tasks.map(normalizeTaskSubtasks);
+  const normalizedTasks = live.tasks.map((t) =>
+    normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(t))
+  );
+  const resolvedTaskLists =
+    live.taskLists ?? live.settings.taskLists ?? createDefaultTaskLists();
   const routines = normalizedTasks.filter(
     (t) => Boolean(t.isRoutine || (t.recurring && t.recurring !== 'none'))
   );
@@ -518,6 +567,7 @@ export function buildFullBackupSnapshot(
     schemaVersion: '2.0.0',
     settings: live.settings,
     tasks: normalizedTasks,
+    taskLists: resolvedTaskLists,
     routines,
     schedules: live.schedules,
     notes: live.notes,
@@ -723,6 +773,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  const taskLists = useMemo<TaskList[]>(() => {
+    const raw =
+      settings.taskLists && settings.taskLists.length > 0
+        ? settings.taskLists
+        : loadCachedTaskLists(user?.id) || createDefaultTaskLists();
+    return [...raw].sort((a, b) => a.order - b.order);
+  }, [settings.taskLists, user?.id]);
+  const taskListsRef = useRef<TaskList[]>(taskLists);
+  useEffect(() => {
+    taskListsRef.current = taskLists;
+  }, [taskLists]);
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const allTasksRef = useRef<Task[]>(allTasks);
   useEffect(() => {
@@ -977,7 +1038,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         let taskErrorMessage = '';
 
         // 1. Process Tasks
+        let loadedTasks: Task[] = [];
         if (tasksRes.status === 'fulfilled') {
+          loadedTasks = tasksRes.value;
           setAllTasks(tasksRes.value);
           // Mirror to local IndexedDB in one transaction for fast offline cache
           saveTasksBatch(tasksRes.value).catch(() => { });
@@ -1046,9 +1109,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         // 9. Process User Settings (Cloud + Local Mirror)
+        let activeSettings = settingsRef.current;
         if (settingsRes.status === 'fulfilled') {
+          activeSettings = settingsRes.value.settings;
           setSettings(settingsRes.value.settings);
           applyTheme(settingsRes.value.settings.theme, settingsRes.value.settings.appearance);
+        }
+
+        // Zero-data-loss TaskList & Task migration + Routine-list next-day reset
+        if (tasksRes.status === 'fulfilled') {
+          const [legacyCustom, cloudLists] = await Promise.all([
+            fetchUserCustomLists(user.id).catch(() => []),
+            fetchUserTaskLists(user.id).catch(() => []),
+          ]);
+          const seedLists =
+            activeSettings.taskLists && activeSettings.taskLists.length > 0
+              ? activeSettings.taskLists
+              : cloudLists.length > 0
+              ? cloudLists
+              : loadCachedTaskLists(user.id) || undefined;
+          const migrated = migrateTasksAndLists(loadedTasks, seedLists, legacyCustom);
+          const resetRes = autoResetRoutineListsForDate(
+            migrated.tasks,
+            migrated.taskLists,
+            today()
+          );
+          if (migrated.tasksChanged || resetRes.resetCount > 0) {
+            allTasksRef.current = resetRes.tasks;
+            setAllTasks(resetRes.tasks);
+            saveTasksBatch(resetRes.tasks).catch(() => { });
+            const origMap = new Map(loadedTasks.map((t) => [t.id, t]));
+            const changedSubset = resetRes.tasks.filter((t) => {
+              const prev = origMap.get(t.id);
+              return (
+                !prev ||
+                prev.listId !== t.listId ||
+                prev.status !== t.status ||
+                prev.lastCompletedDate !== t.lastCompletedDate
+              );
+            });
+            if (changedSubset.length > 0) {
+              batchUpsertCloudTasks(changedSubset, user.id).catch((err) =>
+                logSafeError('Migrate tasks listId', err)
+              );
+            }
+          }
+          if (migrated.listsChanged || !activeSettings.taskLists) {
+            const nextSettings = { ...activeSettings, taskLists: migrated.taskLists };
+            settingsRef.current = nextSettings;
+            setSettings(nextSettings);
+            saveCachedTaskLists(migrated.taskLists, user.id);
+            saveSettings(nextSettings).catch(() => { });
+            saveCloudSettings(nextSettings, user.id).catch((err) =>
+              logSafeError('Migrate taskLists settings', err)
+            );
+            syncTaskListsToCloud(migrated.taskLists, user.id).catch(() => { });
+          } else {
+            saveCachedTaskLists(migrated.taskLists, user.id);
+          }
         }
 
         // 10. Safe Non-Destructive Local-to-Cloud Migration
@@ -1112,9 +1230,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setProjects(localProjects.length > 0 ? localProjects : INITIAL_PROJECTS);
         setMilestones(localMilestones.length > 0 ? localMilestones : INITIAL_MILESTONES);
         setDailyRecords(localRecords);
+        const effectiveLocalSettings = localSettings ?? settingsRef.current;
         if (localSettings) {
           setSettings(localSettings);
           applyTheme(localSettings.theme, localSettings.appearance);
+        }
+        const legacyLocalLists = await fetchUserCustomLists(user?.id).catch(() => []);
+        const migratedLocal = migrateTasksAndLists(
+          localTasks,
+          effectiveLocalSettings.taskLists ?? loadCachedTaskLists(user?.id) ?? undefined,
+          legacyLocalLists
+        );
+        const resetLocal = autoResetRoutineListsForDate(
+          migratedLocal.tasks,
+          migratedLocal.taskLists,
+          today()
+        );
+        if (migratedLocal.tasksChanged || resetLocal.resetCount > 0) {
+          allTasksRef.current = resetLocal.tasks;
+          setAllTasks(resetLocal.tasks);
+          saveTasksBatch(resetLocal.tasks).catch(() => { });
+        }
+        if (migratedLocal.listsChanged || !effectiveLocalSettings.taskLists) {
+          const nextSettings = { ...effectiveLocalSettings, taskLists: migratedLocal.taskLists };
+          settingsRef.current = nextSettings;
+          setSettings(nextSettings);
+          saveCachedTaskLists(migratedLocal.taskLists, user?.id);
+          saveSettings(nextSettings).catch(() => { });
+        } else {
+          saveCachedTaskLists(migratedLocal.taskLists, user?.id);
         }
       }
     } catch (err: unknown) {
@@ -1483,6 +1627,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next = { ...settingsRef.current, ...partial };
       settingsRef.current = next;
       setSettings(next);
+      if (partial.taskLists) {
+        saveCachedTaskLists(partial.taskLists, user?.id);
+      }
       applyTheme(next.theme, next.appearance);
       if (user && isConfigured) {
         saveCloudSettings(next, user.id).catch((err) => logSafeError('saveCloudSettings', err));
@@ -1541,8 +1688,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const assigned = taskData.scheduledDate || taskData.targetDate || taskData.dueDate || today();
       const startTime = taskData.startTime !== undefined ? taskData.startTime : taskData.plannedStartTime;
+      const star = Boolean(taskData.starred ?? taskData.isStarred);
+      const normalizedSubs = normalizeSubtasks({
+        subtasks: taskData.subtasks,
+        inlineSubtasks: taskData.inlineSubtasks,
+      });
+      const resolvedListId = resolveDefaultListIdForTask(taskData, taskListsRef.current);
       const enrichedData = {
         ...taskData,
+        listId: resolvedListId,
+        starred: star,
+        isStarred: star,
+        subtasks: normalizedSubs,
+        inlineSubtasks: normalizedSubs.map(({ id, title, completed }) => ({ id, title, completed })),
         dueDate: assigned,
         targetDate: assigned,
         scheduledDate: assigned,
@@ -1592,8 +1750,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (task: Task) => {
       const assigned = task.scheduledDate || task.targetDate || task.dueDate || today();
       const startTime = task.startTime !== undefined ? task.startTime : task.plannedStartTime;
+      const star = isTaskStarred(task);
+      const normalizedSubs = normalizeSubtasks(task);
+      const resolvedListId = resolveDefaultListIdForTask(task, taskListsRef.current);
       const updated: Task = {
         ...task,
+        listId: resolvedListId,
+        starred: star,
+        isStarred: star,
+        subtasks: normalizedSubs,
+        inlineSubtasks: normalizedSubs.map(({ id, title, completed }) => ({ id, title, completed })),
         targetDate: assigned,
         dueDate: assigned,
         scheduledDate: assigned,
@@ -2137,6 +2303,160 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [allTasks, batchUpdateTasks]
   );
 
+  // ── Multi-List Board CRUD ──────────────────────────────────────────────
+  const persistTaskListsUpdate = useCallback(
+    async (nextLists: TaskList[]) => {
+      const normalized = [...nextLists]
+        .sort((a, b) => a.order - b.order)
+        .map((l, idx) => ({ ...l, order: idx }));
+      saveCachedTaskLists(normalized, user?.id);
+      await updateSettings({ taskLists: normalized });
+      if (user && isConfigured) {
+        syncTaskListsToCloud(normalized, user.id).catch((err) =>
+          logSafeError('Sync taskLists cloud', err)
+        );
+      }
+    },
+    [user, isConfigured, updateSettings]
+  );
+
+  const createTaskList = useCallback(
+    async (title: string, options?: { isRoutineList?: boolean; color?: string }): Promise<TaskList> => {
+      const check = sanitizeListTitle(title);
+      if (!check.valid) {
+        throw new Error(check.error || 'List name is invalid.');
+      }
+      const listId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `list-${Date.now()}-${nanoid(6)}`;
+      const current = taskListsRef.current;
+      const created: TaskList = {
+        id: listId,
+        title: check.title,
+        isRoutineList: Boolean(options?.isRoutineList),
+        visible: true,
+        order: current.length,
+        createdAt: nowISO(),
+        color: options?.color || (options?.isRoutineList ? '#f472b6' : '#8ab4f8'),
+        icon: options?.isRoutineList ? 'Repeat' : 'ListTodo',
+      };
+      await persistTaskListsUpdate([...current, created]);
+      return created;
+    },
+    [persistTaskListsUpdate]
+  );
+
+  const renameTaskList = useCallback(
+    async (listId: string, title: string) => {
+      const check = sanitizeListTitle(title);
+      if (!check.valid) {
+        throw new Error(check.error || 'List name is invalid.');
+      }
+      const next = taskListsRef.current.map((l) =>
+        l.id === listId ? { ...l, title: check.title } : l
+      );
+      await persistTaskListsUpdate(next);
+    },
+    [persistTaskListsUpdate]
+  );
+
+  const toggleTaskListVisibility = useCallback(
+    async (listId: string) => {
+      const next = taskListsRef.current.map((l) =>
+        l.id === listId ? { ...l, visible: !l.visible } : l
+      );
+      await persistTaskListsUpdate(next);
+    },
+    [persistTaskListsUpdate]
+  );
+
+  const toggleTaskListRoutineReset = useCallback(
+    async (listId: string) => {
+      const next = taskListsRef.current.map((l) =>
+        l.id === listId ? { ...l, isRoutineList: !l.isRoutineList } : l
+      );
+      await persistTaskListsUpdate(next);
+    },
+    [persistTaskListsUpdate]
+  );
+
+  const deleteCompletedInList = useCallback(
+    async (listId: string, targetDateStr: string = today()): Promise<number> => {
+      const currentLists = taskListsRef.current;
+      const snapshotTasks = allTasksRef.current;
+      const toDelete = snapshotTasks.filter(
+        (t) =>
+          !t.isDeleted &&
+          resolveDefaultListIdForTask(t, currentLists) === listId &&
+          isTaskCompletedForDate(t, currentLists, targetDateStr)
+      );
+      if (toDelete.length === 0) return 0;
+
+      const deleteIds = new Set(toDelete.map((t) => t.id));
+      const deletionTime = nowISO();
+      const updatedBatch = toDelete.map((item) => ({
+        ...item,
+        isDeleted: true,
+        deletedAt: deletionTime,
+        updatedAt: deletionTime,
+      }));
+
+      setAllTasks((prev) => {
+        const next = prev.map((t) =>
+          deleteIds.has(t.id)
+            ? { ...t, isDeleted: true, deletedAt: deletionTime, updatedAt: deletionTime }
+            : t
+        );
+        allTasksRef.current = next;
+        return next;
+      });
+
+      await saveTasksBatch(updatedBatch);
+      if (user && isConfigured) {
+        try {
+          await softDeleteCloudTasks(Array.from(deleteIds), user.id, deletionTime);
+          setSyncStatus('synced');
+        } catch (err) {
+          logSafeError('Delete completed tasks in list', err);
+          setSyncStatus('offline');
+        }
+      }
+      broadcastSync('tasks');
+      return toDelete.length;
+    },
+    [user, isConfigured, broadcastSync]
+  );
+
+  const deleteTaskList = useCallback(
+    async (listId: string) => {
+      const currentLists = taskListsRef.current;
+      if (currentLists.length <= 1) {
+        throw new Error('At least one task list must remain.');
+      }
+      const remaining = currentLists.filter((l) => l.id !== listId);
+      const fallbackListId =
+        remaining.find((l) => l.id === DEFAULT_MY_TASKS_LIST_ID)?.id || remaining[0].id;
+
+      const affectedTasks = allTasksRef.current.filter((t) => t.listId === listId);
+      if (affectedTasks.length > 0) {
+        const updateTime = nowISO();
+        const reassigned = affectedTasks.map((t) => ({
+          ...t,
+          listId: fallbackListId,
+          updatedAt: updateTime,
+        }));
+        await batchUpdateTasks(reassigned);
+      }
+
+      await persistTaskListsUpdate(remaining);
+      if (user && isConfigured) {
+        deleteCloudTaskListById(listId, user.id).catch(() => { });
+      }
+    },
+    [batchUpdateTasks, persistTaskListsUpdate, user, isConfigured]
+  );
+
   // ── Reactive Current Date & Midnight Rollover Engine ───────────────────────
   const [currentDate, setCurrentDate] = useState<string>(today());
 
@@ -2187,6 +2507,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!isLoading && allTasks.length > 0 && lastGeneratedDateRef.current !== currentDate) {
       lastGeneratedDateRef.current = currentDate;
       generateRecurringTasksForDate(currentDate);
+      const resetRes = autoResetRoutineListsForDate(
+        allTasksRef.current,
+        taskListsRef.current,
+        currentDate
+      );
+      if (resetRes.resetCount > 0) {
+        allTasksRef.current = resetRes.tasks;
+        setAllTasks(resetRes.tasks);
+        saveTasksBatch(resetRes.tasks).catch(() => { });
+      }
     }
   }, [currentDate, isLoading, allTasks.length, generateRecurringTasksForDate]);
 
@@ -2782,6 +3112,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const fullBackup = buildFullBackupSnapshot(baseData, {
       settings,
       tasks,
+      taskLists,
       schedules,
       notes,
       uploads,
@@ -2804,6 +3135,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [
     settings,
     tasks,
+    taskLists,
     schedules,
     notes,
     uploads,
@@ -3069,6 +3401,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         todaysTasks,
         overdueTasks,
         deletedTasks,
+        taskLists,
+        createTaskList,
+        renameTaskList,
+        toggleTaskListVisibility,
+        toggleTaskListRoutineReset,
+        deleteCompletedInList,
+        deleteTaskList,
         addSchedule,
         updateSchedule,
         removeSchedule,

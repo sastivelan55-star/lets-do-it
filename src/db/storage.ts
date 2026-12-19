@@ -2,12 +2,13 @@
 // This module is UI-framework-agnostic. All DB interactions go here.
 
 import { openDB, type IDBPDatabase } from 'idb';
-import type { AppData, AppSettings, Task, RoadmapMilestone, Project, DailyRecord, ScheduleEntry, Note, UserUpload } from '../types';
+import type { AppData, AppSettings, Task, RoadmapMilestone, Project, DailyRecord, ScheduleEntry, Note, UserUpload, TaskList } from '../types';
 import type { VaultResource } from '../types/vault';
 import { DEFAULT_LIFE_AREAS, DEFAULT_APPEARANCE, DEFAULT_AI_SETTINGS, DEFAULT_PERSONALIZATION } from '../types';
 import { getSupabase, ensureActiveSupabaseSession } from '../services/supabaseClient';
 import { disconnectGoogleTasks } from '../services/googleTasksService';
 import { normalizeTaskSubtasks } from '../utils/subtaskUtils';
+import { createDefaultTaskLists, normalizeTaskStarAndSubtasks } from '../utils/taskListUtils';
 
 const STORE_TO_TABLE_MAP: Record<string, string> = {
   careerItems: 'career_items',
@@ -175,6 +176,7 @@ export async function getSettings(): Promise<AppSettings | undefined> {
     lifeAreas: raw.lifeAreas && raw.lifeAreas.length > 0 ? raw.lifeAreas : DEFAULT_LIFE_AREAS,
     appearance: { ...DEFAULT_APPEARANCE, ...(raw.appearance || {}) },
     aiSettings: { ...DEFAULT_AI_SETTINGS, ...(raw.aiSettings || {}) },
+    taskLists: Array.isArray(raw.taskLists) && raw.taskLists.length > 0 ? raw.taskLists : undefined,
   };
 }
 
@@ -188,23 +190,23 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
 export async function getAllTasks(): Promise<Task[]> {
   const db = await getDB();
   const rows = (await db.getAll(STORES.tasks)) as Task[];
-  return rows.map(normalizeTaskSubtasks);
+  return rows.map((t) => normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(t)));
 }
 
 export async function getTasksByDate(date: string): Promise<Task[]> {
   const db = await getDB();
   const index = db.transaction(STORES.tasks).store.index('dueDate');
   const rows = (await index.getAll(date)) as Task[];
-  return rows.map(normalizeTaskSubtasks);
+  return rows.map((t) => normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(t)));
 }
 
 export async function saveTask(task: Task): Promise<void> {
   const db = await getDB();
-  await db.put(STORES.tasks, normalizeTaskSubtasks(task));
+  await db.put(STORES.tasks, normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(task)));
 }
 
 export async function saveTasksBatch(tasks: Task[]): Promise<void> {
-  await saveManyLocalOnly(STORES.tasks, tasks.map(normalizeTaskSubtasks));
+  await saveManyLocalOnly(STORES.tasks, tasks.map((t) => normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(t))));
 }
 
 export async function deleteTask(id: string): Promise<void> {
@@ -521,12 +523,14 @@ export async function exportAllData(): Promise<AppData> {
     db.getAll(STORES.weeklyReviews),
   ]);
 
+  const resolvedSettings = settings ?? getDefaultSettings();
   return {
     exportedAt: new Date().toISOString(),
     version: 2,
     schemaVersion: '2.0.0',
-    settings: settings ?? getDefaultSettings(),
-    tasks: (tasks as Task[]).map(normalizeTaskSubtasks),
+    settings: resolvedSettings,
+    tasks: (tasks as Task[]).map((t) => normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(t))),
+    taskLists: resolvedSettings.taskLists,
     schedules,
     notes,
     dailyRecords,
@@ -575,11 +579,21 @@ async function writeImportData(
   if (clearExisting) {
     await settingsStore.clear();
     if (includeSettings && data.settings) {
-      await settingsStore.put(data.settings, 'app');
+      await settingsStore.put(
+        data.taskLists && !data.settings.taskLists
+          ? { ...data.settings, taskLists: data.taskLists }
+          : data.settings,
+        'app'
+      );
+    } else if (data.taskLists && data.taskLists.length > 0) {
+      const fallbackSettings = getDefaultSettings();
+      await settingsStore.put({ ...fallbackSettings, taskLists: data.taskLists }, 'app');
     }
   } else if (includeSettings && data.settings) {
     const existing = (await settingsStore.get('app')) as AppSettings | undefined;
     const baseSettings = existing ?? getDefaultSettings();
+    const mergedTaskLists: TaskList[] | undefined =
+      data.taskLists ?? data.settings.taskLists ?? baseSettings.taskLists;
     const mergedSettings: AppSettings = {
       ...baseSettings,
       ...data.settings,
@@ -587,8 +601,13 @@ async function writeImportData(
         ...baseSettings.appearance,
         ...(data.settings.appearance ?? {}),
       },
+      ...(mergedTaskLists ? { taskLists: mergedTaskLists } : {}),
     };
     await settingsStore.put(mergedSettings, 'app');
+  } else if (data.taskLists && data.taskLists.length > 0) {
+    const existing = (await settingsStore.get('app')) as AppSettings | undefined;
+    const baseSettings = existing ?? getDefaultSettings();
+    await settingsStore.put({ ...baseSettings, taskLists: data.taskLists }, 'app');
   }
 
   for (const [storeKey, dataKey] of IMPORT_STORE_ENTRIES) {
@@ -598,7 +617,11 @@ async function writeImportData(
     }
     const items = (data[dataKey] as unknown[] | undefined) ?? [];
     for (const item of items) {
-      await store.put(dataKey === 'tasks' ? normalizeTaskSubtasks(item as Task) : item);
+      await store.put(
+        dataKey === 'tasks'
+          ? normalizeTaskStarAndSubtasks(normalizeTaskSubtasks(item as Task))
+          : item
+      );
     }
   }
 
@@ -636,6 +659,7 @@ const USER_LOCAL_STORAGE_PREFIXES = [
   'lifemap_chk_',
   'lifeos_vault_',
   'lifeos_groceries_',
+  'lifeos_task_lists_',
   'lifeos_timetable_mission_draft_',
   'career_',
   'comm_',
@@ -779,5 +803,6 @@ export function getDefaultSettings(): AppSettings {
     workingHoursEnd: '22:00',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     dataVersion: 2,
+    taskLists: createDefaultTaskLists(),
   };
 }

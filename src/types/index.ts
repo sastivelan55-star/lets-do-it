@@ -61,7 +61,8 @@ export interface Task {
   isDeleted?: boolean;      // Soft delete flag for Recycle Bin
   deletedAt?: string;       // ISO datetime of deletion
   isStarred?: boolean;      // Starred/favorited task flag
-  listId?: string;          // Associated Custom Task List ID
+  starred?: boolean;        // Alias synced with isStarred for Multi-List Board
+  listId?: string;          // Associated Task List ID (default "My Tasks" / "Daily Routine")
   recurrenceStartDate?: string; // Date when recurrence begins YYYY-MM-DD
   reminderDate?: string;    // Reminder date YYYY-MM-DD
   reminderTime?: string;    // Reminder time HH:mm
@@ -75,7 +76,18 @@ export interface Subtask {
   id: string;
   title: string;
   completed: boolean;
-  createdAt: string; // ISO datetime
+  createdAt?: string; // ISO datetime
+}
+
+export interface TaskList {
+  id: string;
+  title: string;
+  isRoutineList?: boolean;
+  visible: boolean;
+  order: number;
+  createdAt: string;
+  color?: string;
+  icon?: string;
 }
 
 export interface CustomTaskList {
@@ -514,6 +526,7 @@ export interface AppSettings {
   workingHoursEnd: string;
   timezone: string;
   dataVersion: number;
+  taskLists?: TaskList[];
 }
 
 export interface AppData {
@@ -522,6 +535,7 @@ export interface AppData {
   schemaVersion?: string;
   settings: AppSettings;
   tasks: Task[];
+  taskLists?: TaskList[];
   routines?: Task[];
   schedules?: ScheduleEntry[];
   notes?: Note[];

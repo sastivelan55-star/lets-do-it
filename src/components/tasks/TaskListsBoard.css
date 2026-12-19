@@ -1,0 +1,725 @@
+/* Scoped styles for Google Tasks-inspired Multi-List Board (Dark charcoal + Light theme CSS vars) */
+
+.tlb-root {
+  --tlb-bg: #131314;
+  --tlb-card: #1e1f22;
+  --tlb-card-elevated: #28292d;
+  --tlb-row-hover: rgba(255, 255, 255, 0.06);
+  --tlb-border: rgba(255, 255, 255, 0.1);
+  --tlb-border-strong: rgba(255, 255, 255, 0.18);
+  --tlb-text: #e3e3e3;
+  --tlb-text-muted: #9aa0a6;
+  --tlb-accent: #8ab4f8;
+  --tlb-accent-soft: rgba(138, 180, 248, 0.16);
+  --tlb-accent-pill: rgba(138, 180, 248, 0.22);
+  --tlb-star: #fbbc04;
+  --tlb-danger: #f28b82;
+  --tlb-routine: #f472b6;
+  --tlb-routine-soft: rgba(244, 114, 182, 0.14);
+
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  background: var(--tlb-bg);
+  border: 1px solid var(--tlb-border);
+  border-radius: 20px;
+  padding: 16px;
+  color: var(--tlb-text);
+  box-sizing: border-box;
+  min-height: 540px;
+  position: relative;
+}
+
+.tlb-root.tlb-light {
+  --tlb-bg: var(--bg-surface);
+  --tlb-card: var(--bg-card);
+  --tlb-card-elevated: var(--bg-surface-2);
+  --tlb-row-hover: var(--bg-surface-2);
+  --tlb-border: var(--border);
+  --tlb-border-strong: var(--accent-border);
+  --tlb-text: var(--text-primary);
+  --tlb-text-muted: var(--text-muted);
+  --tlb-accent: var(--accent);
+  --tlb-accent-soft: var(--accent-soft);
+  --tlb-accent-pill: var(--accent-soft);
+  --tlb-star: #eab308;
+  --tlb-danger: var(--danger);
+}
+
+/* ── Left Collapsible Lists Sidebar ─────────────────────────────────────────── */
+
+.tlb-sidebar {
+  width: 248px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 16px;
+  background: var(--tlb-card);
+  border: 1px solid var(--tlb-border);
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+
+.tlb-sidebar--collapsed {
+  width: 46px;
+  align-items: center;
+  padding: 8px 4px;
+}
+
+.tlb-sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+
+.tlb-sidebar-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--tlb-text-muted);
+  text-transform: uppercase;
+}
+
+.tlb-icon-btn {
+  background: none;
+  border: none;
+  color: var(--tlb-text-muted);
+  cursor: pointer;
+  padding: 5px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.tlb-icon-btn:hover {
+  background: var(--tlb-row-hover);
+  color: var(--tlb-text);
+}
+
+.tlb-icon-btn:focus-visible {
+  outline: 2px solid var(--tlb-accent);
+  outline-offset: 1px;
+}
+
+.tlb-nav-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tlb-filter-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--tlb-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.tlb-filter-pill:hover {
+  background: var(--tlb-row-hover);
+}
+
+.tlb-filter-pill--active {
+  background: var(--tlb-accent-pill);
+  color: var(--tlb-accent);
+}
+
+.tlb-filter-pill-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tlb-count-badge {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--tlb-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tlb-lists-section {
+  border-top: 1px solid var(--tlb-border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tlb-lists-accordion-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  background: none;
+  color: var(--tlb-text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.tlb-lists-accordion-btn:hover {
+  background: var(--tlb-row-hover);
+  color: var(--tlb-text);
+}
+
+.tlb-lists-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.tlb-list-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.tlb-list-check-row:hover {
+  background: var(--tlb-row-hover);
+}
+
+.tlb-list-check-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--tlb-text);
+  cursor: pointer;
+}
+
+.tlb-list-check-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tlb-list-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--tlb-accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tlb-create-list-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--tlb-border-strong);
+  background: transparent;
+  color: var(--tlb-accent);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 4px;
+  transition: background 0.15s ease;
+}
+
+.tlb-create-list-btn:hover {
+  background: var(--tlb-accent-soft);
+}
+
+.tlb-create-list-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--tlb-card-elevated);
+  border: 1px solid var(--tlb-border-strong);
+}
+
+/* ── Right Multi-Column Board Viewport ──────────────────────────────────────── */
+
+.tlb-board-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tlb-board-mobile-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tlb-cards-viewport {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  scrollbar-width: thin;
+}
+
+@media (min-width: 1280px) {
+  .tlb-cards-viewport--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 360px));
+    justify-content: flex-start;
+    overflow-x: visible;
+  }
+}
+
+.tlb-card {
+  min-width: 310px;
+  max-width: 360px;
+  flex: 0 0 330px;
+  background: var(--tlb-card);
+  border: 1px solid var(--tlb-border);
+  border-radius: 16px;
+  padding: 14px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+  position: relative;
+}
+
+.tlb-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 4px;
+}
+
+.tlb-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tlb-card-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--tlb-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tlb-daily-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--tlb-routine-soft);
+  color: var(--tlb-routine);
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  flex-shrink: 0;
+}
+
+/* ── Add a task inline trigger & form ───────────────────────────────────────── */
+
+.tlb-add-task-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--tlb-accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease;
+}
+
+.tlb-add-task-trigger:hover {
+  background: var(--tlb-accent-soft);
+}
+
+.tlb-inline-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--tlb-card-elevated);
+  border: 1px solid var(--tlb-accent);
+}
+
+.tlb-inline-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--tlb-text);
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.tlb-inline-input::placeholder {
+  color: var(--tlb-text-muted);
+}
+
+/* ── Task rows & nested subtasks ────────────────────────────────────────────── */
+
+.tlb-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tlb-task-block {
+  border-radius: 10px;
+  transition: background 0.12s ease;
+}
+
+.tlb-task-block:hover {
+  background: var(--tlb-row-hover);
+}
+
+.tlb-task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 8px;
+  position: relative;
+}
+
+.tlb-circle-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.75px solid var(--tlb-text-muted);
+  background: transparent;
+  color: #131314;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-top: 2px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tlb-circle-check:hover {
+  border-color: var(--tlb-accent);
+}
+
+.tlb-circle-check--checked {
+  background: var(--tlb-accent);
+  border-color: var(--tlb-accent);
+  color: #ffffff;
+}
+
+.tlb-circle-check--sm {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+}
+
+.tlb-task-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tlb-task-title {
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--tlb-text);
+  word-break: break-word;
+  cursor: text;
+}
+
+.tlb-task-title--done {
+  text-decoration: line-through;
+  color: var(--tlb-text-muted);
+}
+
+.tlb-task-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tlb-meta-chip {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--tlb-border);
+  color: var(--tlb-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tlb-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.tlb-task-block:hover .tlb-row-actions,
+.tlb-task-block:focus-within .tlb-row-actions,
+.tlb-row-actions--starred {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tlb-row-actions {
+    opacity: 1;
+  }
+}
+
+.tlb-star-btn {
+  background: none;
+  border: none;
+  color: var(--tlb-text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tlb-star-btn--active {
+  color: var(--tlb-star);
+}
+
+.tlb-subtasks-nest {
+  padding: 0 8px 6px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tlb-subtask-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.tlb-subtask-row:hover {
+  background: var(--tlb-row-hover);
+}
+
+.tlb-subtask-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--tlb-text);
+  word-break: break-word;
+}
+
+.tlb-subtask-title--done {
+  color: var(--tlb-text-muted);
+  text-decoration: line-through;
+}
+
+.tlb-subtask-del {
+  background: none;
+  border: none;
+  color: var(--tlb-text-muted);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+  opacity: 0;
+}
+
+.tlb-subtask-row:hover .tlb-subtask-del,
+.tlb-subtask-row:focus-within .tlb-subtask-del {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tlb-subtask-del {
+    opacity: 1;
+  }
+}
+
+.tlb-subtask-del:hover {
+  color: var(--tlb-danger);
+}
+
+/* ── Popover Menus ──────────────────────────────────────────────────────────── */
+
+.tlb-menu-anchor {
+  position: relative;
+}
+
+.tlb-popover-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  min-width: 196px;
+  z-index: 60;
+  background: var(--tlb-card-elevated);
+  border: 1px solid var(--tlb-border-strong);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tlb-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: var(--tlb-text);
+  font-size: 0.79rem;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tlb-menu-item:hover:not(:disabled) {
+  background: var(--tlb-row-hover);
+}
+
+.tlb-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tlb-menu-item--danger {
+  color: var(--tlb-danger);
+}
+
+.tlb-move-submenu {
+  border-top: 1px solid var(--tlb-border);
+  margin-top: 4px;
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ── Collapsible Completed (N) Footer ───────────────────────────────────────── */
+
+.tlb-completed-footer {
+  border-top: 1px solid var(--tlb-border);
+  margin-top: 4px;
+  padding-top: 6px;
+}
+
+.tlb-completed-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--tlb-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tlb-completed-toggle:hover {
+  background: var(--tlb-row-hover);
+  color: var(--tlb-text);
+}
+
+.tlb-empty-state {
+  width: 100%;
+  padding: 2.25rem 1rem;
+  text-align: center;
+  border-radius: 16px;
+  border: 1px dashed var(--tlb-border-strong);
+  color: var(--tlb-text-muted);
+  font-size: 0.86rem;
+}
+
+@media (max-width: 820px) {
+  .tlb-root {
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  .tlb-board-mobile-bar {
+    display: flex;
+  }
+
+  .tlb-sidebar {
+    width: 100%;
+  }
+
+  .tlb-sidebar--mobile-hidden {
+    display: none;
+  }
+
+  .tlb-card {
+    min-width: min(310px, calc(100vw - 56px));
+    max-width: 360px;
+    flex: 0 0 min(320px, calc(100vw - 56px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tlb-sidebar,
+  .tlb-filter-pill,
+  .tlb-task-block,
+  .tlb-circle-check,
+  .tlb-row-actions {
+    transition: none;
+  }
+}

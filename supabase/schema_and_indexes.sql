@@ -42,14 +42,16 @@ $$ LANGUAGE plpgsql;
 -- 1. TASKS, DAILY ROUTINES & TASK LISTS
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.custom_task_lists (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id     UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    name        TEXT NOT NULL CHECK (char_length(trim(name)) > 0),
-    color       TEXT NOT NULL DEFAULT '#8b5cf6',
-    icon        TEXT NOT NULL DEFAULT 'ListTodo',
-    order_index INTEGER NOT NULL DEFAULT 0,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL CHECK (char_length(trim(name)) > 0),
+    color           TEXT NOT NULL DEFAULT '#8b5cf6',
+    icon            TEXT NOT NULL DEFAULT 'ListTodo',
+    is_routine_list BOOLEAN NOT NULL DEFAULT false,
+    visible         BOOLEAN NOT NULL DEFAULT true,
+    order_index     INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
 
 CREATE TABLE IF NOT EXISTS public.tasks (
