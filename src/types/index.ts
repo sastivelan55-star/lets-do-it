@@ -66,7 +66,16 @@ export interface Task {
   reminderDate?: string;    // Reminder date YYYY-MM-DD
   reminderTime?: string;    // Reminder time HH:mm
   reminderEnabled?: boolean; // Whether reminder alert is active
-  inlineSubtasks?: { id: string; title: string; completed: boolean }[]; // Inline subtask items
+  inlineSubtasks?: { id: string; title: string; completed: boolean }[]; // Legacy inline subtask items
+  subtasks?: Subtask[];     // Structured subtasks array (normalized to [] when absent)
+  subtasksDate?: string;    // Local YYYY-MM-DD when a routine's subtasks were last tracked
+}
+
+export interface Subtask {
+  id: string;
+  title: string;
+  completed: boolean;
+  createdAt: string; // ISO datetime
 }
 
 export interface CustomTaskList {

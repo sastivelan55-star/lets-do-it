@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS public.tasks (
     reminder_enabled      BOOLEAN NOT NULL DEFAULT false,
     is_starred            BOOLEAN NOT NULL DEFAULT false,
     inline_subtasks       JSONB NOT NULL DEFAULT '[]'::jsonb,
+    subtasks              JSONB NOT NULL DEFAULT '[]'::jsonb,
     order_index           INTEGER NOT NULL DEFAULT 0,
     notes                 TEXT,
     completed_at          TIMESTAMPTZ,

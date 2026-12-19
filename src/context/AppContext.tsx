@@ -33,6 +33,7 @@ import {
   STARTER_TASKS,
 } from '../services/taskService';
 import { getAllDescendantIds } from '../utils/taskTreeUtils';
+import { normalizeTaskSubtasks } from '../utils/subtaskUtils';
 import {
   fetchUserSchedules,
   createCloudSchedule,
@@ -431,11 +432,11 @@ export function parseAndValidateBackupJson(rawText: string): ValidatedBackupResu
 
   const taskMap = new Map<string, Task>();
   for (const t of parsed.tasks as Task[]) {
-    taskMap.set(t.id, t);
+    taskMap.set(t.id, normalizeTaskSubtasks(t));
   }
   for (const r of (rawRoutines ?? []) as Task[]) {
     if (!taskMap.has(r.id)) {
-      taskMap.set(r.id, { ...r, isRoutine: r.isRoutine ?? true });
+      taskMap.set(r.id, normalizeTaskSubtasks({ ...r, isRoutine: r.isRoutine ?? true }));
     }
   }
   const mergedTasks = Array.from(taskMap.values());
@@ -505,7 +506,8 @@ export function buildFullBackupSnapshot(
     groceries: GroceryStorageState;
   }
 ) {
-  const routines = live.tasks.filter(
+  const normalizedTasks = live.tasks.map(normalizeTaskSubtasks);
+  const routines = normalizedTasks.filter(
     (t) => Boolean(t.isRoutine || (t.recurring && t.recurring !== 'none'))
   );
 
@@ -515,7 +517,7 @@ export function buildFullBackupSnapshot(
     version: 2,
     schemaVersion: '2.0.0',
     settings: live.settings,
-    tasks: live.tasks,
+    tasks: normalizedTasks,
     routines,
     schedules: live.schedules,
     notes: live.notes,

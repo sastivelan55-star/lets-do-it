@@ -31,6 +31,7 @@ import FloatingTimePicker, { type TimePickerResult } from '../common/FloatingTim
 import DailyRecurrenceToggle from '../common/DailyRecurrenceToggle';
 import MobileTaskActionMenu from './MobileTaskActionMenu';
 import { getCompactCategoryIcon } from './taskCategoryIcon';
+import SubtaskDrawer, { SubtaskTogglePill } from './SubtaskDrawer';
 import {
   fetchUserCustomLists,
   saveUserCustomList,
@@ -103,6 +104,15 @@ export default function ModernTaskManager({
   // Detailed Task Panel / Modal State
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
+  const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
+  const toggleSubtaskDrawer = (taskId: string) => {
+    setExpandedSubtaskIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
+  };
 
   // New List Modal State
   const [isNewListOpen, setIsNewListOpen] = useState(false);
@@ -324,47 +334,6 @@ export default function ModernTaskManager({
       targetDate: assignedDate,
       dueDate: assignedDate,
       scheduledDate: assignedDate,
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
-  // ── SUBTASKS MANAGEMENT ─────────────────────────────────────────────────────
-  const handleToggleInlineSubtask = async (task: Task, subtaskId: string) => {
-    const subs = task.inlineSubtasks || [];
-    const updatedSubs = subs.map((s) =>
-      s.id === subtaskId ? { ...s, completed: !s.completed } : s
-    );
-
-    await updateTask({
-      ...task,
-      inlineSubtasks: updatedSubs,
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleAddInlineSubtask = async (task: Task, title: string) => {
-    if (!title.trim()) return;
-    const subs = task.inlineSubtasks || [];
-    const newSub = {
-      id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: title.trim(),
-      completed: false,
-    };
-
-    await updateTask({
-      ...task,
-      inlineSubtasks: [...subs, newSub],
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleDeleteInlineSubtask = async (task: Task, subtaskId: string) => {
-    const subs = task.inlineSubtasks || [];
-    const filtered = subs.filter((s) => s.id !== subtaskId);
-
-    await updateTask({
-      ...task,
-      inlineSubtasks: filtered,
       updatedAt: new Date().toISOString(),
     });
   };
@@ -720,10 +689,11 @@ export default function ModernTaskManager({
                     const isCompleted = isRoutineOrRecurring
                       ? task.lastCompletedDate === todayStr
                       : task.status === 'completed';
+                    const isSubtaskExpanded = expandedSubtaskIds.has(task.id);
 
                     return (
+                      <div key={task.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       <div
-                        key={task.id}
                         className={`mobile-task-card${isCompleted ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
                         onClick={() => setSelectedTask(task)}
                       >
@@ -779,6 +749,13 @@ export default function ModernTaskManager({
                           >
                             {getCompactCategoryIcon(task.lifeArea, task, 18)}
                           </span>
+                          <SubtaskTogglePill
+                            task={task}
+                            isExpanded={isSubtaskExpanded}
+                            onToggle={() => toggleSubtaskDrawer(task.id)}
+                            targetDate={todayStr}
+                            compact
+                          />
                           <button
                             type="button"
                             className="mobile-task-menu-btn"
@@ -792,6 +769,15 @@ export default function ModernTaskManager({
                             <MoreVertical size={18} />
                           </button>
                         </div>
+                      </div>
+                      {isSubtaskExpanded && (
+                        <SubtaskDrawer
+                          task={task}
+                          onUpdateTask={updateTask}
+                          targetDate={todayStr}
+                          flush
+                        />
+                      )}
                       </div>
                     );
                   })}
@@ -1224,8 +1210,7 @@ export default function ModernTaskManager({
               const isPausedRoutine = isRoutineOrRecurring && task.isRoutineActive === false;
               const lifeColor = AREA_COLOR[task.lifeArea] || '#818cf8';
               const pColor = PRIORITY_COLOR[task.priority] || '#94a3b8';
-              const subtasks = task.inlineSubtasks || [];
-              const completedSubtasks = subtasks.filter((s) => s.completed).length;
+              const isSubtaskExpanded = expandedSubtaskIds.has(task.id);
 
               return (
                 <div
@@ -1445,16 +1430,16 @@ export default function ModernTaskManager({
                           <Clock size={11} /> {formatTime(task.startTime)}
                         </span>
                       )}
-
-                      {subtasks.length > 0 && (
-                        <span style={{ fontSize: '0.66rem', color: isLight ? '#334155' : '#cbd5e1', background: 'rgba(255, 255, 255, 0.06)', padding: '1px 5px', borderRadius: '4px' }}>
-                          {completedSubtasks}/{subtasks.length} subtasks
-                        </span>
-                      )}
                     </div>
 
-                    {/* Right Interactive Buttons: [Focus], [Daily] and [Set Time] */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    {/* Right Interactive Buttons: [Subtasks], [Focus], [Daily] and [Set Time] */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, flexWrap: 'wrap' }}>
+                      <SubtaskTogglePill
+                        task={task}
+                        isExpanded={isSubtaskExpanded}
+                        onToggle={() => toggleSubtaskDrawer(task.id)}
+                        targetDate={todayStr}
+                      />
                       {task.status !== 'completed' && (
                         <button
                           type="button"
@@ -1510,53 +1495,13 @@ export default function ModernTaskManager({
                     </div>
                   </div>
 
-                  {/* Inline Subtasks Checklist (if any exist) */}
-                  {subtasks.length > 0 && (
-                    <div
-                      style={{
-                        paddingLeft: '30px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '4px',
-                        marginTop: '4px',
-                        borderTop: '1px solid rgba(255, 255, 255, 0.05)',
-                        paddingTop: '6px',
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {subtasks.map((sub) => (
-                        <div
-                          key={sub.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            fontSize: '0.76rem',
-                            color: sub.completed ? '#64748b' : '#cbd5e1',
-                          }}
-                        >
-                          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                            <input
-                              type="checkbox"
-                              checked={sub.completed}
-                              onChange={() => handleToggleInlineSubtask(task, sub.id)}
-                              style={{ cursor: 'pointer' }}
-                            />
-                            <span style={{ textDecoration: sub.completed ? 'line-through' : 'none' }}>
-                              {sub.title}
-                            </span>
-                          </label>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteInlineSubtask(task, sub.id)}
-                            style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '1px' }}
-                          >
-                            <X size={11} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                  {/* Expandable Inline Subtasks Drawer */}
+                  {isSubtaskExpanded && (
+                    <SubtaskDrawer
+                      task={task}
+                      onUpdateTask={updateTask}
+                      targetDate={todayStr}
+                    />
                   )}
                 </div>
               );
@@ -1824,66 +1769,15 @@ export default function ModernTaskManager({
 
             {/* Subtasks Section */}
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', gap: '8px' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: textMain }}>
-                  Subtasks Checklist
-                </div>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: textMain, marginBottom: '8px' }}>
+                Subtasks Checklist
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {(selectedTask.inlineSubtasks || []).map((sub) => (
-                  <div
-                    key={sub.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '6px 8px',
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      borderRadius: '8px',
-                    }}
-                  >
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.8rem', color: sub.completed ? '#64748b' : '#f8fafc' }}>
-                      <input
-                        type="checkbox"
-                        checked={sub.completed}
-                        onChange={() => handleToggleInlineSubtask(selectedTask, sub.id)}
-                      />
-                      <span style={{ textDecoration: sub.completed ? 'line-through' : 'none' }}>
-                        {sub.title}
-                      </span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteInlineSubtask(selectedTask, sub.id)}
-                      style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-
-                <input
-                  type="text"
-                  placeholder="+ Add new subtask..."
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddInlineSubtask(selectedTask, e.currentTarget.value);
-                      e.currentTarget.value = '';
-                    }
-                  }}
-                  style={{
-                    background: 'rgba(255, 255, 255, 0.03)',
-                    border: '1px dashed rgba(192, 132, 252, 0.25)',
-                    borderRadius: '8px',
-                    padding: '6px 10px',
-                    color: '#fff',
-                    fontSize: '0.78rem',
-                    outline: 'none',
-                    marginTop: '4px',
-                  }}
-                />
-              </div>
+              <SubtaskDrawer
+                task={selectedTask}
+                onUpdateTask={updateTask}
+                targetDate={today()}
+                flush
+              />
             </div>
 
             {/* Footer Delete Action */}

@@ -65,6 +65,7 @@ import EmptyStateCard from '../common/EmptyStateCard';
 import MobileTaskActionMenu from '../tasks/MobileTaskActionMenu';
 import { getCompactCategoryIcon } from '../tasks/taskCategoryIcon';
 import TaskEditModal from '../taskBuilder/TaskEditModal';
+import SubtaskDrawer, { SubtaskTogglePill } from '../tasks/SubtaskDrawer';
 
 // ─── Theme & Styling Constants ───────────────────────────────────────────────
 
@@ -160,6 +161,15 @@ export default function PremiumHomeDashboard({
   const [missionMenuTask, setMissionMenuTask] = useState<Task | null>(null);
   const [missionMenuAnchorRect, setMissionMenuAnchorRect] = useState<DOMRect | null>(null);
   const [editingMissionTask, setEditingMissionTask] = useState<Task | null>(null);
+  const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
+  const toggleSubtaskDrawer = useCallback((taskId: string) => {
+    setExpandedSubtaskIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const mobileMedia = window.matchMedia('(max-width: 767px)');
@@ -1070,11 +1080,12 @@ export default function PremiumHomeDashboard({
                   const isDone = Boolean(occ.isCompleted);
                   const isCompleting = completingIds.has(occ.taskId);
                   const sourceTask = occ.originalTask || tasks.find((t) => t.id === occ.taskId);
+                  const isSubtaskExpanded = expandedSubtaskIds.has(occ.taskId);
 
                   if (isMobileView) {
                     return (
+                      <div key={occ.taskId} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       <div
-                        key={occ.taskId}
                         className={`mobile-task-card${isDone ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
                         style={{
                           opacity: isCompleting ? 0 : 1,
@@ -1122,6 +1133,15 @@ export default function PremiumHomeDashboard({
                           >
                             {getCompactCategoryIcon(occ.lifeArea, sourceTask, 18)}
                           </span>
+                          {sourceTask && (
+                            <SubtaskTogglePill
+                              task={sourceTask}
+                              isExpanded={isSubtaskExpanded}
+                              onToggle={() => toggleSubtaskDrawer(occ.taskId)}
+                              targetDate={selectedDate}
+                              compact
+                            />
+                          )}
                           {!isDone && occ.originalTask && (
                             <button
                               type="button"
@@ -1153,6 +1173,15 @@ export default function PremiumHomeDashboard({
                           )}
                         </div>
                       </div>
+                      {isSubtaskExpanded && sourceTask && (
+                        <SubtaskDrawer
+                          task={sourceTask}
+                          onUpdateTask={updateTask}
+                          targetDate={selectedDate}
+                          flush
+                        />
+                      )}
+                      </div>
                     );
                   }
 
@@ -1161,8 +1190,8 @@ export default function PremiumHomeDashboard({
                       key={occ.taskId}
                       style={{
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
+                        flexDirection: 'column',
+                        alignItems: 'stretch',
                         padding: '10px 14px',
                         borderRadius: 'var(--radius-md)',
                         background: isCompleting
@@ -1171,12 +1200,13 @@ export default function PremiumHomeDashboard({
                         border: isCompleting
                           ? '1px solid var(--success-border)'
                           : '1px solid var(--border)',
-                        gap: '10px',
+                        gap: '4px',
                         opacity: isCompleting ? 0 : 1,
                         transform: isCompleting ? 'translateX(16px) scale(0.98)' : 'translateX(0) scale(1)',
                         transition: 'all 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
                       }}
                     >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
                       {/* Left: Checkbox + Title */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                         <button
@@ -1214,6 +1244,14 @@ export default function PremiumHomeDashboard({
 
                       {/* Right: Badges & Actions */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, flexWrap: 'wrap' }}>
+                        {sourceTask && (
+                          <SubtaskTogglePill
+                            task={sourceTask}
+                            isExpanded={isSubtaskExpanded}
+                            onToggle={() => toggleSubtaskDrawer(occ.taskId)}
+                            targetDate={selectedDate}
+                          />
+                        )}
                         {!isDone && occ.originalTask && (
                           <button
                             type="button"
@@ -1369,6 +1407,14 @@ export default function PremiumHomeDashboard({
                           <Star size={15} fill={occ.originalTask?.isStarred ? '#eab308' : 'none'} />
                         </button>
                       </div>
+                      </div>
+                      {isSubtaskExpanded && sourceTask && (
+                        <SubtaskDrawer
+                          task={sourceTask}
+                          onUpdateTask={updateTask}
+                          targetDate={selectedDate}
+                        />
+                      )}
                     </div>
                   );
                 })

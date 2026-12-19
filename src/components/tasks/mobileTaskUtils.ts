@@ -42,6 +42,12 @@ export function buildDuplicateTaskPayload(
       title: s.title,
       completed: false,
     })),
+    subtasks: (task.subtasks ?? task.inlineSubtasks)?.map((s, idx) => ({
+      id: `sub-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      title: s.title,
+      completed: false,
+      createdAt: new Date().toISOString(),
+    })),
   };
 }
 

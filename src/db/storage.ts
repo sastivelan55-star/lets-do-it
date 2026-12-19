@@ -7,6 +7,7 @@ import type { VaultResource } from '../types/vault';
 import { DEFAULT_LIFE_AREAS, DEFAULT_APPEARANCE, DEFAULT_AI_SETTINGS, DEFAULT_PERSONALIZATION } from '../types';
 import { getSupabase, ensureActiveSupabaseSession } from '../services/supabaseClient';
 import { disconnectGoogleTasks } from '../services/googleTasksService';
+import { normalizeTaskSubtasks } from '../utils/subtaskUtils';
 
 const STORE_TO_TABLE_MAP: Record<string, string> = {
   careerItems: 'career_items',
@@ -186,22 +187,24 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
 
 export async function getAllTasks(): Promise<Task[]> {
   const db = await getDB();
-  return db.getAll(STORES.tasks);
+  const rows = (await db.getAll(STORES.tasks)) as Task[];
+  return rows.map(normalizeTaskSubtasks);
 }
 
 export async function getTasksByDate(date: string): Promise<Task[]> {
   const db = await getDB();
   const index = db.transaction(STORES.tasks).store.index('dueDate');
-  return index.getAll(date);
+  const rows = (await index.getAll(date)) as Task[];
+  return rows.map(normalizeTaskSubtasks);
 }
 
 export async function saveTask(task: Task): Promise<void> {
   const db = await getDB();
-  await db.put(STORES.tasks, task);
+  await db.put(STORES.tasks, normalizeTaskSubtasks(task));
 }
 
 export async function saveTasksBatch(tasks: Task[]): Promise<void> {
-  await saveManyLocalOnly(STORES.tasks, tasks);
+  await saveManyLocalOnly(STORES.tasks, tasks.map(normalizeTaskSubtasks));
 }
 
 export async function deleteTask(id: string): Promise<void> {
@@ -523,7 +526,7 @@ export async function exportAllData(): Promise<AppData> {
     version: 2,
     schemaVersion: '2.0.0',
     settings: settings ?? getDefaultSettings(),
-    tasks,
+    tasks: (tasks as Task[]).map(normalizeTaskSubtasks),
     schedules,
     notes,
     dailyRecords,
@@ -595,7 +598,7 @@ async function writeImportData(
     }
     const items = (data[dataKey] as unknown[] | undefined) ?? [];
     for (const item of items) {
-      await store.put(item);
+      await store.put(dataKey === 'tasks' ? normalizeTaskSubtasks(item as Task) : item);
     }
   }
 

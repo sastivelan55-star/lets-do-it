@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Pause, Play, Plus, RotateCcw, Target, X } from 'lucide-react';
 import type { Task } from '../../types';
+import { getEffectiveSubtasksForDate, toggleSubtask } from '../../utils/subtaskUtils';
+import { today } from '../../utils/dates';
 
 export interface FocusModeOverlayProps {
   task: Task | null;
@@ -67,15 +69,12 @@ export default function FocusModeOverlay({
     setSecondsLeft(safe * 60);
   };
 
+  const todayStr = today();
+  const effectiveSubtasks = getEffectiveSubtasksForDate(task, todayStr);
+
   const handleToggleSubtask = async (subId: string) => {
-    const updatedSubs = (task.inlineSubtasks || []).map((s) =>
-      s.id === subId ? { ...s, completed: !s.completed } : s
-    );
-    await onUpdateTask({
-      ...task,
-      inlineSubtasks: updatedSubs,
-      updatedAt: new Date().toISOString(),
-    });
+    const updatedTask = toggleSubtask(task, subId, new Date().toISOString(), todayStr);
+    await onUpdateTask(updatedTask);
   };
 
   const handleCompleteAndExit = async () => {
@@ -236,13 +235,13 @@ export default function FocusModeOverlay({
         </div>
 
         {/* Toggleable Subtasks Checklist */}
-        {task.inlineSubtasks && task.inlineSubtasks.length > 0 && (
+        {effectiveSubtasks.length > 0 && (
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
             <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
-              Subtasks ({task.inlineSubtasks.filter((s) => s.completed).length}/{task.inlineSubtasks.length})
+              Subtasks ({effectiveSubtasks.filter((s) => s.completed).length}/{effectiveSubtasks.length})
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
-              {task.inlineSubtasks.map((sub) => (
+              {effectiveSubtasks.map((sub) => (
                 <button
                   key={sub.id}
                   type="button"

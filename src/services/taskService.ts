@@ -3,6 +3,7 @@ import { getSupabase, ensureActiveSupabaseSession, requireValidCloudSession } fr
 import type { Task, LifeArea, TaskPriority, TaskStatus } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 import { executeServiceCall, type ServiceResult } from './serviceResult';
+import { normalizeSubtaskList } from '../utils/subtaskUtils';
 
 export interface DbTaskRow {
   id: string;
@@ -34,11 +35,12 @@ export interface DbTaskRow {
   reminder_time?: string | null;
   reminder_enabled?: boolean | null;
   inline_subtasks?: any;
+  subtasks?: any;
 }
 
 export function dbRowToTask(row: DbTaskRow): Task {
   const assignedDate = row.due_date ?? new Date().toISOString().slice(0, 10);
-  
+
   // Safely extract metadata if encoded in notes
   let parentRecurringId: string | undefined = undefined;
   let isStarred: boolean = Boolean(row.is_starred);
@@ -49,12 +51,20 @@ export function dbRowToTask(row: DbTaskRow): Task {
   let reminderEnabled: boolean = Boolean(row.reminder_enabled);
   let inlineSubtasks: { id: string; title: string; completed: boolean }[] | undefined =
     Array.isArray(row.inline_subtasks) ? row.inline_subtasks : undefined;
+  const rawStructuredSubtasks = Array.isArray(row.subtasks) && row.subtasks.length > 0
+    ? row.subtasks
+    : inlineSubtasks;
+  const subtasks = normalizeSubtaskList(rawStructuredSubtasks, row.created_at);
+  if (!inlineSubtasks && subtasks.length > 0) {
+    inlineSubtasks = subtasks.map(({ id, title, completed }) => ({ id, title, completed }));
+  }
 
   let cleanNotes = row.notes ?? undefined;
 
   let isRoutine: boolean | undefined = undefined;
   let isRoutineActive: boolean | undefined = undefined;
   let lastCompletedDate: string | undefined = undefined;
+  let subtasksDate: string | undefined = undefined;
 
   if (row.notes) {
     if (row.notes.includes('[recur_parent:')) {
@@ -106,6 +116,13 @@ export function dbRowToTask(row: DbTaskRow): Task {
         cleanNotes = cleanNotes?.replace(/\[last_done:[^\]]+\]\s?/, '');
       }
     }
+    if (row.notes.includes('[subtasks_date:')) {
+      const match = row.notes.match(/\[subtasks_date:([^\]]+)\]/);
+      if (match) {
+        subtasksDate = match[1];
+        cleanNotes = cleanNotes?.replace(/\[subtasks_date:[^\]]+\]\s?/, '');
+      }
+    }
     if (cleanNotes) {
       cleanNotes = cleanNotes.trim() || undefined;
     }
@@ -146,6 +163,8 @@ export function dbRowToTask(row: DbTaskRow): Task {
     reminderTime,
     reminderEnabled,
     inlineSubtasks,
+    subtasks,
+    subtasksDate,
     isRoutine,
     isRoutineActive,
     lastCompletedDate,
@@ -190,7 +209,7 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
     row.completed_at = task.completedAt || null;
   }
   if (task.recurring !== undefined) row.recurring_rule = task.recurring || null;
-  
+
   // Combine notes and metadata tags
   let finalNotes = task.notes || '';
   if (task.parentRecurringId && !finalNotes.includes(`[recur_parent:${task.parentRecurringId}]`)) {
@@ -217,6 +236,9 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
   if (task.lastCompletedDate && !finalNotes.includes(`[last_done:${task.lastCompletedDate}]`)) {
     finalNotes = `[last_done:${task.lastCompletedDate}] ${finalNotes}`.trim();
   }
+  if (task.subtasksDate && !finalNotes.includes(`[subtasks_date:${task.subtasksDate}]`)) {
+    finalNotes = `[subtasks_date:${task.subtasksDate}] ${finalNotes}`.trim();
+  }
   row.notes = finalNotes || null;
 
   if (task.parentId !== undefined) row.parent_id = task.parentId || null;
@@ -229,7 +251,16 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
   if (task.reminderDate !== undefined) row.reminder_date = task.reminderDate || null;
   if (task.reminderTime !== undefined) row.reminder_time = task.reminderTime || null;
   if (task.reminderEnabled !== undefined) row.reminder_enabled = task.reminderEnabled;
-  if (task.inlineSubtasks !== undefined) row.inline_subtasks = task.inlineSubtasks;
+  if (task.subtasks !== undefined) {
+    const normalizedSubs = normalizeSubtaskList(task.subtasks, task.createdAt);
+    row.subtasks = normalizedSubs;
+    row.inline_subtasks = normalizedSubs.map(({ id, title, completed }) => ({ id, title, completed }));
+  } else if (task.inlineSubtasks !== undefined) {
+    row.inline_subtasks = task.inlineSubtasks;
+    row.subtasks = normalizeSubtaskList(task.inlineSubtasks, task.createdAt);
+  } else {
+    row.subtasks = [];
+  }
 
   return row;
 }
@@ -248,7 +279,20 @@ const EXTENSION_COLUMNS: ReadonlyArray<keyof DbTaskRow> = [
   'reminder_time',
   'reminder_enabled',
   'inline_subtasks',
+  'subtasks',
 ];
+
+function stripSubtasksColumn(payload: Partial<DbTaskRow>): Partial<DbTaskRow> {
+  if (!('subtasks' in payload)) return payload;
+  const stripped = { ...payload };
+  delete stripped.subtasks;
+  return stripped;
+}
+
+function isMissingSubtasksColumnError(error: { message?: string; code?: string }): boolean {
+  const msg = (error.message || '').toLowerCase();
+  return isMissingColumnError(error) && msg.includes('subtasks') && !msg.includes('inline_subtasks');
+}
 
 function isMissingColumnError(error: { message?: string; code?: string }): boolean {
   const msg = (error.message || '').toLowerCase();
@@ -315,6 +359,16 @@ export async function createCloudTask(
 
   if (error) {
     if (isMissingColumnError(error)) {
+      if (isMissingSubtasksColumnError(error) && 'subtasks' in insertPayload) {
+        const { data: subRetryData, error: subRetryError } = await supabase
+          .from('tasks')
+          .insert(stripSubtasksColumn(insertPayload))
+          .select()
+          .single();
+        if (!subRetryError && subRetryData) {
+          return dbRowToTask(subRetryData as DbTaskRow);
+        }
+      }
       const fallbackPayload = stripExtensionColumns(insertPayload);
       const { data: retryData, error: retryError } = await supabase
         .from('tasks')
@@ -353,6 +407,18 @@ export async function updateCloudTask(task: Task, userId: string): Promise<Task>
 
   if (error) {
     if (isMissingColumnError(error)) {
+      if (isMissingSubtasksColumnError(error) && 'subtasks' in updatePayload) {
+        const { data: subRetryData, error: subRetryError } = await supabase
+          .from('tasks')
+          .update(stripSubtasksColumn(updatePayload))
+          .eq('id', task.id)
+          .eq('user_id', verifiedUserId)
+          .select()
+          .single();
+        if (!subRetryError && subRetryData) {
+          return dbRowToTask(subRetryData as DbTaskRow);
+        }
+      }
       const fallbackPayload = stripExtensionColumns(updatePayload);
       const { data: retryData, error: retryError } = await supabase
         .from('tasks')
@@ -412,6 +478,14 @@ export async function batchUpsertCloudTasks(
     const { data, error } = await runQuery(rows);
     if (error) {
       if (isMissingColumnError(error)) {
+        if (isMissingSubtasksColumnError(error) && rows.some((r) => 'subtasks' in r)) {
+          const { data: subRetryData, error: subRetryError } = await runQuery(
+            rows.map(stripSubtasksColumn)
+          );
+          if (!subRetryError && subRetryData) {
+            return (subRetryData as DbTaskRow[]).map(dbRowToTask);
+          }
+        }
         const fallbackBatch = rows.map(stripExtensionColumns);
         const { data: retryData, error: retryError } = await runQuery(fallbackBatch);
         if (!retryError && retryData) {
@@ -587,7 +661,7 @@ export async function updateCloudTaskOrder(
 
 export function subscribeToUserTasks(userId: string, onChange: () => void): () => void {
   const supabase = getSupabase();
-  if (!supabase) return () => {};
+  if (!supabase) return () => { };
 
   const channel = supabase
     .channel(`realtime:tasks:${userId}`)
