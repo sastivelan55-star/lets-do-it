@@ -392,10 +392,7 @@ export function autoResetRoutineListsForDate(
     const hasCompletedSubtasks = subs.some((s) => s.completed);
     const trackedSubDate = task.subtasksDate || doneDate;
 
-    const needsTaskReset = Boolean(
-      (doneDate && doneDate !== targetDate) ||
-        (task.status === 'completed' && doneDate !== targetDate)
-    );
+    const needsTaskReset = Boolean(task.status === 'completed' && doneDate !== targetDate);
     const needsSubReset = Boolean(hasCompletedSubtasks && trackedSubDate && trackedSubDate !== targetDate);
 
     if (!needsTaskReset && !needsSubReset) return task;
@@ -409,7 +406,7 @@ export function autoResetRoutineListsForDate(
       ...task,
       status: needsTaskReset ? ('not-started' as const) : task.status,
       completedAt: needsTaskReset ? undefined : task.completedAt,
-      lastCompletedDate: needsTaskReset ? undefined : task.lastCompletedDate,
+      lastCompletedDate: needsTaskReset && task.lastCompletedDate !== targetDate ? undefined : task.lastCompletedDate,
       subtasks: resetSubs,
       inlineSubtasks: resetSubs.map(({ id, title, completed }) => ({ id, title, completed })),
       subtasksDate: needsSubReset ? targetDate : task.subtasksDate,

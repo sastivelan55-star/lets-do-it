@@ -330,7 +330,7 @@ describe('Multi-List Board — next-day auto-reset for isRoutineList lists', () 
     const sweptNormal = sweep.tasks.find((t) => t.id === 'normal-done')!;
     const sweptRoutine = sweep.tasks.find((t) => t.id === 'routine-list-item')!;
     expect(sweptNormal.status).toBe('completed');
-    expect(sweptRoutine.lastCompletedDate).toBeUndefined();
+    expect(isTaskCompletedForDate(sweptRoutine, lists, '2026-12-20')).toBe(false);
     expect(sweptRoutine.subtasks?.map((s) => s.completed)).toEqual([false, false]);
   });
 });

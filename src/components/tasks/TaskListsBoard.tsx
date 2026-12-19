@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
+import { upsertTaskCompletion } from '../../services/dailyCompletionService';
 import type { Task, TaskList } from '../../types';
 import { formatDate, today } from '../../utils/dates';
 import {
@@ -69,6 +71,7 @@ export default function TaskListsBoard({ searchQuery = '' }: TaskListsBoardProps
     deleteCompletedInList,
     deleteTaskList,
   } = useApp();
+  const { user } = useAuth();
 
   const isLight = settings.appearance?.theme === 'light' || settings.theme === 'light';
   const todayStr = currentDate || today();
@@ -292,22 +295,24 @@ export default function TaskListsBoard({ searchQuery = '' }: TaskListsBoardProps
   const handleToggleTaskDone = async (task: Task, currentlyDone: boolean) => {
     const nowIso = new Date().toISOString();
     const routineMode = isTaskInRoutineList(task, taskLists);
+    const nextDone = !currentlyDone;
     if (routineMode) {
       await updateTask({
         ...task,
-        lastCompletedDate: currentlyDone ? undefined : todayStr,
-        completedAt: currentlyDone ? undefined : nowIso,
+        lastCompletedDate: nextDone ? todayStr : undefined,
+        completedAt: nextDone ? nowIso : undefined,
         status: 'not-started',
         updatedAt: nowIso,
       });
     } else {
       await updateTask({
         ...task,
-        status: currentlyDone ? 'not-started' : 'completed',
-        completedAt: currentlyDone ? undefined : nowIso,
+        status: nextDone ? 'completed' : 'not-started',
+        completedAt: nextDone ? nowIso : undefined,
         updatedAt: nowIso,
       });
     }
+    upsertTaskCompletion(user?.id || 'guest', task.id, todayStr, nextDone).catch(() => {});
   };
 
   const handleToggleTaskStar = async (task: Task, e: React.MouseEvent) => {
