@@ -3,6 +3,7 @@ import type { NavSection } from '../App';
 export const SECTION_TITLES: Record<NavSection, string> = {
   home: 'Home',
   tasks: 'Tasks',
+  focus: 'Focus Timer',
   pulse: 'News',
   explore: 'News',
   notes: 'Notes',

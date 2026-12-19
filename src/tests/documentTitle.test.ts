@@ -7,6 +7,7 @@ describe('Dynamic Document Title', () => {
     const expectations: Array<[NavSection, string]> = [
       ['home', 'Home — Life OS'],
       ['tasks', 'Tasks — Life OS'],
+      ['focus', 'Focus Timer — Life OS'],
       ['pulse', 'News — Life OS'],
       ['explore', 'News — Life OS'],
       ['notes', 'Notes — Life OS'],

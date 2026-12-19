@@ -2,7 +2,7 @@
 // This module is UI-framework-agnostic. All DB interactions go here.
 
 import { openDB, type IDBPDatabase } from 'idb';
-import type { AppData, AppSettings, Task, RoadmapMilestone, Project, DailyRecord, ScheduleEntry, Note, UserUpload, TaskList } from '../types';
+import type { AppData, AppSettings, Task, RoadmapMilestone, Project, DailyRecord, ScheduleEntry, Note, UserUpload, TaskList, FocusSessionRecord } from '../types';
 import type { VaultResource } from '../types/vault';
 import { DEFAULT_LIFE_AREAS, DEFAULT_APPEARANCE, DEFAULT_AI_SETTINGS, DEFAULT_PERSONALIZATION } from '../types';
 import { getSupabase, ensureActiveSupabaseSession } from '../services/supabaseClient';
@@ -50,7 +50,7 @@ function dbRowToObject(row: any): any {
 }
 
 const DB_NAME = 'lifemap-db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 const STORES = {
   settings: 'settings',
@@ -68,6 +68,7 @@ const STORES = {
   weeklyReviews: 'weeklyReviews',
   uploads: 'uploads',
   vaultResources: 'vaultResources',
+  focusSessions: 'focusSessions',
 } as const;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
@@ -156,6 +157,13 @@ function getDB(): Promise<IDBPDatabase> {
         if (!db.objectStoreNames.contains(STORES.vaultResources)) {
           const vr = db.createObjectStore(STORES.vaultResources, { keyPath: 'id' });
           vr.createIndex('userId', 'userId');
+        }
+        // Focus timer sessions (offline-first analytics & streak storage)
+        if (!db.objectStoreNames.contains(STORES.focusSessions)) {
+          const fsStore = db.createObjectStore(STORES.focusSessions, { keyPath: 'id' });
+          fsStore.createIndex('localDate', 'localDate');
+          fsStore.createIndex('userId', 'userId');
+          fsStore.createIndex('completedAt', 'completedAt');
         }
       },
     });
@@ -468,6 +476,32 @@ export async function deleteFromStore(storeName: string, id: string): Promise<vo
 
     await supabase.from(tableName).delete().eq('id', id).eq('user_id', authCheck.userId);
   } catch {}
+}
+
+// ─── Focus Timer Sessions (IndexedDB Offline-First Store) ───────────────────
+
+export async function getAllFocusSessions(): Promise<FocusSessionRecord[]> {
+  if (typeof indexedDB === 'undefined') return [];
+  const db = await getDB();
+  const rows = (await db.getAll(STORES.focusSessions)) as FocusSessionRecord[];
+  return rows.sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+}
+
+export async function saveFocusSession(session: FocusSessionRecord): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  await db.put(STORES.focusSessions, session);
+}
+
+export async function saveFocusSessionsBatch(sessions: FocusSessionRecord[]): Promise<void> {
+  if (typeof indexedDB === 'undefined' || sessions.length === 0) return;
+  await saveManyLocalOnly(STORES.focusSessions, sessions);
+}
+
+export async function clearFocusSessions(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  await db.clear(STORES.focusSessions);
 }
 
 // ─── Daily / Weekly Checklist Persistence (Local storage with daily key) ─────

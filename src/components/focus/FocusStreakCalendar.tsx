@@ -127,6 +127,9 @@ export default function FocusStreakCalendar({
                           onMouseLeave={() => setHoveredCell(null)}
                           onFocus={() => setHoveredCell(cell)}
                           onBlur={() => setHoveredCell(null)}
+                          onClick={() =>
+                            setHoveredCell((prev) => (prev?.date === cell.date ? null : cell))
+                          }
                         />
                       );
                     })}

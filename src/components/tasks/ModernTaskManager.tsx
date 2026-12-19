@@ -21,8 +21,11 @@ import {
   ChevronDown,
   Target,
   LayoutGrid,
+  Timer,
+  Archive,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
+import FocusTimerSection from '../focus/FocusTimerSection';
 import { useApp } from '../../context/AppContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { Task, LifeArea, TaskPriority, CustomTaskList } from '../../types';
@@ -62,13 +65,15 @@ const PRIORITY_COLOR: Record<TaskPriority, string> = {
 };
 
 interface ModernTaskManagerProps {
-  onOpenTaskBuilderView?: () => void;
   onNavigateSection?: (section: string) => void;
+  onOpenRecycleBin?: () => void;
+  deletedCount?: number;
 }
 
 export default function ModernTaskManager({
-  onOpenTaskBuilderView,
-  onNavigateSection: _onNavigateSection,
+  onNavigateSection,
+  onOpenRecycleBin,
+  deletedCount = 0,
 }: ModernTaskManagerProps) {
   const {
     tasks,
@@ -89,15 +94,17 @@ export default function ModernTaskManager({
   const textSub = isLight ? '#475569' : '#94a3b8';
   const optionBg = isLight ? '#ffffff' : '#1e1438';
 
-  const [hubMode, setHubMode] = useState<'board' | 'classic'>(() => {
+  const [hubMode, setHubMode] = useState<'board' | 'classic' | 'focus'>(() => {
     try {
       const saved = localStorage.getItem(HUB_LAYOUT_KEY);
-      return saved === 'classic' ? 'classic' : 'board';
+      if (saved === 'classic') return 'classic';
+      if (saved === 'focus') return 'focus';
+      return 'board';
     } catch {
       return 'board';
     }
   });
-  const handleSelectHubMode = (nextMode: 'board' | 'classic') => {
+  const handleSelectHubMode = (nextMode: 'board' | 'classic' | 'focus') => {
     setHubMode(nextMode);
     try {
       localStorage.setItem(HUB_LAYOUT_KEY, nextMode);
@@ -508,6 +515,34 @@ export default function ModernTaskManager({
             <ListTodo size={13} />
             <span>Classic List</span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={hubMode === 'focus'}
+            onClick={() => handleSelectHubMode('focus')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 11px',
+              borderRadius: '8px',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              background:
+                hubMode === 'focus'
+                  ? isLight
+                    ? 'rgba(14, 165, 233, 0.14)'
+                    : 'linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(59, 130, 246, 0.22))'
+                  : 'transparent',
+              color: hubMode === 'focus' ? (isLight ? '#0284c7' : '#22d3ee') : textSub,
+            }}
+          >
+            <Timer size={13} />
+            <span>Focus Timer</span>
+          </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 220px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -555,29 +590,50 @@ export default function ModernTaskManager({
             </div>
           )}
 
-          {onOpenTaskBuilderView && (
+          {onOpenRecycleBin && (
             <button
               type="button"
-              onClick={onOpenTaskBuilderView}
+              onClick={onOpenRecycleBin}
+              title="Open Recycle Bin"
+              aria-label="Open Recycle Bin"
               style={{
-                background: 'rgba(236, 72, 153, 0.15)',
-                border: '1px solid rgba(236, 72, 153, 0.3)',
-                borderRadius: '8px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: isLight ? 'var(--bg-surface-2)' : 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid var(--border)',
+                borderRadius: '9px',
                 padding: '5px 10px',
-                color: '#ec4899',
-                fontSize: '0.72rem',
-                fontWeight: 700,
+                color: textSub,
+                fontSize: '0.74rem',
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
-              title="Switch to RPG Quest Board"
             >
-              RPG Mode
+              <Archive size={13} color="#f87171" />
+              <span>Recycle Bin</span>
+              {deletedCount > 0 && (
+                <span
+                  style={{
+                    fontSize: '0.66rem',
+                    fontWeight: 700,
+                    background: 'rgba(248, 113, 113, 0.16)',
+                    color: '#f87171',
+                    padding: '0 6px',
+                    borderRadius: '999px',
+                  }}
+                >
+                  {deletedCount}
+                </span>
+              )}
             </button>
           )}
         </div>
       </div>
 
-      {hubMode === 'board' ? (
+      {hubMode === 'focus' ? (
+        <FocusTimerSection onNavigateSection={onNavigateSection} />
+      ) : hubMode === 'board' ? (
         <TaskListsBoard searchQuery={searchQuery} />
       ) : (
     <div
@@ -611,25 +667,6 @@ export default function ModernTaskManager({
             <span style={{ fontSize: '0.9rem', fontWeight: 800, color: textMain, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <ListTodo size={18} color="#c084fc" /> Task Hub
             </span>
-            {onOpenTaskBuilderView && (
-              <button
-                type="button"
-                onClick={onOpenTaskBuilderView}
-                style={{
-                  background: 'rgba(236, 72, 153, 0.15)',
-                  border: '1px solid rgba(236, 72, 153, 0.3)',
-                  borderRadius: '6px',
-                  padding: '2px 6px',
-                  color: '#ec4899',
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-                title="Switch to RPG Quest Board"
-              >
-                RPG Mode
-              </button>
-            )}
           </div>
 
           {/* Primary Views */}
@@ -1059,26 +1096,6 @@ export default function ModernTaskManager({
                   <Plus size={12} />
                   <span>List</span>
                 </button>
-
-                {onOpenTaskBuilderView && (
-                  <button
-                    type="button"
-                    onClick={onOpenTaskBuilderView}
-                    style={{
-                      background: 'rgba(236, 72, 153, 0.15)',
-                      border: '1px solid rgba(236, 72, 153, 0.3)',
-                      borderRadius: '8px',
-                      padding: '3px 8px',
-                      color: '#ec4899',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                    title="Switch to RPG Quest Board"
-                  >
-                    RPG Mode
-                  </button>
-                )}
               </div>
             </div>
 

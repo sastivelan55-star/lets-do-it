@@ -38,7 +38,7 @@ import {
   playFocusCompletionChime,
   saveLocalFocusSettings,
   savePersistedTimerState,
-} from '../services/focusService';
+} from '../services/focusSessionService';
 
 const INSTANCE_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -173,6 +173,10 @@ export function useFocusTimer(lockedTask?: { id?: string; title?: string }) {
     let cancelled = false;
     setSessionsLoading(true);
     setSyncError(null);
+    setLastCompletedBanner(null);
+    setPendingConfirmation(null);
+    setSessions([]);
+    handledSessionKeysRef.current.clear();
 
     const saved = loadPersistedTimerState(userId);
     const baseState =
@@ -201,6 +205,21 @@ export function useFocusTimer(lockedTask?: { id?: string; title?: string }) {
       cancelled = true;
     };
   }, [userId]);
+
+  const selectFocusTask = useCallback(
+    (task: { id?: string; title?: string } | null) => {
+      const next: PersistedFocusTimerState = {
+        ...timerStateRef.current,
+        taskId: task?.id,
+        taskTitle: task?.title,
+        updatedAtMs: Date.now(),
+      };
+      setTimerState(next);
+      timerStateRef.current = next;
+      broadcastTimerUpdate(next);
+    },
+    [broadcastTimerUpdate]
+  );
 
   // Multi-tab BroadcastChannel listener so only one active instance governs ticks & completions
   useEffect(() => {
@@ -434,5 +453,6 @@ export function useFocusTimer(lockedTask?: { id?: string; title?: string }) {
     cancelPendingAction,
     updateFocusPreferences,
     dismissCompletedBanner,
+    selectFocusTask,
   };
 }

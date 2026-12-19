@@ -527,6 +527,7 @@ export interface FocusSessionRecord {
   userId?: string;
   sessionKey: string;
   mode: FocusMode;
+  durationMinutes?: number;
   plannedMinutes: number;
   durationSeconds: number;
   startedAt: string;   // ISO datetime

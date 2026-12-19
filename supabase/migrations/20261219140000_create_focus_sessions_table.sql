@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS public.focus_sessions (
     user_id          UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     session_key      TEXT NOT NULL,
     mode             TEXT NOT NULL CHECK (mode IN ('focus', 'short-break', 'long-break')),
+    duration_minutes INTEGER CHECK (duration_minutes IS NULL OR duration_minutes > 0),
     planned_minutes  INTEGER NOT NULL CHECK (planned_minutes > 0),
     duration_seconds INTEGER NOT NULL CHECK (duration_seconds > 0),
     started_at       TIMESTAMPTZ NOT NULL,

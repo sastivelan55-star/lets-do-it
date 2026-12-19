@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FocusSessionRecord } from '../types';
 import {
@@ -37,7 +39,7 @@ import {
   persistCompletedFocusSession,
   saveLocalFocusSessions,
   savePersistedTimerState,
-} from '../services/focusService';
+} from '../services/focusSessionService';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -387,5 +389,67 @@ describe('Focus persistence service, deduplication, leader lock & cloud fallback
     expect(res.savedToCloud).toBe(false);
     expect(res.error).toContain('Network offline');
     expect(loadLocalFocusSessions('user-3')).toHaveLength(1);
+  });
+
+  it('retries safely without duration_minutes when remote focus_sessions schema predates that column', async () => {
+    const upsertSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        error: {
+          code: 'PGRST204',
+          message: "Could not find the 'duration_minutes' column of 'focus_sessions' in the schema cache",
+        },
+      })
+      .mockResolvedValueOnce({ error: null });
+
+    mockGetSupabase.mockReturnValue({
+      from: (table: string) => (table === 'focus_sessions' ? { upsert: upsertSpy } : {}),
+    });
+    mockEnsureActiveSupabaseSession.mockResolvedValue({ valid: true, userId: 'user-4' });
+
+    const session = makeFocusSession({
+      userId: 'user-4',
+      sessionKey: 'compat-key-1',
+      durationMinutes: 25,
+    });
+
+    const res = await persistCompletedFocusSession(session, 'user-4');
+    expect(res.savedToCloud).toBe(true);
+    expect(upsertSpy).toHaveBeenCalledTimes(2);
+    expect(upsertSpy.mock.calls[0][0]).toHaveProperty('duration_minutes', 25);
+    expect(upsertSpy.mock.calls[1][0]).not.toHaveProperty('duration_minutes');
+  });
+});
+
+describe('Tasks cleanup & Focus Timer route architecture audit', () => {
+  it('removes legacy QUEST // ZERO and RPG tabs from TaskBuilderPage and ModernTaskManager', () => {
+    const rootDir = path.resolve(import.meta.dirname, '../..');
+    const taskPageSrc = fs.readFileSync(path.join(rootDir, 'src/pages/TaskBuilderPage.tsx'), 'utf8');
+    const taskManagerSrc = fs.readFileSync(
+      path.join(rootDir, 'src/components/tasks/ModernTaskManager.tsx'),
+      'utf8'
+    );
+
+    for (const forbidden of [
+      'QUEST // ZERO',
+      'HUNTER LICENSE',
+      'RAID ZONES',
+      'HUNTER STATUS',
+      'AWAKEN FOCUS',
+      'BOUNTIES',
+      'RPG Mode',
+    ]) {
+      expect(taskPageSrc).not.toContain(forbidden);
+      expect(taskManagerSrc).not.toContain(forbidden);
+    }
+
+    const focusSectionPath = path.join(rootDir, 'src/components/focus/FocusTimerSection.tsx');
+    const focusSqlPath = path.join(rootDir, 'supabase/focus_sessions.sql');
+    expect(fs.existsSync(focusSectionPath)).toBe(true);
+    expect(fs.existsSync(focusSqlPath)).toBe(true);
+    const focusSql = fs.readFileSync(focusSqlPath, 'utf8');
+    expect(focusSql).toContain('CREATE TABLE IF NOT EXISTS public.focus_sessions');
+    expect(focusSql).toContain('duration_minutes');
+    expect(focusSql).toContain('auth.uid() = user_id');
   });
 });

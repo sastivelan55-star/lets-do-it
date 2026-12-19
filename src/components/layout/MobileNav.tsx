@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard,
   ListTree,
+  Timer,
   FolderKanban,
   FileText,
   Rocket,
@@ -34,6 +35,7 @@ const PRIMARY_NAV: { id: NavSection; label: string; icon: React.ReactNode }[] = 
 
 // Sections accessible from the "More" drawer
 const MORE_NAV: { id: NavSection; label: string; icon: React.ReactNode }[] = [
+  { id: 'focus',     label: 'Focus Timer',     icon: <Timer size={19} /> },
   { id: 'notes',     label: 'Notes',           icon: <FileText size={19} /> },
   { id: 'vault',     label: 'Digital Vault',   icon: <FileBox size={19} /> },
   { id: 'groceries', label: 'Grocery List',    icon: <ShoppingCart size={19} /> },
@@ -42,6 +44,7 @@ const MORE_NAV: { id: NavSection; label: string; icon: React.ReactNode }[] = [
 ];
 
 const MORE_SECTION_IDS: NavSection[] = [
+  'focus',
   'notes',
   'vault',
   'groceries',

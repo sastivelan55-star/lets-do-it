@@ -2,6 +2,7 @@ import React from 'react';
 import {
   LayoutDashboard,
   ListTree,
+  Timer,
   FileText,
   FolderKanban,
   Rocket,
@@ -30,6 +31,7 @@ interface SidebarProps {
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ReactNode }[] = [
   { id: 'home',       label: 'Home',         icon: <LayoutDashboard size={17} /> },
   { id: 'tasks',      label: 'Tasks',        icon: <ListTree size={17} /> },
+  { id: 'focus',      label: 'Focus',        icon: <Timer size={17} /> },
   { id: 'pulse',      label: 'News',         icon: <Globe size={17} /> },
   { id: 'notes',      label: 'Notes',        icon: <FileText size={17} /> },
   { id: 'vault',      label: 'Vault',        icon: <FileBox size={17} /> },

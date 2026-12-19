@@ -211,6 +211,24 @@ export interface ReconcileTimerResult {
   completedSession: FocusSessionRecord | null;
 }
 
+export function generateFocusSessionUuid(): string {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /**
  * Reconciles a persisted timer state against `nowMs` (handling refreshes and background tabs).
  * Emits a completed FocusSessionRecord once when `endAtMs` has elapsed.
@@ -238,13 +256,15 @@ export function reconcileTimerCompletion(
   const completedDate = new Date(endMs);
   const localDate = format(completedDate, 'yyyy-MM-dd');
   const sessionKey = createFocusSessionKey(state.mode, startMs, state.durationSeconds);
+  const durationMinutes = Math.max(1, Math.round(state.durationSeconds / 60));
 
   const completedSession: FocusSessionRecord = {
-    id: `fs-${sessionKey}`,
+    id: generateFocusSessionUuid(),
     userId,
     sessionKey,
     mode: state.mode,
-    plannedMinutes: Math.max(1, Math.round(state.durationSeconds / 60)),
+    durationMinutes,
+    plannedMinutes: durationMinutes,
     durationSeconds: state.durationSeconds,
     startedAt: new Date(startMs).toISOString(),
     completedAt: completedDate.toISOString(),
@@ -280,9 +300,20 @@ export function mergeFocusSessions(
     const key = item.sessionKey || item.id;
     if (!key) continue;
     const localDate = resolveSessionLocalDate(item);
+    const resolvedMinutes =
+      typeof item.durationMinutes === 'number' && Number.isFinite(item.durationMinutes) && item.durationMinutes > 0
+        ? Math.round(item.durationMinutes)
+        : Math.max(1, Math.round((item.durationSeconds || item.plannedMinutes * 60 || 1500) / 60));
+    const resolvedSeconds =
+      typeof item.durationSeconds === 'number' && Number.isFinite(item.durationSeconds) && item.durationSeconds > 0
+        ? Math.round(item.durationSeconds)
+        : resolvedMinutes * 60;
     byKey.set(key, {
       ...item,
       sessionKey: key,
+      durationMinutes: resolvedMinutes,
+      plannedMinutes: item.plannedMinutes || resolvedMinutes,
+      durationSeconds: resolvedSeconds,
       localDate,
     });
   }

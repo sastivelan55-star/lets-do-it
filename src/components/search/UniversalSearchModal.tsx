@@ -14,6 +14,7 @@ import {
   Globe,
   FileBox,
   ShoppingCart,
+  Timer,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -87,13 +88,24 @@ export default function UniversalSearchModal({
     {
       id: 'nav-tasks',
       type: 'navigation',
-      title: 'Tasks Builder',
-      subtitle: 'Unlimited hierarchical task tree, subtask nesting, and recycle bin',
+      title: 'Tasks Hub & Multi-List Board',
+      subtitle: 'Task lists, nested subtasks, daily routines, and recycle bin',
       icon: <ListTree size={15} color="#38bdf8" />,
       color: '#38bdf8',
       destination: 'tasks',
       badge: 'Destination',
       action: () => { onNavigate('tasks'); onClose(); },
+    },
+    {
+      id: 'nav-focus',
+      type: 'navigation',
+      title: 'Focus Timer & Streak Calendar',
+      subtitle: 'Deep work Pomodoro countdown, yearly focus heatmap, and daily progress',
+      icon: <Timer size={15} color="#22d3ee" />,
+      color: '#22d3ee',
+      destination: 'focus',
+      badge: 'Destination',
+      action: () => { onNavigate('focus'); onClose(); },
     },
     {
       id: 'nav-pulse',

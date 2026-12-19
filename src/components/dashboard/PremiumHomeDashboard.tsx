@@ -35,6 +35,7 @@ import {
   Trash2,
   MoreVertical,
   Target,
+  Timer,
   X,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
@@ -1043,6 +1044,22 @@ export default function PremiumHomeDashboard({
                     {deletedTasks.length}
                   </span>
                 </button>
+                {onNavigateSection && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => onNavigateSection('focus')}
+                    title="Open Focus Timer & Yearly Streak Calendar"
+                    style={{
+                      color: '#22d3ee',
+                      borderColor: 'rgba(34, 211, 238, 0.35)',
+                      background: 'rgba(34, 211, 238, 0.1)',
+                    }}
+                  >
+                    <Timer size={12} />
+                    <span>Focus Timer</span>
+                  </button>
+                )}
               </div>
             </div>
 

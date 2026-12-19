@@ -17,6 +17,7 @@ const RescheduleSheetModal = React.lazy(() => import('./components/notifications
 const KeyboardShortcutsModal = React.lazy(() => import('./components/common/KeyboardShortcutsModal'));
 const HomePage = React.lazy(() => import('./pages/HomePage'));
 const TaskBuilderPage = React.lazy(() => import('./pages/TaskBuilderPage'));
+const FocusTimerSection = React.lazy(() => import('./components/focus/FocusTimerSection'));
 const UniversalSearchModal = React.lazy(() => import('./components/search/UniversalSearchModal'));
 const QuickCaptureModal = React.lazy(() => import('./components/quickCapture/QuickCaptureModal'));
 const FloatingAiAssistant = React.lazy(() => import('./components/ai/FloatingAiAssistant'));
@@ -64,6 +65,7 @@ function RouteLoadingFallback() {
 export type NavSection =
   | 'home'
   | 'tasks'
+  | 'focus'
   | 'pulse'
   | 'notes'
   | 'vault'
@@ -80,6 +82,7 @@ export type NavSection =
 const VALID_SECTIONS: ReadonlySet<NavSection> = new Set([
   'home',
   'tasks',
+  'focus',
   'pulse',
   'notes',
   'vault',
@@ -298,6 +301,7 @@ function AppContent() {
         const chordMap: Record<string, NavSection> = {
           h: 'home',
           t: 'tasks',
+          f: 'focus',
           n: 'pulse',
           v: 'vault',
           p: 'projects',
@@ -338,6 +342,11 @@ function AppContent() {
       />
     ),
     tasks: <TaskBuilderPage onNavigateSection={(sec) => setSection(sec as NavSection)} />,
+    focus: (
+      <div className="page-container" style={{ maxWidth: '1680px' }}>
+        <FocusTimerSection onNavigateSection={(sec) => setSection(sec as NavSection)} />
+      </div>
+    ),
     pulse: <PulseFlowPage />,
     notes: <KnowledgePage initialTab="notes" />,
     projects: <ProjectsPage />,
