@@ -380,7 +380,7 @@ function AppContent() {
         id="main-content"
         role="main"
         tabIndex={-1}
-        style={{ maxWidth: '100vw', overflowX: 'hidden', boxSizing: 'border-box', width: '100%' }}
+        style={{ maxWidth: '100%', overflowX: 'hidden', boxSizing: 'border-box' }}
       >
         <TopBar
           onOpenSearch={() => setIsSearchOpen(true)}

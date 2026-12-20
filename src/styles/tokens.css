@@ -99,6 +99,7 @@
   /* ─── Light Baseline Palette (Overridden by .dark & Presets) ─────────────── */
   --bg-base:          #f8fafc;
   --bg-sidebar:       #ffffff;
+  --bg-card:          #ffffff;
   --bg-surface:       #ffffff;
   --bg-surface-2:     #f1f5f9;
   --bg-elevated:      #ffffff;
@@ -177,6 +178,7 @@
 [data-theme-mode="dark"] {
   --bg-base:          #090d16;
   --bg-sidebar:       #0c111d;
+  --bg-card:          #111827;
   --bg-surface:       #111827;
   --bg-surface-2:     #161f30;
   --bg-elevated:      #151d2e;
@@ -238,6 +240,7 @@
 [data-theme-preset="clean-light"] {
   --bg-base:          #f8fafc;
   --bg-sidebar:       #ffffff;
+  --bg-card:          #ffffff;
   --bg-surface:       #ffffff;
   --bg-surface-2:     #f1f5f9;
   --bg-elevated:      #ffffff;

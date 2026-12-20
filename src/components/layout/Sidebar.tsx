@@ -58,10 +58,11 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
   const pendingTasksCount = tasks.filter((t) => !t.isDeleted && t.status !== 'completed').length;
   const showSidebarDeco = settings.personalization?.sidebarDecorationEnabled !== false;
   const displayName = settings.displayName || (user?.email ? user.email.split('@')[0] : 'Workspace');
+  const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
 
   return (
     <aside
-      className="sidebar flex flex-col"
+      className={`sidebar flex flex-col${collapsed ? ' is-collapsed' : ''}${isLight ? ' is-light' : ''}`}
       style={{
         width: collapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
         minWidth: collapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
