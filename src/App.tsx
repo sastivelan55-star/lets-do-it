@@ -9,6 +9,11 @@ import AppUpdateToast from './components/common/AppUpdateToast';
 import ErrorToast from './components/common/ErrorToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { getDocumentTitle } from './utils/documentTitle';
+import {
+  loadSidebarCollapsed,
+  saveSidebarCollapsed,
+  shouldToggleSidebarShortcut,
+} from './utils/sidebarUtils';
 
 // Lazy-loaded routes & global overlays to keep initial JS bundle fast & lean
 const AuthPage = React.lazy(() => import('./components/auth/AuthPage'));
@@ -212,7 +217,14 @@ function AppContent() {
     }
     return 'home';
   });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => loadSidebarCollapsed());
+  const toggleSidebar = React.useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      saveSidebarCollapsed(next);
+      return next;
+    });
+  }, []);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
@@ -274,6 +286,13 @@ function AppContent() {
         return;
       }
 
+      // Ctrl+B or Cmd+B: toggle sidebar rail (ignored when typing inside fields/editors)
+      if (shouldToggleSidebarShortcut(e)) {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const isTyping =
         Boolean(target) &&
@@ -331,7 +350,7 @@ function AppContent() {
       window.removeEventListener('keydown', handleKeyDown);
       if (gChordTimerRef.current) window.clearTimeout(gChordTimerRef.current);
     };
-  }, [isShortcutsOpen]);
+  }, [isShortcutsOpen, toggleSidebar]);
 
   const PAGE_MAP: Record<NavSection, React.ReactNode> = {
     home: (
@@ -370,7 +389,7 @@ function AppContent() {
           active={section}
           onNavigate={setSection}
           collapsed={sidebarCollapsed}
-          onToggle={() => setSidebarCollapsed((v) => !v)}
+          onToggle={toggleSidebar}
         />
       )}
 

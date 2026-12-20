@@ -139,8 +139,18 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
               type="button"
               className={`sidebar-nav-item${activeItem ? ' is-active' : ''}${collapsed ? ' is-collapsed' : ''}`}
               onClick={() => onNavigate(item.id)}
-              data-tooltip={collapsed ? item.label : undefined}
-              aria-label={item.label}
+              data-tooltip={
+                collapsed
+                  ? item.id === 'tasks' && pendingTasksCount > 0
+                    ? `${item.label} (${pendingTasksCount})`
+                    : item.label
+                  : undefined
+              }
+              aria-label={
+                item.id === 'tasks' && pendingTasksCount > 0
+                  ? `${item.label} (${pendingTasksCount} pending)`
+                  : item.label
+              }
               aria-current={activeItem ? 'page' : undefined}
             >
               <span className="sidebar-nav-icon">{item.icon}</span>
@@ -153,6 +163,12 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
 
               {!collapsed && item.id === 'tasks' && pendingTasksCount > 0 && (
                 <span className="sidebar-count-badge">{pendingTasksCount}</span>
+              )}
+
+              {collapsed && item.id === 'tasks' && pendingTasksCount > 0 && (
+                <span className="sidebar-count-mini" aria-hidden="true">
+                  {pendingTasksCount > 99 ? '99+' : pendingTasksCount}
+                </span>
               )}
             </button>
           );
@@ -230,7 +246,9 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
         type="button"
         className="sidebar-collapse"
         onClick={onToggle}
+        title={collapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
         aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-expanded={!collapsed}
       >
         {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
       </button>

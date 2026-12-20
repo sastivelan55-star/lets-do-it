@@ -8,6 +8,7 @@ export interface KeyboardShortcutsModalProps {
 
 const SHORTCUT_CHORDS = [
   { keys: 'Ctrl + K / ⌘K', desc: 'Open Command & Search Palette' },
+  { keys: 'Ctrl + B / ⌘B', desc: 'Expand / Collapse Sidebar Rail' },
   { keys: 'g then h', desc: 'Navigate to Home Dashboard' },
   { keys: 'g then t', desc: 'Navigate to Tasks' },
   { keys: 'g then n', desc: 'Navigate to News' },
