@@ -10,6 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
+  Sun,
+  Moon,
   CloudOff,
   RefreshCw,
   AlertCircle,
@@ -43,7 +45,7 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: React.ReactNode }[] = [
 
 export default function Sidebar({ active, onNavigate, collapsed, onToggle }: SidebarProps) {
   const { user, signOut, isGuest } = useAuth();
-  const { syncStatus, tasks, settings } = useApp();
+  const { syncStatus, tasks, settings, updateSettings } = useApp();
 
   // Map legacy routes to current items
   const isItemActive = (id: NavSection): boolean => {
@@ -59,6 +61,21 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
   const showSidebarDeco = settings.personalization?.sidebarDecorationEnabled !== false;
   const displayName = settings.displayName || (user?.email ? user.email.split('@')[0] : 'Workspace');
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
+  const accountSubtitle = user ? 'Cloud Active' : 'Offline Mode';
+
+  const handleToggleTheme = async () => {
+    const nextTheme = isLight ? 'dark' : 'light';
+    const currentPreset = settings.appearance?.themePreset;
+    const nextDarkPreset = currentPreset && currentPreset !== 'clean-light' ? currentPreset : 'purple-fantasy';
+    await updateSettings({
+      theme: nextTheme,
+      appearance: {
+        ...settings.appearance,
+        theme: nextTheme,
+        themePreset: nextTheme === 'light' ? 'clean-light' : nextDarkPreset,
+      },
+    });
+  };
 
   return (
     <aside
@@ -182,11 +199,17 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
         </div>
       )}
 
-      {/* User profile & Sign Out */}
+      {/* User profile, Theme Toggle & Sign Out */}
       <div className={`sidebar-account${collapsed ? ' is-collapsed' : ''}`}>
         {!collapsed ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0, overflow: 'hidden' }}>
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              title={`${displayName} · Account & Settings`}
+              aria-label={`${displayName} (${accountSubtitle})`}
+              className="sidebar-profile-trigger"
+            >
               <div className="sidebar-avatar">
                 {settings.avatarUrl || settings.profileAvatar ? (
                   <img
@@ -209,35 +232,75 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                   }}
-                  title={settings.displayName || user?.email || 'User'}
                 >
                   {displayName}
                 </p>
                 <p style={{ margin: 0, fontSize: 'var(--text-2xs)', color: 'var(--text-secondary)' }}>
-                  {user ? 'Cloud Active' : 'Offline Mode'}
+                  {accountSubtitle}
                 </p>
               </div>
+            </button>
+            <div className="sidebar-footer-actions">
+              <button
+                type="button"
+                onClick={() => void handleToggleTheme()}
+                title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+                aria-label={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+                className="sidebar-icon-btn"
+              >
+                {isLight ? <Moon size={15} /> : <Sun size={15} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => signOut()}
+                title="Sign Out"
+                aria-label="Sign Out"
+                className="sidebar-icon-btn"
+              >
+                <LogOut size={15} />
+              </button>
             </div>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              data-tooltip={`${displayName} (${accountSubtitle})`}
+              aria-label={`User profile: ${displayName} (${accountSubtitle})`}
+              className="sidebar-avatar-btn"
+            >
+              <span className="sidebar-avatar">
+                {settings.avatarUrl || settings.profileAvatar ? (
+                  <img
+                    src={settings.avatarUrl || settings.profileAvatar}
+                    alt={displayName}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  displayName[0].toUpperCase()
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleToggleTheme()}
+              data-tooltip={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+              aria-label={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+              className="sidebar-icon-btn"
+            >
+              {isLight ? <Moon size={15} /> : <Sun size={15} />}
+            </button>
             <button
               type="button"
               onClick={() => signOut()}
-              title="Sign Out"
+              data-tooltip="Sign Out"
               aria-label="Sign Out"
-              className="btn btn-ghost btn-icon"
+              className="sidebar-icon-btn"
             >
               <LogOut size={15} />
             </button>
           </>
-        ) : (
-          <button
-            type="button"
-            onClick={() => signOut()}
-            title="Sign Out"
-            aria-label="Sign Out"
-            className="btn btn-ghost btn-icon"
-          >
-            <LogOut size={15} />
-          </button>
         )}
       </div>
 
@@ -246,7 +309,8 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
         type="button"
         className="sidebar-collapse"
         onClick={onToggle}
-        title={collapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
+        data-tooltip={collapsed ? 'Expand sidebar (Ctrl+B)' : undefined}
+        title={!collapsed ? 'Collapse sidebar (Ctrl+B)' : undefined}
         aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         aria-expanded={!collapsed}
       >

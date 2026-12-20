@@ -105,6 +105,13 @@ describe('Sidebar Expanding / Collapsing Rail', () => {
     expect(tokensCss).toContain('--sidebar-collapsed: 68px;');
     expect(indexCss).toContain('220ms cubic-bezier(0.2, 0, 0, 1)');
     expect(indexCss).toContain('.sidebar-count-mini');
+    expect(indexCss).toContain('.sidebar:not(.is-collapsed) [data-tooltip]::after');
+    expect(indexCss).toContain('.sidebar-account.is-collapsed');
     expect(sidebarSrc).toContain('sidebar-count-mini');
+    expect(sidebarSrc).toContain('aria-current={activeItem ? \'page\' : undefined}');
+    expect(sidebarSrc).toContain('aria-expanded={!collapsed}');
+    expect(sidebarSrc).toContain('Expand sidebar (Ctrl+B)');
+    expect(sidebarSrc).toContain('sidebar-avatar-btn');
+    expect(sidebarSrc).toContain('Switch to Dark Mode');
   });
 });
