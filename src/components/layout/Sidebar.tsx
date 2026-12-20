@@ -12,6 +12,7 @@ import {
   LogOut,
   Sun,
   Moon,
+  X,
   CloudOff,
   RefreshCw,
   AlertCircle,
@@ -28,6 +29,9 @@ interface SidebarProps {
   onNavigate: (section: NavSection) => void;
   collapsed: boolean;
   onToggle: () => void;
+  mobileDrawer?: boolean;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ReactNode }[] = [
@@ -43,9 +47,18 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: React.ReactNode }[] = [
   { id: 'settings',   label: 'Settings',     icon: <Settings size={17} /> },
 ];
 
-export default function Sidebar({ active, onNavigate, collapsed, onToggle }: SidebarProps) {
+export default function Sidebar({
+  active,
+  onNavigate,
+  collapsed,
+  onToggle,
+  mobileDrawer = false,
+  mobileOpen = false,
+  onCloseMobile,
+}: SidebarProps) {
   const { user, signOut, isGuest } = useAuth();
   const { syncStatus, tasks, settings, updateSettings } = useApp();
+  const effectiveCollapsed = mobileDrawer ? false : collapsed;
 
   // Map legacy routes to current items
   const isItemActive = (id: NavSection): boolean => {
@@ -79,14 +92,27 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
 
   return (
     <aside
-      className={`sidebar flex flex-col${collapsed ? ' is-collapsed' : ''}${isLight ? ' is-light' : ''}`}
-      style={{
-        width: collapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
-        minWidth: collapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
-      }}
+      id={mobileDrawer ? 'mobile-sidebar-drawer' : undefined}
+      role={mobileDrawer ? 'dialog' : undefined}
+      aria-modal={mobileDrawer && mobileOpen ? true : undefined}
+      aria-label={mobileDrawer ? 'Navigation menu' : undefined}
+      aria-hidden={mobileDrawer && !mobileOpen ? true : undefined}
+      className={`sidebar flex flex-col${effectiveCollapsed ? ' is-collapsed' : ''}${isLight ? ' is-light' : ''}${mobileDrawer ? ' is-mobile-drawer' : ''}${mobileDrawer && mobileOpen ? ' is-open' : ''}`}
+      style={
+        mobileDrawer
+          ? {
+              width: '272px',
+              minWidth: '272px',
+              maxWidth: 'calc(100vw - 44px)',
+            }
+          : {
+              width: effectiveCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
+              minWidth: effectiveCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
+            }
+      }
     >
       {/* Brand Header */}
-      <div className={`sidebar-brand-header${collapsed ? ' is-collapsed' : ''}`}>
+      <div className={`sidebar-brand-header${effectiveCollapsed ? ' is-collapsed' : ''}`}>
         <div className="sidebar-brand" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
             <ellipse
@@ -103,16 +129,27 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
             <circle cx="18.6" cy="7.4" r="1.7" fill="rgba(255,255,255,0.8)" />
           </svg>
         </div>
-        {!collapsed && (
-          <div className="sidebar-brand-copy">
+        {!effectiveCollapsed && (
+          <div className="sidebar-brand-copy" style={{ flex: 1 }}>
             <div className="sidebar-brand-name">Orbit</div>
             <div className="sidebar-brand-sub">Focus · Execute · Grow</div>
           </div>
         )}
+        {mobileDrawer && onCloseMobile && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close navigation menu"
+            title="Close navigation menu"
+            className="sidebar-icon-btn sidebar-mobile-close-btn"
+          >
+            <X size={16} />
+          </button>
+        )}
       </div>
 
       {/* Sync Status Strip */}
-      {!collapsed && syncStatus !== 'synced' && (
+      {!effectiveCollapsed && syncStatus !== 'synced' && (
         <div
           className="sidebar-sync-strip"
           style={{
@@ -147,17 +184,17 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
       )}
 
       {/* Primary navigation */}
-      <nav className={`sidebar-nav${collapsed ? ' is-collapsed' : ''}`} aria-label="Primary navigation">
+      <nav className={`sidebar-nav${effectiveCollapsed ? ' is-collapsed' : ''}`} aria-label="Primary navigation">
         {NAV_ITEMS.map((item) => {
           const activeItem = isItemActive(item.id);
           return (
             <button
               key={item.id}
               type="button"
-              className={`sidebar-nav-item${activeItem ? ' is-active' : ''}${collapsed ? ' is-collapsed' : ''}`}
+              className={`sidebar-nav-item${activeItem ? ' is-active' : ''}${effectiveCollapsed ? ' is-collapsed' : ''}`}
               onClick={() => onNavigate(item.id)}
               data-tooltip={
-                collapsed
+                effectiveCollapsed
                   ? item.id === 'tasks' && pendingTasksCount > 0
                     ? `${item.label} (${pendingTasksCount})`
                     : item.label
@@ -172,17 +209,17 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
             >
               <span className="sidebar-nav-icon">{item.icon}</span>
 
-              {!collapsed && (
+              {!effectiveCollapsed && (
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left' }}>
                   {item.label}
                 </span>
               )}
 
-              {!collapsed && item.id === 'tasks' && pendingTasksCount > 0 && (
+              {!effectiveCollapsed && item.id === 'tasks' && pendingTasksCount > 0 && (
                 <span className="sidebar-count-badge">{pendingTasksCount}</span>
               )}
 
-              {collapsed && item.id === 'tasks' && pendingTasksCount > 0 && (
+              {effectiveCollapsed && item.id === 'tasks' && pendingTasksCount > 0 && (
                 <span className="sidebar-count-mini" aria-hidden="true">
                   {pendingTasksCount > 99 ? '99+' : pendingTasksCount}
                 </span>
@@ -193,15 +230,15 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
       </nav>
 
       {/* Optional workspace note */}
-      {!collapsed && showSidebarDeco && (
+      {!effectiveCollapsed && showSidebarDeco && (
         <div className="sidebar-encouragement">
           <div className="sidebar-brand-mark">Stay focused · Make progress</div>
         </div>
       )}
 
       {/* User profile, Theme Toggle & Sign Out */}
-      <div className={`sidebar-account${collapsed ? ' is-collapsed' : ''}`}>
-        {!collapsed ? (
+      <div className={`sidebar-account${effectiveCollapsed ? ' is-collapsed' : ''}`}>
+        {!effectiveCollapsed ? (
           <>
             <button
               type="button"
@@ -304,18 +341,20 @@ export default function Sidebar({ active, onNavigate, collapsed, onToggle }: Sid
         )}
       </div>
 
-      {/* Collapse toggle */}
-      <button
-        type="button"
-        className="sidebar-collapse"
-        onClick={onToggle}
-        data-tooltip={collapsed ? 'Expand sidebar (Ctrl+B)' : undefined}
-        title={!collapsed ? 'Collapse sidebar (Ctrl+B)' : undefined}
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        aria-expanded={!collapsed}
-      >
-        {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-      </button>
+      {/* Collapse toggle (desktop rail only) */}
+      {!mobileDrawer && (
+        <button
+          type="button"
+          className="sidebar-collapse"
+          onClick={onToggle}
+          data-tooltip={effectiveCollapsed ? 'Expand sidebar (Ctrl+B)' : undefined}
+          title={!effectiveCollapsed ? 'Collapse sidebar (Ctrl+B)' : undefined}
+          aria-label={effectiveCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!effectiveCollapsed}
+        >
+          {effectiveCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+        </button>
+      )}
     </aside>
   );
 }

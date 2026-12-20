@@ -1,4 +1,5 @@
 import {
+  Menu,
   Search,
   Zap,
   WifiOff,
@@ -15,6 +16,8 @@ interface TopBarProps {
   onOpenQuickCapture: () => void;
   onNavigate: (section: NavSection) => void;
   activeSection: NavSection;
+  onOpenMobileMenu?: () => void;
+  mobileMenuOpen?: boolean;
 }
 
 const SECTION_LABELS: Partial<Record<NavSection, string>> = {
@@ -38,6 +41,8 @@ export default function TopBar({
   onOpenQuickCapture,
   onNavigate,
   activeSection,
+  onOpenMobileMenu,
+  mobileMenuOpen = false,
 }: TopBarProps) {
   const { user } = useAuth();
   const { settings, updateSettings, isOnline, syncStatus } = useApp();
@@ -69,8 +74,22 @@ export default function TopBar({
 
   return (
     <header className="top-bar app-topbar">
-      {/* Left: Active Section Indicator & Global Search Trigger */}
+      {/* Left: Mobile Drawer Trigger, Active Section Indicator & Global Search Trigger */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flex: 1, maxWidth: '520px', minWidth: 0 }}>
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            className="topbar-ctrl-btn topbar-hamburger-btn"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-sidebar-drawer"
+            title="Open navigation menu"
+          >
+            <Menu size={17} />
+          </button>
+        )}
+
         {activeSection !== 'home' && SECTION_LABELS[activeSection] ? (
           <div className="topbar-section-label hidden sm:inline-flex">
             {SECTION_LABELS[activeSection]}

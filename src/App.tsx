@@ -8,6 +8,7 @@ import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
 import AppUpdateToast from './components/common/AppUpdateToast';
 import ErrorToast from './components/common/ErrorToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import { useEscapeKey } from './hooks/useEscapeKey';
 import { getDocumentTitle } from './utils/documentTitle';
 import {
   loadSidebarCollapsed,
@@ -226,6 +227,7 @@ function AppContent() {
     });
   }, []);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -256,11 +258,32 @@ function AppContent() {
     }
   }, [section, pendingTasksCount]);
 
+  useEscapeKey(isMobile && mobileDrawerOpen, () => setMobileDrawerOpen(false));
+
   useEffect(() => {
-    const handler = () => setIsMobile(window.innerWidth < 768);
+    const handler = () => {
+      const small = window.innerWidth < 768;
+      setIsMobile(small);
+      if (!small) {
+        setMobileDrawerOpen(false);
+      }
+    };
     window.addEventListener('resize', handler);
     return () => window.removeEventListener('resize', handler);
   }, []);
+
+  // Lock background page scrolling while the mobile slide-over drawer is open
+  useEffect(() => {
+    if (!isMobile || !mobileDrawerOpen || typeof document === 'undefined') return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isMobile, mobileDrawerOpen]);
 
   // Global event listeners for search command palette, quick capture, and navigation
   useEffect(() => {
@@ -271,6 +294,7 @@ function AppContent() {
       const parsed = parseValidSection(custom.detail);
       if (parsed) {
         setSection(parsed);
+        setMobileDrawerOpen(false);
       }
     };
 
@@ -381,9 +405,12 @@ function AppContent() {
   };
 
   return (
-    <div className="app-layout" style={{ maxWidth: '100vw', overflowX: 'hidden', boxSizing: 'border-box', width: '100%' }}>
+    <div
+      className={`app-layout${isMobile && mobileDrawerOpen ? ' is-drawer-open' : ''}`}
+      style={{ maxWidth: '100vw', overflowX: 'hidden', boxSizing: 'border-box', width: '100%' }}
+    >
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      {/* Sidebar — desktop only (exact 7 destinations) */}
+      {/* Desktop floating rail (>= 768px) */}
       {!isMobile && (
         <Sidebar
           active={section}
@@ -391,6 +418,29 @@ function AppContent() {
           collapsed={sidebarCollapsed}
           onToggle={toggleSidebar}
         />
+      )}
+
+      {/* Mobile slide-over overlay drawer (< 768px) */}
+      {isMobile && (
+        <>
+          <div
+            className={`mobile-sidebar-backdrop${mobileDrawerOpen ? ' is-open' : ''}`}
+            onClick={() => setMobileDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <Sidebar
+            active={section}
+            onNavigate={(next) => {
+              setSection(next);
+              setMobileDrawerOpen(false);
+            }}
+            collapsed={false}
+            onToggle={() => setMobileDrawerOpen(false)}
+            mobileDrawer
+            mobileOpen={mobileDrawerOpen}
+            onCloseMobile={() => setMobileDrawerOpen(false)}
+          />
+        </>
       )}
 
       {/* Main content */}
@@ -406,6 +456,8 @@ function AppContent() {
           onOpenQuickCapture={() => setIsQuickCaptureOpen(true)}
           onNavigate={setSection}
           activeSection={section}
+          onOpenMobileMenu={isMobile ? () => setMobileDrawerOpen(true) : undefined}
+          mobileMenuOpen={mobileDrawerOpen}
         />
         <div className="route-transition" key={section}>
           <ErrorBoundary resetKey={section}>

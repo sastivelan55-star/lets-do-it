@@ -109,9 +109,36 @@ describe('Sidebar Expanding / Collapsing Rail', () => {
     expect(indexCss).toContain('.sidebar-account.is-collapsed');
     expect(sidebarSrc).toContain('sidebar-count-mini');
     expect(sidebarSrc).toContain('aria-current={activeItem ? \'page\' : undefined}');
-    expect(sidebarSrc).toContain('aria-expanded={!collapsed}');
+    expect(sidebarSrc).toContain('aria-expanded={!effectiveCollapsed}');
     expect(sidebarSrc).toContain('Expand sidebar (Ctrl+B)');
     expect(sidebarSrc).toContain('sidebar-avatar-btn');
     expect(sidebarSrc).toContain('Switch to Dark Mode');
+  });
+
+  it('provides a 272px mobile slide-over drawer with blur backdrop, Escape/resize/route dismissal, and scroll lock', () => {
+    const rootDir = path.resolve(import.meta.dirname, '../..');
+    const appSrc = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');
+    const topBarSrc = fs.readFileSync(path.join(rootDir, 'src/components/layout/TopBar.tsx'), 'utf8');
+    const sidebarSrc = fs.readFileSync(path.join(rootDir, 'src/components/layout/Sidebar.tsx'), 'utf8');
+    const indexCss = fs.readFileSync(path.join(rootDir, 'src/index.css'), 'utf8');
+
+    expect(topBarSrc).toContain('topbar-hamburger-btn');
+    expect(topBarSrc).toContain('aria-label="Open navigation menu"');
+    expect(topBarSrc).toContain('aria-controls="mobile-sidebar-drawer"');
+
+    expect(sidebarSrc).toContain('is-mobile-drawer');
+    expect(sidebarSrc).toContain("width: '272px'");
+    expect(sidebarSrc).toContain('Close navigation menu');
+
+    expect(appSrc).toContain('useEscapeKey(isMobile && mobileDrawerOpen');
+    expect(appSrc).toContain("document.body.style.overflow = 'hidden'");
+    expect(appSrc).toContain("document.documentElement.style.overflow = 'hidden'");
+    expect(appSrc).toContain('is-drawer-open');
+    expect(appSrc).toContain('mobile-sidebar-backdrop');
+
+    expect(indexCss).toContain('.mobile-sidebar-backdrop');
+    expect(indexCss).toContain('backdrop-filter: blur(4px)');
+    expect(indexCss).toContain('transform: translateX(-100%)');
+    expect(indexCss).toContain('.sidebar.is-mobile-drawer.is-open');
   });
 });

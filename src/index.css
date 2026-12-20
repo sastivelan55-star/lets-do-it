@@ -276,8 +276,94 @@ table, pre, code { max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar {
+  .sidebar,
+  .mobile-sidebar-backdrop,
+  .sidebar.is-mobile-drawer {
     transition: none;
+  }
+}
+
+/* ─── Mobile Slide-Over Overlay Drawer (< 768px) ─────────────────────────── */
+.mobile-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: var(--bg-backdrop, rgba(2, 6, 23, 0.56));
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 220ms cubic-bezier(0.2, 0, 0, 1),
+              visibility 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.mobile-sidebar-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.sidebar.is-mobile-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  z-index: 121;
+  border-radius: 0 20px 20px 0;
+  border-left: none;
+  background: linear-gradient(165deg, rgba(10, 17, 34, 0.96), rgba(14, 22, 46, 0.94));
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--bg-sidebar) 94%, rgba(10, 17, 34, 0.96)),
+    color-mix(in srgb, var(--bg-surface) 92%, rgba(14, 22, 46, 0.94))
+  );
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+              visibility 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sidebar.is-mobile-drawer.is-light,
+[data-theme-mode="light"] .sidebar.is-mobile-drawer,
+[data-theme-preset="clean-light"] .sidebar.is-mobile-drawer {
+  background: var(--bg-card, #ffffff);
+  background: color-mix(in srgb, var(--bg-card, #ffffff) 96%, transparent);
+}
+
+.sidebar.is-mobile-drawer.is-open {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+  box-shadow: var(--shadow-lg);
+}
+
+.sidebar.is-mobile-drawer .sidebar-brand-header {
+  border-radius: 0 20px 0 0;
+  padding-right: var(--space-3);
+}
+
+.app-layout.is-drawer-open .route-transition,
+.app-layout.is-drawer-open .task-builder-page-scroll {
+  overflow: hidden !important;
+  touch-action: none;
+}
+
+.topbar-hamburger-btn {
+  display: inline-flex;
+}
+
+@media (min-width: 768px) {
+  .topbar-hamburger-btn,
+  .mobile-sidebar-backdrop,
+  .sidebar.is-mobile-drawer {
+    display: none !important;
   }
 }
 
