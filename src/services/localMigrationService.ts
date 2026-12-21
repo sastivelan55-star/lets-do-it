@@ -40,7 +40,7 @@ function markMigratedForSession(userId: string): void {
       set.push(userId);
       sessionStorage.setItem(MIGRATED_USERS_KEY, JSON.stringify(set));
     }
-  } catch {}
+  } catch { }
 }
 
 export interface MigrationSummary {

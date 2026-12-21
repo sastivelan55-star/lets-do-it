@@ -229,7 +229,7 @@ function persistAuthState(u: User | null, _s: Session | null) {
     } else {
       localStorage.removeItem(LIFEOS_AUTH_USER_KEY);
     }
-  } catch {}
+  } catch { }
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -691,7 +691,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const continueAsGuest = useCallback(() => {
     try {
       localStorage.setItem(LIFEOS_GUEST_MODE_KEY, 'true');
-    } catch {}
+    } catch { }
     persistAuthState(null, null);
     setIsGuest(true);
     setUser(null);

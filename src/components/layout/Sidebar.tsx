@@ -35,16 +35,16 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ReactNode }[] = [
-  { id: 'home',       label: 'Home',         icon: <LayoutDashboard size={17} /> },
-  { id: 'tasks',      label: 'Tasks',        icon: <ListTree size={17} /> },
-  { id: 'focus',      label: 'Focus',        icon: <Timer size={17} /> },
-  { id: 'pulse',      label: 'News',         icon: <Globe size={17} /> },
-  { id: 'notes',      label: 'Notes',        icon: <FileText size={17} /> },
-  { id: 'vault',      label: 'Vault',        icon: <FileBox size={17} /> },
-  { id: 'groceries',  label: 'Grocery List', icon: <ShoppingCart size={17} /> },
-  { id: 'projects',   label: 'Projects',     icon: <FolderKanban size={17} /> },
-  { id: 'roadmap',    label: 'Roadmap',      icon: <Rocket size={17} /> },
-  { id: 'settings',   label: 'Settings',     icon: <Settings size={17} /> },
+  { id: 'home', label: 'Home', icon: <LayoutDashboard size={17} /> },
+  { id: 'tasks', label: 'Tasks', icon: <ListTree size={17} /> },
+  { id: 'focus', label: 'Focus', icon: <Timer size={17} /> },
+  { id: 'pulse', label: 'News', icon: <Globe size={17} /> },
+  { id: 'notes', label: 'Notes', icon: <FileText size={17} /> },
+  { id: 'vault', label: 'Vault', icon: <FileBox size={17} /> },
+  { id: 'groceries', label: 'Grocery List', icon: <ShoppingCart size={17} /> },
+  { id: 'projects', label: 'Projects', icon: <FolderKanban size={17} /> },
+  { id: 'roadmap', label: 'Roadmap', icon: <Rocket size={17} /> },
+  { id: 'settings', label: 'Settings', icon: <Settings size={17} /> },
 ];
 
 export default function Sidebar({
@@ -101,14 +101,14 @@ export default function Sidebar({
       style={
         mobileDrawer
           ? {
-              width: '272px',
-              minWidth: '272px',
-              maxWidth: 'calc(100vw - 44px)',
-            }
+            width: '272px',
+            minWidth: '272px',
+            maxWidth: 'calc(100vw - 44px)',
+          }
           : {
-              width: effectiveCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
-              minWidth: effectiveCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
-            }
+            width: effectiveCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
+            minWidth: effectiveCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)',
+          }
       }
     >
       {/* Brand Header */}
