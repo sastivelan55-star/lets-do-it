@@ -1,4 +1,4 @@
-const CACHE_NAME = 'life-os-shell-v4';
+const CACHE_NAME = 'life-os-shell-v5';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-72.png'];
 
 self.addEventListener('install', (event) => {
@@ -24,7 +24,17 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
+  const url = new URL(event.request.url);
+  if (
+    event.request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.includes('/node_modules/')
+  ) {
+    return;
+  }
 
   if (event.request.mode === 'navigate') {
     event.respondWith(

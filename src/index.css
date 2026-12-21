@@ -283,6 +283,8 @@ pre {
 .sidebar {
   position: relative;
   z-index: var(--z-drawer);
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-width);
   background: var(--bg-sidebar);
   border: var(--border-width) solid var(--border);
   transition: width 220ms cubic-bezier(0.2, 0, 0, 1),
@@ -295,7 +297,13 @@ pre {
   flex-shrink: 0;
 }
 
+.sidebar:not(.is-collapsed):not(.is-mobile-drawer) {
+  overflow: hidden;
+}
+
 .sidebar.is-collapsed {
+  width: var(--sidebar-collapsed);
+  min-width: var(--sidebar-collapsed);
   overflow: visible;
 }
 
@@ -305,12 +313,12 @@ pre {
     height: calc(100vh - 24px);
     height: calc(100dvh - 24px);
     border-radius: 20px;
-    background: linear-gradient(165deg, rgba(10, 17, 34, 0.88), rgba(14, 22, 46, 0.84));
+    background: linear-gradient(165deg, rgba(16, 24, 48, 0.86), rgba(14, 21, 42, 0.78));
     background: linear-gradient(165deg,
-        color-mix(in srgb, var(--bg-sidebar) 88%, rgba(10, 17, 34, 0.9)),
-        color-mix(in srgb, var(--bg-surface) 80%, rgba(14, 22, 46, 0.84)));
-    backdrop-filter: blur(18px) saturate(140%);
+        color-mix(in srgb, var(--bg-surface) 88%, rgba(20, 28, 56, 0.72)),
+        color-mix(in srgb, var(--bg-sidebar) 84%, rgba(12, 18, 38, 0.68)));
     -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
     border: 1px solid var(--border);
     box-shadow:
       0 16px 40px rgba(2, 6, 23, 0.55),
@@ -324,8 +332,10 @@ pre {
   [data-theme-preset="clean-light"] .sidebar,
   .sidebar.is-light {
     background: var(--bg-card, #ffffff);
-    background: color-mix(in srgb, var(--bg-card, #ffffff) 92%, transparent);
-    border: 1px solid rgba(15, 23, 42, 0.13);
+    background: color-mix(in srgb, var(--bg-card, #ffffff) 90%, rgba(255, 255, 255, 0.72));
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--border);
     box-shadow:
       0 12px 32px rgba(15, 23, 42, 0.08),
       0 2px 8px rgba(15, 23, 42, 0.05),
@@ -347,10 +357,10 @@ pre {
 .mobile-sidebar-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 10010;
   background: var(--bg-backdrop, rgba(2, 6, 23, 0.56));
-  backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -372,15 +382,15 @@ pre {
   height: 100vh;
   height: 100dvh;
   margin: 0;
-  z-index: 121;
+  z-index: 10011;
   border-radius: 0 20px 20px 0;
   border-left: none;
-  background: linear-gradient(165deg, rgba(10, 17, 34, 0.96), rgba(14, 22, 46, 0.94));
+  background: linear-gradient(165deg, rgba(16, 24, 48, 0.96), rgba(14, 21, 42, 0.94));
   background: linear-gradient(165deg,
-      color-mix(in srgb, var(--bg-sidebar) 94%, rgba(10, 17, 34, 0.96)),
-      color-mix(in srgb, var(--bg-surface) 92%, rgba(14, 22, 46, 0.94)));
-  backdrop-filter: blur(18px) saturate(140%);
+      color-mix(in srgb, var(--bg-surface) 95%, rgba(16, 24, 48, 0.92)),
+      color-mix(in srgb, var(--bg-sidebar) 94%, rgba(12, 18, 38, 0.92)));
   -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
   transform: translateX(-100%);
   visibility: hidden;
   pointer-events: none;
@@ -415,6 +425,8 @@ pre {
 
 .topbar-hamburger-btn {
   display: inline-flex;
+  flex-shrink: 0;
+  border-color: var(--border-strong);
 }
 
 @media (min-width: 768px) {
@@ -439,7 +451,8 @@ pre {
 }
 
 .sidebar-brand-header.is-collapsed {
-  padding: var(--space-3) 0;
+  padding: var(--space-2_5) 0;
+  min-height: 48px;
   justify-content: center;
 }
 
@@ -496,6 +509,7 @@ pre {
 
 .sidebar-nav {
   flex: 1;
+  min-height: 0;
   padding: var(--space-3) var(--space-2);
   overflow-y: auto;
   overflow-x: hidden;
@@ -505,6 +519,7 @@ pre {
 }
 
 .sidebar-nav.is-collapsed {
+  padding: var(--space-2);
   overflow: visible;
 }
 
@@ -545,6 +560,7 @@ pre {
 .sidebar-nav-item.is-collapsed {
   justify-content: center;
   padding: 0;
+  min-height: 34px;
   overflow: visible;
 }
 
@@ -688,10 +704,10 @@ pre {
 }
 
 .sidebar-account.is-collapsed {
-  padding: var(--space-2_5) var(--space-1);
+  padding: var(--space-2) var(--space-1);
   flex-direction: column;
   justify-content: center;
-  gap: var(--space-1_5);
+  gap: 4px;
   overflow: visible;
 }
 
@@ -1008,6 +1024,11 @@ pre {
 .sidebar.is-collapsed [data-tooltip]:hover::after,
 .sidebar.is-collapsed [data-tooltip]:focus-visible::after {
   left: calc(100% + 14px);
+}
+
+.sidebar-account.is-collapsed [data-tooltip]:hover::after,
+.sidebar-account.is-collapsed [data-tooltip]:focus-visible::after {
+  left: calc(100% + 22px);
 }
 
 .sidebar:not(.is-collapsed) [data-tooltip]::after {
@@ -2817,6 +2838,17 @@ body,
   }
 }
 
+@media (max-width: 420px) {
+  .topbar-actions {
+    gap: 4px !important;
+  }
+
+  .topbar-actions .badge {
+    padding: 2px 6px !important;
+    font-size: 0.6875rem !important;
+  }
+}
+
 @media (max-width: 360px) {
 
   .topbar-capture-btn,
@@ -2893,13 +2925,19 @@ body,
 }
 
 /* Floating AI Assistant (Nova AI) Mobile Positioning */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .nova-floating-trigger {
     bottom: calc(76px + env(safe-area-inset-bottom, 10px)) !important;
     right: 16px !important;
     width: 52px !important;
     height: 52px !important;
     z-index: 9990 !important;
+  }
+
+  .app-layout.is-drawer-open .nova-floating-trigger,
+  .app-layout.is-drawer-open .nova-floating-minimized {
+    z-index: 50 !important;
+    pointer-events: none;
   }
 
   .nova-floating-minimized {
@@ -2924,7 +2962,7 @@ body,
 }
 
 /* Universal Page Container Mobile Spacing */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 
   .page-container,
   .composite-content,

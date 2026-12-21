@@ -379,4 +379,20 @@ describe('Sidebar Navigation UI, Collapsed Tooltips, Mobile Drawer & Theme Contr
     expect(indexCss).toContain('box-shadow: 0 2px 12px var(--accent-ring);');
     expect(indexCss).toContain('.sidebar-nav-item:focus-visible');
   });
+
+  it('wires dynamic --sidebar-width on app-layout and elevates mobile drawer above floating widgets', () => {
+    const rootDir = path.resolve(import.meta.dirname, '../..');
+    const appTsx = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');
+    const indexCss = fs.readFileSync(path.join(rootDir, 'src/index.css'), 'utf8');
+    const mainTsx = fs.readFileSync(path.join(rootDir, 'src/main.tsx'), 'utf8');
+
+    expect(appTsx).toContain("'--sidebar-width': activeSidebarWidth");
+    expect(appTsx).toContain("sidebarCollapsed\n      ? '68px'\n      : '248px'");
+    expect(appTsx).toContain("window.matchMedia('(max-width: 767px)')");
+    expect(indexCss).toContain('width: var(--sidebar-width);');
+    expect(indexCss).toContain('z-index: 10010;');
+    expect(indexCss).toContain('z-index: 10011;');
+    expect(indexCss).toContain('.app-layout.is-drawer-open .nova-floating-trigger');
+    expect(mainTsx).toContain('if (import.meta.env.PROD)');
+  });
 });

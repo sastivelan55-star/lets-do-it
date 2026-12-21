@@ -29,9 +29,16 @@ try {
   // ignore
 }
 
-// Register the app shell so the installed app can load after its first visit,
-// including when the device is temporarily offline, and surface update notifications.
-registerAppServiceWorker();
+// Only register the offline/push Service Worker in production builds; in local dev,
+// actively unregister any old service worker so UI & CSS edits reflect immediately.
+if (import.meta.env.PROD) {
+  registerAppServiceWorker();
+} else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+    .catch(() => {});
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

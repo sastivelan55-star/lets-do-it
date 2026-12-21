@@ -226,7 +226,13 @@ function AppContent() {
       return next;
     });
   }, []);
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+      return window.matchMedia('(max-width: 767px)').matches;
+    }
+    return window.innerWidth < 768;
+  });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
@@ -261,15 +267,28 @@ function AppContent() {
   useEscapeKey(isMobile && mobileDrawerOpen, () => setMobileDrawerOpen(false));
 
   useEffect(() => {
-    const handler = () => {
-      const small = window.innerWidth < 768;
+    const mediaQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(max-width: 767px)')
+        : null;
+    const syncViewport = () => {
+      const small = mediaQuery ? mediaQuery.matches : window.innerWidth < 768;
       setIsMobile(small);
       if (!small) {
         setMobileDrawerOpen(false);
       }
     };
-    window.addEventListener('resize', handler);
-    return () => window.removeEventListener('resize', handler);
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    if (mediaQuery && typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', syncViewport);
+    }
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      if (mediaQuery && typeof mediaQuery.removeEventListener === 'function') {
+        mediaQuery.removeEventListener('change', syncViewport);
+      }
+    };
   }, []);
 
   // Lock background page scrolling while the mobile slide-over drawer is open
@@ -404,10 +423,23 @@ function AppContent() {
     groceries: <GroceryPage />,
   };
 
+  const activeSidebarWidth = isMobile
+    ? '0px'
+    : sidebarCollapsed
+      ? '68px'
+      : '248px';
+
   return (
     <div
-      className={`app-layout${isMobile && mobileDrawerOpen ? ' is-drawer-open' : ''}`}
-      style={{ maxWidth: '100vw', overflowX: 'hidden', boxSizing: 'border-box', width: '100%' }}
+      className={`app-layout${!isMobile && sidebarCollapsed ? ' is-sidebar-collapsed' : ''}${isMobile && mobileDrawerOpen ? ' is-drawer-open' : ''}`}
+      data-sidebar-collapsed={String(!isMobile && sidebarCollapsed)}
+      style={{
+        '--sidebar-width': activeSidebarWidth,
+        maxWidth: '100vw',
+        overflowX: 'hidden',
+        boxSizing: 'border-box',
+        width: '100%',
+      } as React.CSSProperties}
     >
       <a className="skip-link" href="#main-content">Skip to main content</a>
       {/* Desktop floating rail (>= 768px) */}
