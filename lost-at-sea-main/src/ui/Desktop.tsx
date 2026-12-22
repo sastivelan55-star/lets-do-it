@@ -113,6 +113,16 @@ const DOCK: { name: AppName; label: string; running?: boolean }[] = [
   { name: 'settings', label: 'Settings' },
 ];
 
+// This is intentionally created outside React rendering so a bubble burst
+// keeps its shape while the dock re-renders.
+const TRASH_BUBBLES = Array.from({ length: 9 }, (_, index) => ({
+  id: index,
+  left: 8 + Math.random() * 24,
+  size: 3 + Math.random() * 6,
+  delay: index * 0.12,
+  drift: (Math.random() - 0.5) * 20,
+}));
+
 export function Dock({
   onApp,
   trashFill,
@@ -148,7 +158,6 @@ export function Dock({
       setTimeout(() => (el.style.transition = ''), 260);
     }
   };
-  const bubbles = Array.from({ length: 9 }, (_, i) => i);
   return (
     <div className="dock-wrap">
       <div className="dock" ref={dockRef} onPointerMove={onMove} onPointerLeave={onLeave}>
@@ -188,15 +197,15 @@ export function Dock({
           <TrashIcon size={54} uid="-dock" fill={trashFill} />
           {bubbleKey > 0 && (
             <div className="trash-bubbles" key={bubbleKey}>
-              {bubbles.map((b) => (
+              {TRASH_BUBBLES.map((bubble) => (
                 <i
-                  key={b}
+                  key={bubble.id}
                   style={{
-                    left: `${8 + Math.random() * 24}px`,
-                    width: `${3 + Math.random() * 6}px`,
-                    height: `${3 + Math.random() * 6}px`,
-                    animationDelay: `${b * 0.12}s`,
-                    ['--dx' as string]: `${(Math.random() - 0.5) * 20}px`,
+                    left: `${bubble.left}px`,
+                    width: `${bubble.size}px`,
+                    height: `${bubble.size}px`,
+                    animationDelay: `${bubble.delay}s`,
+                    ['--dx' as string]: `${bubble.drift}px`,
                   }}
                 />
               ))}

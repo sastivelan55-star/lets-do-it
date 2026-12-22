@@ -1010,7 +1010,7 @@ export class Engine {
     const pv = this.world.velocityAt(b, ax, ay);
     const m = b.mass;
     const jx = (m * (dvx - pv.x) * 0.45) / PX;
-    const jy = (m * (dvy - pv.y) * 0.45 - this.gEff.y * m * this.fixed * 0) / PX;
+    const jy = (m * (dvy - pv.y) * 0.45) / PX;
     // hold against gravity and buoyancy
     b.rb.applyImpulseAtPoint({ x: jx, y: jy }, { x: ax / PX, y: ay / PX }, true);
     b.rb.setAngvel(b.rb.angvel() * 0.92, true);
