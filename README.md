@@ -103,7 +103,7 @@ Life OS solves the fragmentation of using multiple disconnected apps for tasks, 
 - **Icons**: Lucide React
 - **Date Handling**: `date-fns` v4
 - **Backend Service (News)**: Python 3.10+, FastAPI, SQLite, Uvicorn
-- **Testing**: Vitest 5 (25 test suites, 235 passing tests)
+- **Testing**: Vitest 5 (58 test files, 410 passing tests)
 - **Linter**: Oxlint
 
 ---

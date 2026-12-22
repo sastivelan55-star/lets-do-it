@@ -1623,6 +1623,31 @@ label {
   margin: 0 auto var(--space-4);
 }
 
+/* Quick Capture is opened frequently, so keep its compositing path lean. */
+.quick-capture-backdrop {
+  background: rgba(8, 12, 24, 0.72);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  will-change: opacity;
+  animation: quickCaptureBackdropIn 120ms ease-out both;
+}
+
+.quick-capture-box {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  will-change: opacity, transform;
+  animation: quickCaptureBoxIn 120ms ease-out both;
+}
+
+@keyframes quickCaptureBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes quickCaptureBoxIn {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
 @media (min-width: 640px) {
   .modal-box::before {
     display: none;

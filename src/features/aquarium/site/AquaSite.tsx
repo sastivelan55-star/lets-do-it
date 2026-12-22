@@ -227,14 +227,8 @@ export const AquaSite = forwardRef<HTMLDivElement, { layout: string; unit: numbe
                 <span>3:12</span>
               </div>
               <div className="aq-ctrl">
-                <button aria-label="Previous">
-                  <Glyph name="prev" />
-                </button>
                 <button className="aq-play" aria-label={playing ? 'Pause' : 'Play'} onClick={onPlay} data-play="1">
                   <Glyph name={playing ? 'pause' : 'play'} />
-                </button>
-                <button aria-label="Next">
-                  <Glyph name="next" />
                 </button>
               </div>
             </div>

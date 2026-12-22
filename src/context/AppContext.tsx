@@ -1683,7 +1683,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ── Tasks Operations (with Optimistic UI + Server Rollback) ──────────────
   const addTask = useCallback(
     async (taskData: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>): Promise<Task> => {
-      setSyncStatus('syncing');
       setError(null);
 
       const assigned = taskData.scheduledDate || taskData.targetDate || taskData.dueDate || today();
@@ -1708,40 +1707,63 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         plannedStartTime: startTime,
       };
 
-      if (user && isConfigured) {
+      // Create a UUID up front so the optimistic local item and cloud row
+      // share the same primary key. This makes retries and cross-tab sync
+      // idempotent while keeping capture interactions off the network path.
+      const timestamp = nowISO();
+      const task: Task = {
+        ...enrichedData,
+        id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `task-${Date.now()}-${nanoid(8)}`,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+
+      // Optimistic state is deliberately synchronous: the caller can close
+      // its UI immediately, while IndexedDB and Supabase finish in the background.
+      allTasksRef.current = [task, ...allTasksRef.current];
+      setAllTasks((prev) => [task, ...prev]);
+      setSyncStatus(user && isConfigured ? 'syncing' : 'offline');
+
+      void (async () => {
         try {
-          const savedTask = await createCloudTask(enrichedData, user.id);
-          const fullSaved: Task = {
-            ...savedTask,
-            targetDate: savedTask.targetDate || savedTask.dueDate || assigned,
-            dueDate: savedTask.dueDate || assigned,
-          };
-          setAllTasks((prev) => [fullSaved, ...prev]);
-          await saveTask(fullSaved).catch(() => { });
-          setSyncStatus('synced');
-          broadcastSync('tasks');
-          return fullSaved;
-        } catch (err: unknown) {
+          await saveTask(task);
+        } catch (err) {
+          allTasksRef.current = allTasksRef.current.filter((item) => item.id !== task.id);
+          setAllTasks((prev) => prev.filter((item) => item.id !== task.id));
           setSyncStatus('error');
-          logSafeError('Create Task', err);
-          const msg = formatSafeErrorMessage(err, 'Failed to create cloud task');
+          const msg = formatSafeErrorMessage(err, 'Failed to save task locally');
           setError(msg);
-          throw err;
+          notifyErrorToast(msg);
+          return;
         }
-      } else {
-        // Offline / Guest Mode
-        const task: Task = {
-          ...enrichedData,
-          id: nanoid(),
-          createdAt: nowISO(),
-          updatedAt: nowISO(),
-        };
-        await saveTask(task);
-        setAllTasks((prev) => [task, ...prev]);
-        setSyncStatus('offline');
+
+        if (user && isConfigured) {
+          try {
+            const savedTask = await createCloudTask(task, user.id);
+            const fullSaved: Task = {
+              ...savedTask,
+              targetDate: savedTask.targetDate || savedTask.dueDate || assigned,
+              dueDate: savedTask.dueDate || assigned,
+            };
+            allTasksRef.current = allTasksRef.current.map((item) =>
+              item.id === task.id ? fullSaved : item
+            );
+            setAllTasks((prev) => prev.map((item) => (item.id === task.id ? fullSaved : item)));
+            await saveTask(fullSaved).catch(() => {});
+            setSyncStatus('synced');
+          } catch (err) {
+            // The local record is durable, so retain it and let normal resync
+            // recover cloud persistence when connectivity returns.
+            logSafeError('Create Task (queued for resync)', err);
+            setSyncStatus('offline');
+          }
+        }
         broadcastSync('tasks');
-        return task;
-      }
+      })();
+
+      return task;
     },
     [user, isConfigured, broadcastSync]
   );
@@ -2839,37 +2861,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ── Notes Operations (with Optimistic UI + Server Rollback) ──────────────
   const addNote = useCallback(
     async (noteData: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>): Promise<Note> => {
-      setSyncStatus('syncing');
       setError(null);
+      const timestamp = nowISO();
+      const note: Note = {
+        ...noteData,
+        id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `note-${Date.now()}-${nanoid(8)}`,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
 
-      if (user && isConfigured) {
+      setNotes((prev) => [note, ...prev]);
+      setSyncStatus(user && isConfigured ? 'syncing' : 'offline');
+
+      void (async () => {
         try {
-          const savedNote = await createCloudNote(noteData, user.id);
-          setNotes((prev) => [savedNote, ...prev]);
-          await saveNote(savedNote).catch(() => { });
-          setSyncStatus('synced');
-          broadcastSync('notes');
-          return savedNote;
-        } catch (err: unknown) {
+          await saveNote(note);
+        } catch (err) {
+          setNotes((prev) => prev.filter((item) => item.id !== note.id));
           setSyncStatus('error');
-          logSafeError('Create Note', err);
-          const msg = formatSafeErrorMessage(err, 'Failed to create cloud note');
+          const msg = formatSafeErrorMessage(err, 'Failed to save note locally');
           setError(msg);
-          throw err;
+          notifyErrorToast(msg);
+          return;
         }
-      } else {
-        const note: Note = {
-          ...noteData,
-          id: nanoid(),
-          createdAt: nowISO(),
-          updatedAt: nowISO(),
-        };
-        await saveNote(note);
-        setNotes((prev) => [note, ...prev]);
-        setSyncStatus('offline');
+
+        if (user && isConfigured) {
+          try {
+            const savedNote = await createCloudNote(note, user.id);
+            setNotes((prev) => prev.map((item) => (item.id === note.id ? savedNote : item)));
+            await saveNote(savedNote).catch(() => {});
+            setSyncStatus('synced');
+          } catch (err) {
+            logSafeError('Create Note (queued for resync)', err);
+            setSyncStatus('offline');
+          }
+        }
         broadcastSync('notes');
-        return note;
-      }
+      })();
+
+      return note;
     },
     [user, isConfigured, broadcastSync]
   );

@@ -10,13 +10,17 @@ import {
   resetAiRateLimits,
   MAX_AI_RAW_PAYLOAD_CHARS,
 } from '../../api/ai';
-import { applyCorsToNodeResponse } from '../../api/_lib/cors';
+import { applyCorsToNodeResponse, getAllowedCorsOrigins } from '../../api/_lib/cors';
 import pushSubscribeHandler from '../../api/push-subscribe';
 import notificationsHistoryHandler from '../../api/notifications/history';
 import rpgProgressionHandler from '../../api/rpg/progression';
 import completeNotificationHandler from '../../api/tasks/complete-from-notification';
 import sendRemindersHandler from '../../api/cron/send-reminders';
 import { sanitizeExternalUrl } from '../utils/urlSanitizer';
+
+function getRuntimeEnv(): Record<string, string | undefined> {
+  return (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
+}
 
 describe('API Security Hardening (Part 2)', () => {
   beforeEach(() => {
@@ -73,6 +77,25 @@ describe('API Security Hardening (Part 2)', () => {
         expect(aiOpt.headers['Access-Control-Allow-Origin']).toBe(trustedOrigin);
         expect(aiOpt.headers['Access-Control-Allow-Methods']).toBe('GET, POST, OPTIONS');
         expect(aiOpt.headers['Access-Control-Allow-Headers']).toBe('Content-Type, Authorization');
+      }
+    });
+
+    it('allows only configured custom HTTPS origins and the active Vercel deployment', () => {
+      const env = getRuntimeEnv();
+      const previousAppOrigin = env.APP_ORIGIN;
+      const previousVercelUrl = env.VERCEL_URL;
+      try {
+        env.APP_ORIGIN = 'https://app.example.com, http://not-secure.example.com, invalid-url';
+        env.VERCEL_URL = 'life-os-preview-123.vercel.app';
+
+        const origins = getAllowedCorsOrigins();
+        expect(origins.has('https://app.example.com')).toBe(true);
+        expect(origins.has('https://life-os-preview-123.vercel.app')).toBe(true);
+        expect(origins.has('http://not-secure.example.com')).toBe(false);
+        expect(resolveAllowedCorsOrigin('https://app.example.com')).toBe('https://app.example.com');
+      } finally {
+        if (previousAppOrigin === undefined) delete env.APP_ORIGIN; else env.APP_ORIGIN = previousAppOrigin;
+        if (previousVercelUrl === undefined) delete env.VERCEL_URL; else env.VERCEL_URL = previousVercelUrl;
       }
     });
 

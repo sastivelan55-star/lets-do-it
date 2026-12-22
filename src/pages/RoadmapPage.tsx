@@ -518,9 +518,14 @@ function MilestoneCard({
         </span>
 
         <button
+          type="button"
           className="btn btn-ghost btn-icon btn-sm"
           style={{ color: 'var(--text-muted)' }}
           aria-label={isExpanded ? 'Collapse month' : 'Expand month'}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle();
+          }}
         >
           {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </button>

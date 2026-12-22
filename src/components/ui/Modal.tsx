@@ -9,9 +9,19 @@ interface ModalProps {
   title: string;
   children: ReactNode;
   maxWidth?: string;
+  backdropClassName?: string;
+  boxClassName?: string;
 }
 
-export default function Modal({ isOpen = true, onClose, title, children, maxWidth = '560px' }: ModalProps) {
+export default function Modal({
+  isOpen = true,
+  onClose,
+  title,
+  children,
+  maxWidth = '560px',
+  backdropClassName = '',
+  boxClassName = '',
+}: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -63,13 +73,13 @@ export default function Modal({ isOpen = true, onClose, title, children, maxWidt
 
   const modalNode = (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop ${backdropClassName}`.trim()}
       role="presentation"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
         ref={dialogRef}
-        className="modal-box"
+        className={`modal-box ${boxClassName}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

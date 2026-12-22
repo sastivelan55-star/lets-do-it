@@ -210,12 +210,9 @@ export async function updateCloudProject(project: Project, userId: string): Prom
 
   try {
     const payload = projectToDbRow(updated, verifiedUserId);
-    delete payload.id;
     await supabase
       .from('projects')
-      .update(payload)
-      .eq('id', updated.id)
-      .eq('user_id', verifiedUserId);
+      .upsert(payload, { onConflict: 'id' });
   } catch (err) {
     logSafeError('updateCloudProject', err);
   }

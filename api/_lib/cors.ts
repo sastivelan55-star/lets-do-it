@@ -3,7 +3,41 @@ export const EXPLICIT_ALLOWED_ORIGINS = [
   'https://lets-do-it-cr4w.vercel.app',
 ] as const;
 
-const ALLOWED_ORIGIN_SET = new Set<string>(EXPLICIT_ALLOWED_ORIGINS);
+function getRuntimeEnv(): Record<string, string | undefined> {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env || {};
+}
+
+function normalizeHttpsOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password
+      ? parsed.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Accept only known local origins plus the active Vercel deployment and
+ * explicitly configured production domains. This keeps preview deployments
+ * functional without turning CORS into a wildcard allowlist.
+ */
+export function getAllowedCorsOrigins(): Set<string> {
+  const env = getRuntimeEnv();
+  const configuredOrigins = (env.APP_ORIGIN || '')
+    .split(',')
+    .map(normalizeHttpsOrigin)
+    .filter((origin): origin is string => Boolean(origin));
+  const vercelOrigin = env.VERCEL_URL ? normalizeHttpsOrigin(`https://${env.VERCEL_URL}`) : null;
+
+  return new Set([
+    ...EXPLICIT_ALLOWED_ORIGINS,
+    ...configuredOrigins,
+    ...(vercelOrigin ? [vercelOrigin] : []),
+  ]);
+}
 
 export function extractRequestOrigin(
   headers?: Record<string, string | string[] | undefined>
@@ -22,7 +56,7 @@ export function resolveAllowedCorsOrigin(origin?: string): string | null {
   if (!origin || typeof origin !== 'string') return null;
   const normalized = origin.trim();
   if (!normalized || normalized === '*') return null;
-  return ALLOWED_ORIGIN_SET.has(normalized) ? normalized : null;
+  return getAllowedCorsOrigins().has(normalized) ? normalized : null;
 }
 
 export function buildCorsHeaders(

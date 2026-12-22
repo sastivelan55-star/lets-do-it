@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   ListTree,
   FileText,
   FolderOpen,
@@ -12,6 +11,7 @@ import Modal from '../ui/Modal';
 import { useApp } from '../../context/AppContext';
 import { today } from '../../utils/dates';
 import { nanoid } from '../../utils/nanoid';
+import { notifySuccessToast } from '../../utils/errorToast';
 import type { LifeArea, TaskPriority, ProjectStatus, Project } from '../../types';
 
 export type QuickCaptureType = 'task' | 'note' | 'project' | 'idea';
@@ -23,20 +23,30 @@ interface QuickCaptureModalProps {
   onSuccessNavigate?: (destination: string) => void;
 }
 
-export default function QuickCaptureModal({
+const CAPTURE_TABS: ReadonlyArray<{ id: QuickCaptureType; label: string; icon: React.ReactNode }> = [
+  { id: 'task', label: 'Task', icon: <ListTree size={14} /> },
+  { id: 'note', label: 'Note', icon: <FileText size={14} /> },
+  { id: 'project', label: 'Project', icon: <FolderOpen size={14} /> },
+  { id: 'idea', label: 'Idea', icon: <Lightbulb size={14} /> },
+];
+
+const QuickCaptureModal = memo(function QuickCaptureModal({
   isOpen,
   onClose,
   initialType = 'task',
   onSuccessNavigate,
 }: QuickCaptureModalProps) {
   const { customLifeAreas, addTask, addNote, updateProject } = useApp();
-  const availableAreas = customLifeAreas.filter((a) => a.isEnabled !== false);
+  const availableAreas = useMemo(
+    () => customLifeAreas.filter((area) => area.isEnabled !== false),
+    [customLifeAreas]
+  );
   const defaultArea = (availableAreas[0]?.id as LifeArea) || 'technical';
 
   const [activeType, setActiveType] = useState<QuickCaptureType>(initialType);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successBanner, setSuccessBanner] = useState<string | null>(null);
+  const submitGuardRef = useRef(false);
 
   // Form states
   const [taskTitle, setTaskTitle] = useState('');
@@ -56,32 +66,6 @@ export default function QuickCaptureModal({
   const [ideaTitle, setIdeaTitle] = useState('');
   const [ideaNotes, setIdeaNotes] = useState('');
 
-  const taskInputRef = useRef<HTMLInputElement>(null);
-  const noteInputRef = useRef<HTMLInputElement>(null);
-  const projectInputRef = useRef<HTMLInputElement>(null);
-  const ideaInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const focusTarget = () => {
-      const target =
-        activeType === 'task'
-          ? taskInputRef.current
-          : activeType === 'note'
-          ? noteInputRef.current
-          : activeType === 'project'
-          ? projectInputRef.current
-          : ideaInputRef.current;
-      target?.focus();
-    };
-    const rafId = requestAnimationFrame(focusTarget);
-    const timerId = window.setTimeout(focusTarget, 40);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
-    };
-  }, [isOpen, activeType]);
-
   if (!isOpen) return null;
 
   const resetForm = () => {
@@ -95,77 +79,69 @@ export default function QuickCaptureModal({
     setErrorMessage(null);
   };
 
-  const handleTaskSubmit = async (e: React.FormEvent) => {
+  // The persistence call is the only work that needs to finish before this
+  // modal closes. Avoid a cosmetic timeout so Quick Capture feels immediate.
+  const finishCapture = (destination: string) => {
+    resetForm();
+    onClose();
+    onSuccessNavigate?.(destination);
+  };
+
+  const beginSubmit = (): boolean => {
+    if (submitGuardRef.current) return false;
+    submitGuardRef.current = true;
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    return true;
+  };
+
+  const handleTaskSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) {
       setErrorMessage('Please enter a task title.');
       return;
     }
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    try {
-      const minutesNum = taskEstMinutes ? parseInt(taskEstMinutes, 10) : undefined;
-      await addTask({
-        title: taskTitle.trim(),
-        lifeArea: taskArea,
-        priority: taskPriority,
-        dueDate: taskDueDate || today(),
-        status: 'not-started',
-        estimatedMinutes: !isNaN(minutesNum as number) && (minutesNum as number) >= 0 ? minutesNum : undefined,
-        orderIndex: 0,
-        parentId: null,
-      });
-      setSuccessBanner('Task captured successfully!');
-      setTimeout(() => {
-        resetForm();
-        onClose();
-        onSuccessNavigate?.('tasks');
-      }, 700);
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to capture task.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (!beginSubmit()) return;
+    const minutesNum = taskEstMinutes ? parseInt(taskEstMinutes, 10) : undefined;
+    void addTask({
+      title: taskTitle.trim(),
+      lifeArea: taskArea,
+      priority: taskPriority,
+      dueDate: taskDueDate || today(),
+      status: 'not-started',
+      estimatedMinutes: !isNaN(minutesNum as number) && (minutesNum as number) >= 0 ? minutesNum : undefined,
+      orderIndex: 0,
+      parentId: null,
+    });
+    finishCapture('tasks');
+    notifySuccessToast('Task captured');
   };
 
-  const handleNoteSubmit = async (e: React.FormEvent) => {
+  const handleNoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteTitle.trim()) {
       setErrorMessage('Please enter a note title.');
       return;
     }
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    try {
-      await addNote({
-        title: noteTitle.trim(),
-        content: noteContent.trim(),
-        category: noteCategory.trim() || 'General',
-        isPinned: false,
-      });
-      setSuccessBanner('Note saved to Knowledge repository!');
-      setTimeout(() => {
-        resetForm();
-        onClose();
-        onSuccessNavigate?.('knowledge');
-      }, 700);
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to save note.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (!beginSubmit()) return;
+    void addNote({
+      title: noteTitle.trim(),
+      content: noteContent.trim(),
+      category: noteCategory.trim() || 'General',
+      isPinned: false,
+    });
+    finishCapture('knowledge');
+    notifySuccessToast('Note saved');
   };
 
-  const handleProjectSubmit = async (e: React.FormEvent) => {
+  const handleProjectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!projectName.trim()) {
       setErrorMessage('Please enter a project name.');
       return;
     }
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    try {
-      const newProj: Project = {
+    if (!beginSubmit()) return;
+    const newProj: Project = {
         id: nanoid(),
         name: projectName.trim(),
         description: projectDesc.trim(),
@@ -178,60 +154,42 @@ export default function QuickCaptureModal({
         technologies: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      };
-      await updateProject(newProj);
-      setSuccessBanner('Project initialized in Portfolio!');
-      setTimeout(() => {
-        resetForm();
-        onClose();
-        onSuccessNavigate?.('journey');
-      }, 700);
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to create project.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    };
+    void updateProject(newProj);
+    finishCapture('journey');
+    notifySuccessToast('Project created');
   };
 
-  const handleIdeaSubmit = async (e: React.FormEvent) => {
+  const handleIdeaSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ideaTitle.trim()) {
       setErrorMessage('Please enter an idea title.');
       return;
     }
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    try {
-      await addNote({
-        title: ideaTitle.trim(),
-        content: ideaNotes.trim(),
-        category: 'Projects & Ideas',
-        isPinned: false,
-      });
-      setSuccessBanner('Idea captured into Projects & Ideas!');
-      setTimeout(() => {
-        resetForm();
-        onClose();
-        onSuccessNavigate?.('knowledge');
-      }, 700);
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to capture idea.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (!beginSubmit()) return;
+    void addNote({
+      title: ideaTitle.trim(),
+      content: ideaNotes.trim(),
+      category: 'Projects & Ideas',
+      isPinned: false,
+    });
+    finishCapture('knowledge');
+    notifySuccessToast('Idea captured');
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Universal Quick Capture" maxWidth="560px">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Universal Quick Capture"
+      maxWidth="560px"
+      backdropClassName="quick-capture-backdrop"
+      boxClassName="quick-capture-box"
+    >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         {/* Type Selector Tabs */}
         <div className="section-tabs" role="tablist" aria-label="Capture type">
-          {[
-            { id: 'task', label: 'Task', icon: <ListTree size={14} /> },
-            { id: 'note', label: 'Note', icon: <FileText size={14} /> },
-            { id: 'project', label: 'Project', icon: <FolderOpen size={14} /> },
-            { id: 'idea', label: 'Idea', icon: <Lightbulb size={14} /> },
-          ].map((item) => {
+          {CAPTURE_TABS.map((item) => {
             const isTabActive = activeType === item.id;
             return (
               <button
@@ -261,14 +219,6 @@ export default function QuickCaptureModal({
           </div>
         )}
 
-        {/* Success toast */}
-        {successBanner && (
-          <div role="status" className="alert alert-success">
-            <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>{successBanner}</span>
-          </div>
-        )}
-
         {/* Form: Task */}
         {activeType === 'task' && (
           <form onSubmit={handleTaskSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -276,7 +226,6 @@ export default function QuickCaptureModal({
               <label htmlFor="qc-task-title">Task Title *</label>
               <input
                 id="qc-task-title"
-                ref={taskInputRef}
                 type="text"
                 className="input"
                 placeholder="What action needs to be executed?"
@@ -365,7 +314,6 @@ export default function QuickCaptureModal({
               <label htmlFor="qc-note-title">Note Title *</label>
               <input
                 id="qc-note-title"
-                ref={noteInputRef}
                 type="text"
                 className="input"
                 placeholder="Title or summary of insight…"
@@ -425,7 +373,6 @@ export default function QuickCaptureModal({
               <label htmlFor="qc-proj-name">Project Name *</label>
               <input
                 id="qc-proj-name"
-                ref={projectInputRef}
                 type="text"
                 className="input"
                 placeholder="e.g. Life OS Web Platform, AI Compiler…"
@@ -483,7 +430,6 @@ export default function QuickCaptureModal({
               <label htmlFor="qc-idea-title">Idea Concept *</label>
               <input
                 id="qc-idea-title"
-                ref={ideaInputRef}
                 type="text"
                 className="input"
                 placeholder="What sparks your curiosity?"
@@ -521,4 +467,6 @@ export default function QuickCaptureModal({
       </div>
     </Modal>
   );
-}
+});
+
+export default QuickCaptureModal;

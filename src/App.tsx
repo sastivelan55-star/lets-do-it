@@ -8,6 +8,7 @@ import RecycleBinUndoToast from './components/common/RecycleBinUndoToast';
 import AppUpdateToast from './components/common/AppUpdateToast';
 import ErrorToast from './components/common/ErrorToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import QuickCaptureModal from './components/quickCapture/QuickCaptureModal';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { getDocumentTitle } from './utils/documentTitle';
 import {
@@ -25,7 +26,6 @@ const HomePage = React.lazy(() => import('./pages/HomePage'));
 const TaskBuilderPage = React.lazy(() => import('./pages/TaskBuilderPage'));
 const FocusTimerSection = React.lazy(() => import('./components/focus/FocusTimerSection'));
 const UniversalSearchModal = React.lazy(() => import('./components/search/UniversalSearchModal'));
-const QuickCaptureModal = React.lazy(() => import('./components/quickCapture/QuickCaptureModal'));
 const FloatingAiAssistant = React.lazy(() => import('./components/ai/FloatingAiAssistant'));
 const PulseFlowPage = React.lazy(() => import('./pages/PulseFlowPage'));
 const VaultPage = React.lazy(() => import('./pages/VaultPage'));
@@ -108,6 +108,45 @@ function parseValidSection(raw: string | undefined | null): NavSection | null {
   const normalized = raw.split('&')[0].trim() as NavSection;
   return VALID_SECTIONS.has(normalized) ? normalized : null;
 }
+
+const QUICK_CAPTURE_OPEN_EVENT = 'lifeos:open-quick-capture';
+
+function openQuickCapture(): void {
+  window.dispatchEvent(new Event(QUICK_CAPTURE_OPEN_EVENT));
+}
+
+/**
+ * Keeps Quick Capture's state out of AppContent so opening or closing it does
+ * not cause the active workspace page tree to render again.
+ */
+const QuickCaptureController = React.memo(function QuickCaptureController({
+  onNavigate,
+}: {
+  onNavigate: (section: NavSection) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpen = () => setIsOpen(true);
+    window.addEventListener(QUICK_CAPTURE_OPEN_EVENT, handleOpen);
+    return () => window.removeEventListener(QUICK_CAPTURE_OPEN_EVENT, handleOpen);
+  }, []);
+
+  if (!isOpen) return null;
+
+  return (
+    <ErrorBoundary resetKey="capture" title="Quick Capture Unavailable">
+      <QuickCaptureModal
+        isOpen
+        onClose={() => setIsOpen(false)}
+        onSuccessNavigate={(target) => {
+          const parsed = parseValidSection(target);
+          if (parsed) onNavigate(parsed);
+        }}
+      />
+    </ErrorBoundary>
+  );
+});
 
 function LoadingScreen() {
   return (
@@ -235,7 +274,6 @@ function AppContent() {
   });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const gChordTimerRef = React.useRef<number | null>(null);
   const gChordActiveRef = React.useRef(false);
@@ -307,7 +345,6 @@ function AppContent() {
   // Global event listeners for search command palette, quick capture, and navigation
   useEffect(() => {
     const handleOpenSearch = () => setIsSearchOpen(true);
-    const handleOpenCapture = () => setIsQuickCaptureOpen(true);
     const handleNavigate = (e: Event) => {
       const custom = e as CustomEvent<string>;
       const parsed = parseValidSection(custom.detail);
@@ -318,7 +355,6 @@ function AppContent() {
     };
 
     window.addEventListener('lifeos:open-search', handleOpenSearch);
-    window.addEventListener('lifeos:open-quick-capture', handleOpenCapture);
     window.addEventListener('lifeos:navigate', handleNavigate as EventListener);
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -388,7 +424,6 @@ function AppContent() {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('lifeos:open-search', handleOpenSearch);
-      window.removeEventListener('lifeos:open-quick-capture', handleOpenCapture);
       window.removeEventListener('lifeos:navigate', handleNavigate as EventListener);
       window.removeEventListener('keydown', handleKeyDown);
       if (gChordTimerRef.current) window.clearTimeout(gChordTimerRef.current);
@@ -399,7 +434,7 @@ function AppContent() {
     home: (
       <HomePage
         onNavigateSection={(sec) => setSection(sec as NavSection)}
-        onOpenQuickCapture={() => setIsQuickCaptureOpen(true)}
+        onOpenQuickCapture={openQuickCapture}
         onOpenSearch={() => setIsSearchOpen(true)}
       />
     ),
@@ -485,7 +520,7 @@ function AppContent() {
       >
         <TopBar
           onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenQuickCapture={() => setIsQuickCaptureOpen(true)}
+        onOpenQuickCapture={openQuickCapture}
           onNavigate={setSection}
           activeSection={section}
           onOpenMobileMenu={isMobile ? () => setMobileDrawerOpen(true) : undefined}
@@ -521,23 +556,7 @@ function AppContent() {
         </ErrorBoundary>
       )}
 
-      {/* Global Quick Capture Modal */}
-      {isQuickCaptureOpen && (
-        <ErrorBoundary resetKey="capture" title="Quick Capture Unavailable">
-          <Suspense fallback={null}>
-            <QuickCaptureModal
-              isOpen={isQuickCaptureOpen}
-              onClose={() => setIsQuickCaptureOpen(false)}
-              onSuccessNavigate={(target) => {
-                const parsed = parseValidSection(target);
-                if (parsed) {
-                  setSection(parsed);
-                }
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      )}
+      <QuickCaptureController onNavigate={setSection} />
 
       {/* Global Floating AI Assistant */}
       <ErrorBoundary resetKey="ai-assistant" title="Nova AI Unavailable">

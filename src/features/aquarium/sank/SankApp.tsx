@@ -590,7 +590,11 @@ export function SankApp() {
                       ))}
                     </nav>
                   )}
-                  <button className="lv-signin">
+                  <button
+                    type="button"
+                    className="lv-signin"
+                    onClick={() => window.location.assign('/')}
+                  >
                     Get Started
                     <Icon d="M5 12h14M13 6l6 6-6 6" />
                   </button>
