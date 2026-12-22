@@ -162,6 +162,9 @@ export function useDailyExecution(selectedDate: string): {
         if (isRecurring && task) {
           await updateTask({
             ...task,
+            // Keep routines in the same Completed section as one-off tasks for
+            // the current day. AppContext's daily reset restores this tomorrow.
+            status: newCompleted ? 'completed' : 'not-started',
             lastCompletedDate: newCompleted ? selectedDate : undefined,
             completedAt: newCompleted ? new Date().toISOString() : undefined,
             updatedAt: new Date().toISOString(),

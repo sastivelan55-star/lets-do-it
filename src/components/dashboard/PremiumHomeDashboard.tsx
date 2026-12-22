@@ -14,7 +14,6 @@ import {
   TASK_SORT_OPTIONS,
   loadSortPreference,
   saveSortPreference,
-  sortTasks,
   type TaskSortOption,
 } from '../../utils/sortUtils';
 import {
@@ -111,7 +110,6 @@ export default function PremiumHomeDashboard({
     restoreTask,
     permanentDeleteTask,
     emptyRecycleBin,
-    showRecycleUndoToast,
   } = useApp();
 
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
@@ -139,7 +137,6 @@ export default function PremiumHomeDashboard({
   const [timePickerAnchor, setTimePickerAnchor] = useState<HTMLElement | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
   const [aiFocusText, setAiFocusText] = useState<string | null>(null);
   const [aiFocusLoading, setAiFocusLoading] = useState(false);
   const [aiFocusError, setAiFocusError] = useState<string | null>(null);
@@ -263,46 +260,11 @@ export default function PremiumHomeDashboard({
 
   const handleCompleteMission = useCallback(
     async (taskId: string, isCurrentlyDone: boolean) => {
-      const task = tasks.find((t) => t.id === taskId);
-      const isRoutineOrRecurring = Boolean(
-        task?.isRoutine || (task?.recurring && task.recurring !== 'none')
-      );
-
-      if (isRoutineOrRecurring) {
-        await toggleCompletion(taskId, isCurrentlyDone);
-        if (!isCurrentlyDone) {
-          showToast('Routine completed for today. Resets tomorrow.');
-        }
-        return;
-      }
-
-      if (isCurrentlyDone) {
-        await toggleCompletion(taskId, true);
-        return;
-      }
-
-      setCompletingIds((prev) => {
-        const next = new Set(prev);
-        next.add(taskId);
-        return next;
-      });
-      setTimeout(async () => {
-        await toggleCompletion(taskId, false);
-        await removeTask(taskId);
-        showRecycleUndoToast({
-          taskId,
-          title: task?.title || 'Task',
-          revertCompletion: true,
-          occurrenceDate: selectedDate,
-        });
-        setCompletingIds((prev) => {
-          const next = new Set(prev);
-          next.delete(taskId);
-          return next;
-        });
-      }, 300);
+      // Completion is a reversible state, not a delete. `toggleCompletion`
+      // persists status/completedAt and retains subtasks unchanged.
+      await toggleCompletion(taskId, isCurrentlyDone);
     },
-    [tasks, toggleCompletion, removeTask, showRecycleUndoToast, selectedDate]
+    [toggleCompletion]
   );
 
   const handleSaveRoutineEditor = async (e: React.FormEvent) => {
@@ -466,7 +428,15 @@ export default function PremiumHomeDashboard({
         : missionsFilter === 'pending'
           ? allMissions.filter((o) => !o.isCompleted)
           : allMissions;
-    return sortTasks(matching, missionsSortBy);
+    // Active missions always lead with newest first; completed work settles
+    // beneath them in most-recently-completed order.
+    const active = matching
+      .filter((o) => !o.isCompleted)
+      .sort((a, b) => (b.originalTask?.createdAt || '').localeCompare(a.originalTask?.createdAt || ''));
+    const completed = matching
+      .filter((o) => o.isCompleted)
+      .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+    return [...active, ...completed];
   }, [allMissions, missionsFilter, missionsSortBy]);
 
   // ─── CACHED COMPLETIONS FOR CALENDAR DOT INDICATORS ────────────────────────
@@ -988,23 +958,6 @@ export default function PremiumHomeDashboard({
                   options={TASK_SORT_OPTIONS}
                   onChange={handleMissionsSortChange}
                 />
-                {completedNonRoutineOccurrences.length > 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-xs"
-                    disabled={bulkLoading}
-                    onClick={handleMoveCompletedToRecycle}
-                    title="Move ticked non-routine tasks to Recycle Bin"
-                    style={{
-                      color: '#f87171',
-                      borderColor: 'rgba(248, 113, 113, 0.35)',
-                      background: 'rgba(248, 113, 113, 0.12)',
-                    }}
-                  >
-                    <Trash2 size={12} />
-                    <span>Move Completed ({completedNonRoutineOccurrences.length})</span>
-                  </button>
-                )}
                 <button
                   ref={recycleBtnRef}
                   type="button"
@@ -1078,16 +1031,31 @@ export default function PremiumHomeDashboard({
             {/* Mission Items List */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {filteredMissions.length > 0 ? (
-                filteredMissions.map((occ) => {
+                <>
+                {filteredMissions.some((mission) => mission.isCompleted) && (
+                  <div
+                    style={{ order: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 2px 2px', color: 'var(--text-secondary)' }}
+                  >
+                    <span style={{ fontSize: '0.8rem', fontWeight: 800 }}>
+                      Completed ({filteredMissions.filter((mission) => mission.isCompleted).length})
+                    </span>
+                    {completedNonRoutineOccurrences.length > 0 && (
+                      <button type="button" className="btn btn-ghost btn-xs" onClick={handleMoveCompletedToRecycle} disabled={bulkLoading}>
+                        Clear completed
+                      </button>
+                    )}
+                  </div>
+                )}
+                {filteredMissions.map((occ) => {
                   const cat = getCategoryBadge(occ.lifeArea);
                   const isDone = Boolean(occ.isCompleted);
-                  const isCompleting = completingIds.has(occ.taskId);
+                  const isCompleting = false;
                   const sourceTask = occ.originalTask || tasks.find((t) => t.id === occ.taskId);
                   const isSubtaskExpanded = expandedSubtaskIds.has(occ.taskId);
 
                   if (isMobileView) {
                     return (
-                      <div key={occ.taskId} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <div key={occ.taskId} style={{ display: 'flex', flexDirection: 'column', gap: '4px', order: isDone ? 2 : 0 }}>
                       <div
                         className={`mobile-task-card${isDone ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
                         style={{
@@ -1192,6 +1160,7 @@ export default function PremiumHomeDashboard({
                     <div
                       key={occ.taskId}
                       style={{
+                        order: isDone ? 2 : 0,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'stretch',
@@ -1226,7 +1195,7 @@ export default function PremiumHomeDashboard({
                             transform: isCompleting ? 'scale(1.2)' : 'scale(1)',
                             transition: 'transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)',
                           }}
-                          title={isDone ? 'Mark incomplete' : 'Complete & move to Recycle Bin'}
+                          title={isDone ? 'Mark incomplete' : 'Mark complete'}
                           aria-label={isDone ? `Mark "${occ.title}" incomplete` : `Complete "${occ.title}"`}
                         >
                           {isDone || isCompleting ? <CheckCircle2 size={20} /> : <Circle size={20} />}
@@ -1420,7 +1389,8 @@ export default function PremiumHomeDashboard({
                       )}
                     </div>
                   );
-                })
+                })}
+                </>
               ) : (
                 <EmptyStateCard
                   compact

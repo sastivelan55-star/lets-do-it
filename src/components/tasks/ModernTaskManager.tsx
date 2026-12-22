@@ -33,6 +33,7 @@ import MobileTaskActionMenu from './MobileTaskActionMenu';
 import { getCompactCategoryIcon } from './taskCategoryIcon';
 import SubtaskDrawer, { SubtaskTogglePill } from './SubtaskDrawer';
 import { isTaskStarred } from '../../utils/taskListUtils';
+import { splitTasksIntoSections } from '../../utils/taskSections';
 
 export type TaskViewId =
   | 'all'
@@ -196,11 +197,6 @@ export default function ModernTaskManager({
         if (t.listId !== activeView) return false;
       }
 
-      // Hide completed tasks in non-completed views unless user searched
-      if (activeView !== 'completed' && t.status === 'completed' && !searchQuery) {
-        return false;
-      }
-
       // Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -226,26 +222,26 @@ export default function ModernTaskManager({
 
   // ── SORTING ─────────────────────────────────────────────────────────────────
   const sortedTasks = useMemo(() => {
-    const list = [...filteredTasks];
+    const { active, completed } = splitTasksIntoSections(filteredTasks);
+    return activeView === 'completed' ? completed : [...active, ...completed];
+  }, [filteredTasks, activeView]);
 
-    if (sortBy === 'priority') {
-      const pRank: Record<TaskPriority, number> = { critical: 4, high: 3, medium: 2, low: 1 };
-      list.sort((a, b) => pRank[b.priority] - pRank[a.priority]);
-    } else if (sortBy === 'date') {
-      list.sort((a, b) => {
-        const da = a.scheduledDate || a.targetDate || a.dueDate || '9999';
-        const db = b.scheduledDate || b.targetDate || b.dueDate || '9999';
-        return da.localeCompare(db);
-      });
-    } else if (sortBy === 'title') {
-      list.sort((a, b) => a.title.localeCompare(b.title));
-    } else {
-      // Manual / creation index
-      list.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
-    }
+  const completedInCurrentView = useMemo(
+    () => sortedTasks.filter((task) => task.status === 'completed'),
+    [sortedTasks]
+  );
 
-    return list;
-  }, [filteredTasks, sortBy]);
+  const clearCompleted = async () => {
+    const removable = completedInCurrentView.filter(
+      (task) => !task.isRoutine && (!task.recurring || task.recurring === 'none')
+    );
+    await Promise.all(removable.map((task) => removeTask(task.id)));
+  };
+
+  const deleteTaskToRecycleBin = async (task: Task) => {
+    await removeTask(task.id);
+    showRecycleUndoToast({ taskId: task.id, title: task.title });
+  };
 
   // Counts for sidebar badges
   const counts = useMemo(() => {
@@ -671,7 +667,7 @@ export default function ModernTaskManager({
                 </div>
               ) : (
                 <>
-                  {sortedTasks.map((task) => {
+                  {sortedTasks.map((task, index) => {
                     const isRoutineOrRecurring = Boolean(
                       task.isRoutine || (task.recurring && task.recurring !== 'none')
                     );
@@ -680,9 +676,19 @@ export default function ModernTaskManager({
                       ? task.lastCompletedDate === todayStr
                       : task.status === 'completed';
                     const isSubtaskExpanded = expandedSubtaskIds.has(task.id);
+                    const isFirstCompleted = task.status === 'completed' && (index === 0 || sortedTasks[index - 1].status !== 'completed');
 
                     return (
-                      <div key={task.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <React.Fragment key={task.id}>
+                      {isFirstCompleted && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 2px 2px', color: textSub }}>
+                          <span style={{ fontSize: '0.8rem', fontWeight: 800 }}>Completed ({completedInCurrentView.length})</span>
+                          {completedInCurrentView.some((item) => !item.isRoutine && (!item.recurring || item.recurring === 'none')) && (
+                            <button type="button" className="btn btn-ghost btn-xs" onClick={() => void clearCompleted()}>Clear completed</button>
+                          )}
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       <div
                         className={`mobile-task-card${isCompleted ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
                         onClick={() => setSelectedTask(task)}
@@ -693,25 +699,7 @@ export default function ModernTaskManager({
                           aria-label={isCompleted ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`}
                           onClick={async (e) => {
                             e.stopPropagation();
-                            if (isRoutineOrRecurring) {
-                              await updateTask({
-                                ...task,
-                                lastCompletedDate: isCompleted ? undefined : today(),
-                                completedAt: isCompleted ? undefined : new Date().toISOString(),
-                                updatedAt: new Date().toISOString(),
-                              });
-                            } else if (!isCompleted) {
-                              await completeTask(task.id, true);
-                              await removeTask(task.id);
-                              showRecycleUndoToast({
-                                taskId: task.id,
-                                title: task.title,
-                                revertCompletion: true,
-                                occurrenceDate: today(),
-                              });
-                            } else {
-                              await completeTask(task.id, false);
-                            }
+                            await completeTask(task.id, !isCompleted);
                           }}
                         >
                           <span className={`mobile-task-checkbox${isCompleted ? ' checked' : ''}`}>
@@ -769,6 +757,7 @@ export default function ModernTaskManager({
                         />
                       )}
                       </div>
+                      </React.Fragment>
                     );
                   })}
 
@@ -1246,7 +1235,7 @@ export default function ModernTaskManager({
               </div>
             </div>
           ) : (
-            sortedTasks.map((task) => {
+            sortedTasks.map((task, index) => {
               const isRoutineOrRecurring = Boolean(
                 task.isRoutine || (task.recurring && task.recurring !== 'none')
               );
@@ -1258,10 +1247,21 @@ export default function ModernTaskManager({
               const lifeColor = AREA_COLOR[task.lifeArea] || '#818cf8';
               const pColor = PRIORITY_COLOR[task.priority] || '#94a3b8';
               const isSubtaskExpanded = expandedSubtaskIds.has(task.id);
+              const isFirstCompleted = task.status === 'completed' && (index === 0 || sortedTasks[index - 1].status !== 'completed');
 
               return (
+                <React.Fragment key={task.id}>
+                {isFirstCompleted && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 2px 2px', color: textSub }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 800 }}>Completed ({completedInCurrentView.length})</span>
+                    {completedInCurrentView.some((item) => !item.isRoutine && (!item.recurring || item.recurring === 'none')) && (
+                      <button type="button" className="btn btn-ghost btn-xs" onClick={(event) => { event.stopPropagation(); void clearCompleted(); }}>
+                        Clear completed
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div
-                  key={task.id}
                   onClick={() => setSelectedTask(task)}
                   style={{
                     background: isCompleted ? (isLight ? 'var(--bg-surface-2)' : 'rgba(18, 12, 38, 0.45)') : panelBg,
@@ -1333,25 +1333,7 @@ export default function ModernTaskManager({
                         type="button"
                         onClick={async (e) => {
                           e.stopPropagation();
-                          if (isRoutineOrRecurring) {
-                            await updateTask({
-                              ...task,
-                              lastCompletedDate: isCompleted ? undefined : today(),
-                              completedAt: isCompleted ? undefined : new Date().toISOString(),
-                              updatedAt: new Date().toISOString(),
-                            });
-                          } else if (!isCompleted) {
-                            await completeTask(task.id, true);
-                            await removeTask(task.id);
-                            showRecycleUndoToast({
-                              taskId: task.id,
-                              title: task.title,
-                              revertCompletion: true,
-                              occurrenceDate: today(),
-                            });
-                          } else {
-                            await completeTask(task.id, false);
-                          }
+                          await completeTask(task.id, !isCompleted);
                         }}
                         style={{
                           background: 'none',
@@ -1407,7 +1389,7 @@ export default function ModernTaskManager({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          removeTask(task.id);
+                          void deleteTaskToRecycleBin(task);
                         }}
                         style={{
                           background: 'none',
@@ -1551,6 +1533,7 @@ export default function ModernTaskManager({
                     />
                   )}
                 </div>
+                </React.Fragment>
               );
             })
           )}
@@ -1627,29 +1610,10 @@ export default function ModernTaskManager({
                     const isRoutineOrRecurring = Boolean(
                       selectedTask.isRoutine || (selectedTask.recurring && selectedTask.recurring !== 'none')
                     );
-                    if (isRoutineOrRecurring) {
-                      const todayStr = today();
-                      const doneToday = selectedTask.lastCompletedDate === todayStr;
-                      await updateTask({
-                        ...selectedTask,
-                        lastCompletedDate: doneToday ? undefined : todayStr,
-                        completedAt: doneToday ? undefined : new Date().toISOString(),
-                        updatedAt: new Date().toISOString(),
-                      });
-                    } else if (selectedTask.status !== 'completed') {
-                      const target = selectedTask;
-                      setSelectedTask(null);
-                      await completeTask(target.id, true);
-                      await removeTask(target.id);
-                      showRecycleUndoToast({
-                        taskId: target.id,
-                        title: target.title,
-                        revertCompletion: true,
-                        occurrenceDate: today(),
-                      });
-                    } else {
-                      await completeTask(selectedTask.id, false);
-                    }
+                    const isCompleted = isRoutineOrRecurring
+                      ? selectedTask.lastCompletedDate === today()
+                      : selectedTask.status === 'completed';
+                    await completeTask(selectedTask.id, !isCompleted);
                   }}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: selectedTask.status === 'completed' ? '#34d399' : '#c084fc', display: 'flex' }}
                 >
@@ -1832,7 +1796,7 @@ export default function ModernTaskManager({
               <button
                 type="button"
                 onClick={() => {
-                  removeTask(selectedTask.id);
+                  void deleteTaskToRecycleBin(selectedTask);
                   setSelectedTask(null);
                 }}
                 style={{

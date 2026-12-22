@@ -38,6 +38,7 @@ import {
   deleteCloudTaskListById,
 } from '../services/taskService';
 import { getAllDescendantIds } from '../utils/taskTreeUtils';
+import { nextTopOrderIndex } from '../utils/taskSections';
 import { normalizeSubtasks, normalizeTaskSubtasks } from '../utils/subtaskUtils';
 import {
   DEFAULT_MY_TASKS_LIST_ID,
@@ -1718,6 +1719,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : `task-${Date.now()}-${nanoid(8)}`,
         createdAt: timestamp,
         updatedAt: timestamp,
+        // New missions must be visible at the top even in manual-order views.
+        orderIndex: taskData.orderIndex ?? nextTopOrderIndex(allTasksRef.current, taskData),
       };
 
       // Optimistic state is deliberately synchronous: the caller can close
@@ -1858,11 +1861,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const isCompleted = current.status === 'completed';
       const newCompleted = forcedCompleted !== undefined ? forcedCompleted : !isCompleted;
       const newStatus = newCompleted ? 'completed' : 'not-started';
+      const isRoutine = Boolean(current.isRoutine || (current.recurring && current.recurring !== 'none'));
       const updated: Task = {
         ...current,
         status: newStatus,
         completedAt: newCompleted ? nowISO() : undefined,
+        lastCompletedDate: isRoutine ? (newCompleted ? today() : undefined) : current.lastCompletedDate,
         updatedAt: nowISO(),
+        // Reopened work returns straight to the active section's first slot.
+        orderIndex: newCompleted ? current.orderIndex : nextTopOrderIndex(allTasksRef.current, current),
       };
 
       try {
