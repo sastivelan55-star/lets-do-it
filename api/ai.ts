@@ -45,6 +45,7 @@ export type AiProviderErrorCode =
   | 'missing_key'
   | 'invalid_key'
   | 'rate_limit'
+  | 'insufficient_quota'
   | 'timeout'
   | 'model_not_found'
   | 'provider_error'
@@ -595,9 +596,20 @@ async function callOpenAiApi(
         };
       }
 
+      // HTTP 429 can mean either a temporary rate limit or exhausted API
+      // credits. Do not expose raw provider errors, which may contain secrets.
+      if (lowerMsg.includes('insufficient_quota')) {
+        logServerAiDiagnostic('openai', model, 'insufficient_quota', res.status);
+        return {
+          success: false,
+          model,
+          errorCode: 'insufficient_quota',
+          error: 'OpenAI API quota is exhausted. Check the API project billing, credits and usage limits, then retry.',
+        };
+      }
+
       if (
         res.status === 429 ||
-        lowerMsg.includes('insufficient_quota') ||
         lowerMsg.includes('rate_limit')
       ) {
         logServerAiDiagnostic('openai', model, 'rate_limit', res.status);

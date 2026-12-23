@@ -1605,7 +1605,7 @@ function AiProvidersSettings({
               </span>
               {isFallbackReady && (
                 <span className="badge badge-info" title="Automatic secondary failover is ready">
-                  {formatProviderDisplayName(secondaryProvider)} Fallback Ready
+                  {formatProviderDisplayName(secondaryProvider)} Fallback Configured
                 </span>
               )}
             </div>
@@ -1633,7 +1633,7 @@ function AiProvidersSettings({
               {status?.requiresAuth ? (
                 <span className="badge badge-warning">Sign In Required</span>
               ) : status?.providerConfigured?.gemini ? (
-                <span className="badge badge-success">Available</span>
+                <span className="badge badge-success">Key configured</span>
               ) : (
                 <span className="badge badge-warning">Key Missing</span>
               )}
@@ -1662,7 +1662,7 @@ function AiProvidersSettings({
               {status?.requiresAuth ? (
                 <span className="badge badge-warning">Sign In Required</span>
               ) : status?.providerConfigured?.openai ? (
-                <span className="badge badge-success">Available</span>
+                <span className="badge badge-success">Key configured</span>
               ) : (
                 <span className="badge badge-warning">Key Missing</span>
               )}

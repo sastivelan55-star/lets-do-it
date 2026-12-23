@@ -1129,7 +1129,7 @@ export default function FloatingAiAssistant({ onNavigate }: FloatingAiAssistantP
                         flexShrink: 0,
                       }}
                     >
-                      {aiStatus === null ? 'CHECKING' : isProviderReady ? 'READY' : requiresAiAuth ? 'SIGN IN REQ' : 'UNCONFIGURED'}
+                      {aiStatus === null ? 'CHECKING' : isProviderReady ? 'KEY SET' : requiresAiAuth ? 'SIGN IN REQ' : 'UNCONFIGURED'}
                     </span>
                   </div>
                   <p style={{ margin: 0, fontSize: '0.7rem', color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

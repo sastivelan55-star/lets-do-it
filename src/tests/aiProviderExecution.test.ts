@@ -389,6 +389,20 @@ describe('AI Provider Configuration, Routing, Error Handling & Fallback', () => 
     expect(bothFail.error).toContain('Fallback provider (OpenAI) also failed');
   });
 
+  it('distinguishes exhausted OpenAI billing quota from a transient 429 without leaking provider details', async () => {
+    envRef.OPENAI_API_KEY = 'openai-test-key';
+    delete envRef.GEMINI_API_KEY;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ error: { code: 'insufficient_quota', message: 'private diagnostic' } }),
+      { status: 429 }
+    )));
+    const response = await handleAiRequest({ action: 'test', provider: 'openai' });
+    expect(response.success).toBe(false);
+    expect(response.errorCode).toBe('insufficient_quota');
+    expect(response.error).toContain('billing');
+    expect(response.error).not.toContain('private diagnostic');
+  });
+
   it('8. Supports concurrent requests cleanly across both providers and surfaces fallback details in client helpers', async () => {
     envRef.GEMINI_API_KEY = 'gemini-ok';
     envRef.OPENAI_API_KEY = 'openai-ok';
