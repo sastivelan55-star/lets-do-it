@@ -172,10 +172,11 @@ function getInitialSession(): Session | null {
 function getInitialUser(): User | null {
   if (typeof window === 'undefined') return null;
   try {
-    // Only hydrate cached signed-in user immediately if there is a non-expired session.
-    // Expired or refresh-needed sessions are verified asynchronously via Supabase on boot.
+    // Offline-first: a previously authenticated workspace must remain usable
+    // even when its token needs an online refresh. Cloud writes stay queued.
     const activeSession = getInitialSession();
-    if (!activeSession) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (!activeSession && !offline) {
       return null;
     }
 

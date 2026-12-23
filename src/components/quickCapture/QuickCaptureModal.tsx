@@ -110,7 +110,6 @@ const QuickCaptureModal = memo(function QuickCaptureModal({
       dueDate: taskDueDate || today(),
       status: 'not-started',
       estimatedMinutes: !isNaN(minutesNum as number) && (minutesNum as number) >= 0 ? minutesNum : undefined,
-      orderIndex: 0,
       parentId: null,
     });
     finishCapture('tasks');

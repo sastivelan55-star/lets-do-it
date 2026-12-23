@@ -847,6 +847,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!data?.userId || !data.value) throw new Error('Offline mutation is waiting for sign-in');
     if (record.entityType === 'tasks' || record.entityType === 'daily_routines') {
       if (record.operation === 'upsert') await updateCloudTask(data.value, data.userId);
+      else await softDeleteCloudTasks([record.entityId], data.userId, data.value.deletedAt || record.updatedAt);
     } else if (record.entityType === 'notes' && record.operation === 'upsert') {
       await updateCloudNote(data.value, data.userId);
     } else if (record.entityType === 'projects' && record.operation === 'upsert') {
@@ -1960,6 +1961,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           deletedAt: deletionTime,
           updatedAt: deletionTime,
         }));
+
+      if (user?.id) {
+        for (const item of deletedBatch) {
+          void enqueueSyncMutation({
+            entityType: item.isRoutine ? 'daily_routines' : 'tasks',
+            entityId: item.id,
+            operation: 'delete',
+            payload: { value: item, userId: user.id },
+            updatedAt: deletionTime,
+          });
+        }
+        if (navigator.onLine) void flushSyncQueue();
+      }
 
       if (user && isConfigured) {
         try {
