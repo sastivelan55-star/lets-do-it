@@ -2,7 +2,6 @@ import {
   deleteSyncQueueRecord,
   getSyncQueueRecords,
   putSyncQueueRecord,
-  type SyncQueueEntityType,
   type SyncQueueRecord,
 } from './storage';
 
