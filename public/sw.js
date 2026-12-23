@@ -1,4 +1,4 @@
-const CACHE_NAME = 'life-os-shell-v5';
+const CACHE_NAME = 'life-os-shell-v6';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-72.png'];
 
 self.addEventListener('install', (event) => {
@@ -28,13 +28,25 @@ self.addEventListener('fetch', (event) => {
   if (
     event.request.method !== 'GET' ||
     url.origin !== self.location.origin ||
-    url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/@') ||
     url.pathname.includes('/node_modules/')
   ) {
     return;
   }
+
+  // Never cache/mutate API writes. Read-only news/weather use NetworkFirst so
+  // the last successful response remains readable offline.
+  if (url.pathname === '/api/news' || url.pathname === '/api/weather') {
+    event.respondWith(
+      fetch(event.request).then((response) => {
+        if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(event.request, response.clone()));
+        return response;
+      }).catch(() => caches.match(event.request).then((cached) => cached || new Response(JSON.stringify({ offline: true, items: [] }), { headers: { 'Content-Type': 'application/json' } })))
+    );
+    return;
+  }
+  if (url.pathname.startsWith('/api/')) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(

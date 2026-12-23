@@ -50,7 +50,7 @@ function dbRowToObject(row: any): any {
 }
 
 const DB_NAME = 'lifemap-db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 const STORES = {
   settings: 'settings',
@@ -69,6 +69,7 @@ const STORES = {
   uploads: 'uploads',
   vaultResources: 'vaultResources',
   focusSessions: 'focusSessions',
+  syncQueue: 'sync_queue',
 } as const;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
@@ -165,10 +166,41 @@ function getDB(): Promise<IDBPDatabase> {
           fsStore.createIndex('userId', 'userId');
           fsStore.createIndex('completedAt', 'completedAt');
         }
+        // Durable, coalesced offline mutation queue. Adding this store is
+        // additive: all existing user stores remain untouched on upgrade.
+        if (!db.objectStoreNames.contains(STORES.syncQueue)) {
+          const queue = db.createObjectStore(STORES.syncQueue, { keyPath: 'key' });
+          queue.createIndex('updatedAt', 'updatedAt');
+        }
       },
     });
   }
   return dbPromise;
+}
+
+export type SyncQueueEntityType = 'tasks' | 'daily_routines' | 'notes' | 'groceries' | 'projects' | 'roadmap' | 'focus_sessions' | 'vault_items';
+export interface SyncQueueRecord {
+  key: string;
+  entityType: SyncQueueEntityType;
+  entityId: string;
+  operation: 'upsert' | 'delete';
+  payload: unknown;
+  updatedAt: string;
+  retryCount: number;
+  lastError?: string;
+}
+
+export async function putSyncQueueRecord(record: SyncQueueRecord): Promise<void> {
+  const db = await getDB();
+  await db.put(STORES.syncQueue, record);
+}
+export async function getSyncQueueRecords(): Promise<SyncQueueRecord[]> {
+  const db = await getDB();
+  return (await db.getAll(STORES.syncQueue)) as SyncQueueRecord[];
+}
+export async function deleteSyncQueueRecord(key: string): Promise<void> {
+  const db = await getDB();
+  await db.delete(STORES.syncQueue, key);
 }
 
 // ─── Settings ────────────────────────────────────────────────────────────────

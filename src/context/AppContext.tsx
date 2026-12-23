@@ -113,6 +113,8 @@ import { extractErrorInfo, formatSafeErrorMessage, logSafeError } from '../utils
 import { logger } from '../utils/logger';
 import { notifyErrorToast } from '../utils/errorToast';
 import { nanoid } from '../utils/nanoid';
+import { enqueueSyncMutation } from '../db/syncQueue';
+import { flushSyncQueue, startOfflineSyncEngine } from '../services/offlineSyncEngine';
 import {
   getSettings,
   saveSettings,
@@ -837,6 +839,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced'
   );
+
+  // Queue delivery is deliberately independent from UI state. The normal
+  // optimistic writes below remain instant; queued records survive reloads.
+  useEffect(() => startOfflineSyncEngine(async (record) => {
+    const data = record.payload as { value?: any; userId?: string };
+    if (!data?.userId || !data.value) throw new Error('Offline mutation is waiting for sign-in');
+    if (record.entityType === 'tasks' || record.entityType === 'daily_routines') {
+      if (record.operation === 'upsert') await updateCloudTask(data.value, data.userId);
+    } else if (record.entityType === 'notes' && record.operation === 'upsert') {
+      await updateCloudNote(data.value, data.userId);
+    } else if (record.entityType === 'projects' && record.operation === 'upsert') {
+      await updateCloudProject(data.value, data.userId);
+    }
+  }), [user?.id]);
 
   // Track previous user id so we can detect account switches
   const prevUserIdRef = useRef<string | null | undefined>(undefined);
@@ -1729,6 +1745,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       allTasksRef.current = [task, ...allTasksRef.current];
       setAllTasks((prev) => [task, ...prev]);
       setSyncStatus(user && isConfigured ? 'syncing' : 'offline');
+      if (user?.id) {
+        void enqueueSyncMutation({ entityType: task.isRoutine ? 'daily_routines' : 'tasks', entityId: task.id, operation: 'upsert', payload: { value: task, userId: user.id }, updatedAt: task.updatedAt })
+          .then(() => { if (navigator.onLine) return flushSyncQueue(); });
+      }
 
       void (async () => {
         try {
@@ -1798,6 +1818,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       allTasksRef.current = allTasksRef.current.map((t) => (t.id === task.id ? updated : t));
       setAllTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
       setSyncStatus('syncing');
+      if (user?.id) {
+        void enqueueSyncMutation({ entityType: updated.isRoutine ? 'daily_routines' : 'tasks', entityId: updated.id, operation: 'upsert', payload: { value: updated, userId: user.id }, updatedAt: updated.updatedAt })
+          .then(() => { if (navigator.onLine) return flushSyncQueue(); });
+      }
 
       if (user && isConfigured) {
         try {
@@ -2890,6 +2914,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       setNotes((prev) => [note, ...prev]);
       setSyncStatus(user && isConfigured ? 'syncing' : 'offline');
+      if (user?.id) {
+        void enqueueSyncMutation({ entityType: 'notes', entityId: note.id, operation: 'upsert', payload: { value: note, userId: user.id }, updatedAt: note.updatedAt })
+          .then(() => { if (navigator.onLine) return flushSyncQueue(); });
+      }
 
       void (async () => {
         try {
@@ -2931,6 +2959,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return prev.map((n) => (n.id === note.id ? updated : n));
       });
       setSyncStatus('syncing');
+      if (user?.id) {
+        void enqueueSyncMutation({ entityType: 'notes', entityId: updated.id, operation: 'upsert', payload: { value: updated, userId: user.id }, updatedAt: updated.updatedAt })
+          .then(() => { if (navigator.onLine) return flushSyncQueue(); });
+      }
 
       if (user && isConfigured) {
         try {
