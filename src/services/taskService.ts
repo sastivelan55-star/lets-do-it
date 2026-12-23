@@ -154,6 +154,7 @@ export function dbRowToTask(row: DbTaskRow): Task {
     parentId: row.parent_id ?? undefined,
     parentRecurringId: parentRecurringId,
     orderIndex: row.order_index ?? 0,
+    order: row.order_index ?? undefined,
     isDeleted: Boolean(row.is_deleted),
     deletedAt: row.deleted_at ?? undefined,
     isStarred,
@@ -250,7 +251,9 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
   row.notes = finalNotes || null;
 
   if (task.parentId !== undefined) row.parent_id = task.parentId || null;
-  if (task.orderIndex !== undefined) row.order_index = task.orderIndex ?? 0;
+  // Reuse the long-standing `order_index` column for the new client `order`
+  // field. This is schema-safe for existing Supabase projects.
+  if (task.order !== undefined || task.orderIndex !== undefined) row.order_index = task.order ?? task.orderIndex ?? 0;
   if (task.isDeleted !== undefined) row.is_deleted = task.isDeleted;
   if (task.deletedAt !== undefined) row.deleted_at = task.deletedAt || null;
   if (resolvedStarred !== undefined) row.is_starred = resolvedStarred;
@@ -661,6 +664,17 @@ export async function updateCloudTaskOrder(
     if (res.status === 'rejected') {
       logSafeError('Update task order', res.reason);
       throw new Error('Failed to update task order in cloud');
+    }
+    if (res.value.error) {
+      const message = res.value.error.message || '';
+      // Older installations may not yet have order_index. Local IndexedDB has
+      // already persisted the position, so keep the app usable and retry once
+      // the database migration is available instead of failing the drag.
+      if (/order_index|column/i.test(message)) {
+        logSafeError('Update task order (cloud column unavailable)', res.value.error);
+        continue;
+      }
+      throw new Error(formatSafeErrorMessage(res.value.error, 'Failed to update task order in cloud'));
     }
   }
 }

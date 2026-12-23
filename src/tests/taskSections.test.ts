@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../types';
 import { autoResetRoutineListsForDate } from '../utils/taskListUtils';
-import { nextTopOrderIndex, splitTasksIntoSections } from '../utils/taskSections';
+import { nextTopOrderIndex, reorderActiveTasks, splitTasksIntoSections } from '../utils/taskSections';
 
 const task = (overrides: Partial<Task> = {}): Task => ({
   id: overrides.id || 'task',
@@ -38,6 +38,15 @@ describe('task active and completed sections', () => {
 
     const restored = { ...completed, status: 'not-started' as const, completedAt: undefined, createdAt: '2026-12-22T11:00:00.000Z' };
     expect(splitTasksIntoSections([existing, restored]).active.map((item) => item.id)).toEqual(['completed', 'existing']);
+  });
+
+  it('reorders active tasks deterministically without touching completed work', () => {
+    const first = task({ id: 'first', order: 0, orderIndex: 0 });
+    const second = task({ id: 'second', order: 1, orderIndex: 1 });
+    const done = task({ id: 'done', status: 'completed', completedAt: '2026-12-22T12:00:00Z' });
+    const reordered = reorderActiveTasks([first, second, done], 'second', 'first');
+    expect(reordered.map((item) => `${item.id}:${item.order}`)).toEqual(['second:0', 'first:1']);
+    expect(splitTasksIntoSections([...reordered, done]).completed.map((item) => item.id)).toEqual(['done']);
   });
 
   it('resets completed daily routines on the next local calendar day', () => {

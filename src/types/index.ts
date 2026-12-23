@@ -58,6 +58,7 @@ export interface Task {
   userId?: string;
   parentId?: string | null; // ID of parent task or subtask (null/undefined for root task)
   orderIndex?: number;      // Sort order among siblings at the same hierarchy level
+  order?: number;           // User-controlled active-list position (ascending)
   isDeleted?: boolean;      // Soft delete flag for Recycle Bin
   deletedAt?: string;       // ISO datetime of deletion
   isStarred?: boolean;      // Starred/favorited task flag

@@ -21,6 +21,7 @@ import {
   ChevronDown,
   Target,
   Archive,
+  GripVertical,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
 import { useApp } from '../../context/AppContext';
@@ -79,6 +80,7 @@ export default function ModernTaskManager({
     settings,
     createTaskList,
     deleteTaskList,
+    reorderTasks,
   } = useApp();
   const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
   const panelBg = isLight ? 'var(--bg-surface)' : 'rgba(18, 12, 38, 0.75)';
@@ -144,6 +146,27 @@ export default function ModernTaskManager({
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [actionMenuTask, setActionMenuTask] = useState<Task | null>(null);
   const [actionMenuAnchorRect, setActionMenuAnchorRect] = useState<DOMRect | null>(null);
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dropBeforeTaskId, setDropBeforeTaskId] = useState<string | null>(null);
+
+  const moveActiveTask = async (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const active = sortedTasks.filter((task) => task.status !== 'completed');
+    const from = active.findIndex((task) => task.id === sourceId);
+    const to = active.findIndex((task) => task.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...active];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    await reorderTasks(next.map((task, index) => ({ id: task.id, orderIndex: index, order: index })));
+  };
+
+  const moveActiveTaskByKeyboard = (task: Task, direction: -1 | 1) => {
+    const active = sortedTasks.filter((item) => item.status !== 'completed');
+    const from = active.findIndex((item) => item.id === task.id);
+    const target = active[from + direction];
+    if (target) void moveActiveTask(task.id, target.id);
+  };
 
   useEscapeKey(Boolean(selectedTask), () => setSelectedTask(null));
   useEscapeKey(isNewListOpen, () => setIsNewListOpen(false));
@@ -688,11 +711,27 @@ export default function ModernTaskManager({
                           )}
                         </div>
                       )}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <div
+                        style={{ display: 'flex', flexDirection: 'column', gap: '4px', borderTop: dropBeforeTaskId === task.id ? '2px solid #22d3ee' : undefined, opacity: draggedTaskId === task.id ? 0.45 : 1 }}
+                        onDragOver={(event) => { if (task.status !== 'completed') { event.preventDefault(); setDropBeforeTaskId(task.id); } }}
+                        onDrop={(event) => { event.preventDefault(); if (draggedTaskId) void moveActiveTask(draggedTaskId, task.id); setDraggedTaskId(null); setDropBeforeTaskId(null); }}
+                      >
                       <div
                         className={`mobile-task-card${isCompleted ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
                         onClick={() => setSelectedTask(task)}
                       >
+                        {task.status !== 'completed' && (
+                          <button
+                            type="button"
+                            draggable
+                            aria-label={`Reorder ${task.title}`}
+                            title="Drag to reorder. Alt + Arrow keys also work."
+                            onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; setDraggedTaskId(task.id); }}
+                            onDragEnd={() => { setDraggedTaskId(null); setDropBeforeTaskId(null); }}
+                            onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); moveActiveTaskByKeyboard(task, -1); } if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); moveActiveTaskByKeyboard(task, 1); } }}
+                            style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'grab', padding: 2, display: 'flex' }}
+                          ><GripVertical size={15} /></button>
+                        )}
                         <button
                           type="button"
                           className="mobile-task-check-btn"
@@ -1264,6 +1303,8 @@ export default function ModernTaskManager({
                 <div
                   onClick={() => setSelectedTask(task)}
                   style={{
+                    borderTop: dropBeforeTaskId === task.id ? '2px solid #22d3ee' : undefined,
+                    opacity: draggedTaskId === task.id ? 0.45 : 1,
                     background: isCompleted ? (isLight ? 'var(--bg-surface-2)' : 'rgba(18, 12, 38, 0.45)') : panelBg,
                     backdropFilter: 'blur(16px)',
                     border: '1px solid rgba(192, 132, 252, 0.18)',
@@ -1277,6 +1318,8 @@ export default function ModernTaskManager({
                     boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
                     position: 'relative',
                   }}
+                  onDragOver={(event) => { if (task.status !== 'completed') { event.preventDefault(); setDropBeforeTaskId(task.id); } }}
+                  onDrop={(event) => { event.preventDefault(); if (draggedTaskId) void moveActiveTask(draggedTaskId, task.id); setDraggedTaskId(null); setDropBeforeTaskId(null); }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.borderColor = 'rgba(192, 132, 252, 0.45)';
                   }}
@@ -1300,6 +1343,14 @@ export default function ModernTaskManager({
                   {/* Top Row: Checkbox, Title, Star, Actions */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                      {task.status !== 'completed' && (
+                        <button type="button" draggable aria-label={`Reorder ${task.title}`} title="Drag to reorder. Alt + Arrow keys also work."
+                          onClick={(event) => event.stopPropagation()}
+                          onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = 'move'; setDraggedTaskId(task.id); }}
+                          onDragEnd={() => { setDraggedTaskId(null); setDropBeforeTaskId(null); }}
+                          onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); moveActiveTaskByKeyboard(task, -1); } if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); moveActiveTaskByKeyboard(task, 1); } }}
+                          style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'grab', padding: 2, display: 'flex', flexShrink: 0 }}><GripVertical size={16} /></button>
+                      )}
                       {isRoutineOrRecurring && (
                         <button
                           type="button"

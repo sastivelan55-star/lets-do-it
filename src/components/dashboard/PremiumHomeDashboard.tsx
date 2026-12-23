@@ -36,6 +36,7 @@ import {
   Target,
   Timer,
   X,
+  GripVertical,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
 import {
@@ -105,6 +106,7 @@ export default function PremiumHomeDashboard({
     deletedTasks,
     settings,
     updateTask,
+    reorderTasks,
     addTask,
     removeTask,
     restoreTask,
@@ -158,6 +160,8 @@ export default function PremiumHomeDashboard({
   const [missionMenuAnchorRect, setMissionMenuAnchorRect] = useState<DOMRect | null>(null);
   const [editingMissionTask, setEditingMissionTask] = useState<Task | null>(null);
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
+  const [draggedMissionId, setDraggedMissionId] = useState<string | null>(null);
+  const [dropBeforeMissionId, setDropBeforeMissionId] = useState<string | null>(null);
   const toggleSubtaskDrawer = useCallback((taskId: string) => {
     setExpandedSubtaskIds((prev) => {
       const next = new Set(prev);
@@ -438,6 +442,25 @@ export default function PremiumHomeDashboard({
       .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
     return [...active, ...completed];
   }, [allMissions, missionsFilter, missionsSortBy]);
+
+  const moveMission = useCallback(async (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const active = filteredMissions.filter((mission) => !mission.isCompleted && mission.originalTask);
+    const from = active.findIndex((mission) => mission.taskId === sourceId);
+    const to = active.findIndex((mission) => mission.taskId === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...active];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    await reorderTasks(next.map((mission, index) => ({ id: mission.taskId, orderIndex: index, order: index })));
+  }, [filteredMissions, reorderTasks]);
+
+  const moveMissionByKeyboard = (missionId: string, direction: -1 | 1) => {
+    const active = filteredMissions.filter((mission) => !mission.isCompleted && mission.originalTask);
+    const index = active.findIndex((mission) => mission.taskId === missionId);
+    const target = active[index + direction];
+    if (target) void moveMission(missionId, target.taskId);
+  };
 
   // ─── CACHED COMPLETIONS FOR CALENDAR DOT INDICATORS ────────────────────────
   const [allCompletions, setAllCompletions] = useState<DailyTaskCompletion[]>([]);
@@ -1055,7 +1078,9 @@ export default function PremiumHomeDashboard({
 
                   if (isMobileView) {
                     return (
-                      <div key={occ.taskId} style={{ display: 'flex', flexDirection: 'column', gap: '4px', order: isDone ? 2 : 0 }}>
+                      <div key={occ.taskId} style={{ display: 'flex', flexDirection: 'column', gap: '4px', order: isDone ? 2 : 0, borderTop: dropBeforeMissionId === occ.taskId ? '2px solid #22d3ee' : undefined, opacity: draggedMissionId === occ.taskId ? 0.45 : 1 }}
+                        onDragOver={(event) => { if (!isDone) { event.preventDefault(); setDropBeforeMissionId(occ.taskId); } }}
+                        onDrop={(event) => { event.preventDefault(); if (draggedMissionId) void moveMission(draggedMissionId, occ.taskId); setDraggedMissionId(null); setDropBeforeMissionId(null); }}>
                       <div
                         className={`mobile-task-card${isDone ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
                         style={{
@@ -1080,6 +1105,12 @@ export default function PremiumHomeDashboard({
                           }
                         }}
                       >
+                        {!isDone && (
+                          <button type="button" draggable aria-label={`Reorder ${occ.title}`} title="Drag to reorder. Alt + Arrow keys also work."
+                            onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; setDraggedMissionId(occ.taskId); }} onDragEnd={() => { setDraggedMissionId(null); setDropBeforeMissionId(null); }}
+                            onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, -1); } if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, 1); } }}
+                            style={{ border: 0, background: 'transparent', color: 'var(--text-muted)', cursor: 'grab', padding: 2, display: 'flex' }}><GripVertical size={15} /></button>
+                        )}
                         <button
                           type="button"
                           className="mobile-task-check-btn"
@@ -1161,6 +1192,8 @@ export default function PremiumHomeDashboard({
                       key={occ.taskId}
                       style={{
                         order: isDone ? 2 : 0,
+                        borderTop: dropBeforeMissionId === occ.taskId ? '2px solid #22d3ee' : undefined,
+                        opacity: draggedMissionId === occ.taskId ? 0.45 : isCompleting ? 0 : 1,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'stretch',
@@ -1173,14 +1206,21 @@ export default function PremiumHomeDashboard({
                           ? '1px solid var(--success-border)'
                           : '1px solid var(--border)',
                         gap: '4px',
-                        opacity: isCompleting ? 0 : 1,
                         transform: isCompleting ? 'translateX(16px) scale(0.98)' : 'translateX(0) scale(1)',
                         transition: 'all 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
                       }}
+                      onDragOver={(event) => { if (!isDone) { event.preventDefault(); setDropBeforeMissionId(occ.taskId); } }}
+                      onDrop={(event) => { event.preventDefault(); if (draggedMissionId) void moveMission(draggedMissionId, occ.taskId); setDraggedMissionId(null); setDropBeforeMissionId(null); }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
                       {/* Left: Checkbox + Title */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                        {!isDone && (
+                          <button type="button" draggable aria-label={`Reorder ${occ.title}`} title="Drag to reorder. Alt + Arrow keys also work."
+                            onClick={(event) => event.stopPropagation()} onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = 'move'; setDraggedMissionId(occ.taskId); }} onDragEnd={() => { setDraggedMissionId(null); setDropBeforeMissionId(null); }}
+                            onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, -1); } if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, 1); } }}
+                            style={{ border: 0, background: 'transparent', color: 'var(--text-muted)', cursor: 'grab', padding: 2, display: 'flex', flexShrink: 0 }}><GripVertical size={16} /></button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleCompleteMission(occ.taskId, isDone)}

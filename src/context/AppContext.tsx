@@ -202,7 +202,7 @@ interface AppContextValue {
   dismissRecycleUndoToast: () => void;
   undoRecycleUndoToast: () => Promise<void>;
   emptyRecycleBin: () => Promise<void>;
-  reorderTasks: (updates: { id: string; orderIndex: number }[]) => Promise<void>;
+  reorderTasks: (updates: { id: string; orderIndex: number; order?: number }[]) => Promise<void>;
   loadStarterPack: () => Promise<void>;
   moveTaskArea: (taskId: string, targetArea: LifeArea) => Promise<void>;
   assignTask: (
@@ -1720,7 +1720,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: timestamp,
         updatedAt: timestamp,
         // New missions must be visible at the top even in manual-order views.
-        orderIndex: taskData.orderIndex ?? nextTopOrderIndex(allTasksRef.current, taskData),
+        order: taskData.order ?? taskData.orderIndex ?? nextTopOrderIndex(allTasksRef.current, taskData),
+        orderIndex: taskData.orderIndex ?? taskData.order ?? nextTopOrderIndex(allTasksRef.current, taskData),
       };
 
       // Optimistic state is deliberately synchronous: the caller can close
@@ -1869,6 +1870,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastCompletedDate: isRoutine ? (newCompleted ? today() : undefined) : current.lastCompletedDate,
         updatedAt: nowISO(),
         // Reopened work returns straight to the active section's first slot.
+        order: newCompleted ? current.order : nextTopOrderIndex(allTasksRef.current, current),
         orderIndex: newCompleted ? current.orderIndex : nextTopOrderIndex(allTasksRef.current, current),
       };
 
@@ -2190,22 +2192,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user, isConfigured, allTasks, broadcastSync]);
 
   const reorderTasks = useCallback(
-    async (updates: { id: string; orderIndex: number }[]) => {
+    async (updates: { id: string; orderIndex: number; order?: number }[]) => {
       if (updates.length === 0) return;
       const orderMap = new Map(updates.map((u) => [u.id, u.orderIndex]));
 
       // Optimistic update
       let prevSnapshot: Task[] = [];
+      let optimisticReordered: Task[] = [];
       setAllTasks((prev) => {
         prevSnapshot = prev;
-        return prev.map((t) => {
+        const next = prev.map((t) => {
           if (orderMap.has(t.id)) {
-            return { ...t, orderIndex: orderMap.get(t.id)!, updatedAt: nowISO() };
+            const order = orderMap.get(t.id)!;
+            return { ...t, order, orderIndex: order, updatedAt: nowISO() };
           }
           return t;
         });
+        optimisticReordered = next.filter((task) => orderMap.has(task.id));
+        allTasksRef.current = next;
+        return next;
       });
       setSyncStatus('syncing');
+      // IndexedDB is the durable source for guest/offline and cross-tab reloads.
+      await saveTasksBatch(optimisticReordered);
 
       if (user && isConfigured) {
         try {
@@ -2227,7 +2236,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         for (const u of updates) {
           const item = taskMap.get(u.id);
           if (item) {
-            reorderedBatch.push({ ...item, orderIndex: u.orderIndex, updatedAt: reorderTime });
+            reorderedBatch.push({ ...item, order: u.order ?? u.orderIndex, orderIndex: u.orderIndex, updatedAt: reorderTime });
           }
         }
         await saveTasksBatch(reorderedBatch);
