@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { sendAiChatMessage, type NewsContextItem } from '../services/aiService';
 import { processNovaMessage } from '../services/novaOrchestrator';
 
 describe('Live LLM Integration Tests for Nova AI', () => {
+  afterEach(() => vi.unstubAllGlobals());
   const sampleNews: NewsContextItem[] = [
     {
       id: 'test-1',
@@ -90,11 +91,16 @@ describe('Live LLM Integration Tests for Nova AI', () => {
   }, 20000);
 
   it('8. General Knowledge: answers "who is the god of uchiha" using real LLM and avoids canned template', async () => {
+    const fetchChat = vi.fn(async () => Response.json({
+      success: true, reply: 'Madara Uchiha is a character in Naruto.', provider: 'openai',
+    }));
+    vi.stubGlobal('fetch', fetchChat);
     const res = await processNovaMessage({
       messages: [],
       userQuery: 'who is the god of uchiha',
       tasks: [],
     });
+    expect(fetchChat).toHaveBeenCalledTimes(1);
     expect(res.reply).not.toContain('I have analyzed your query regarding');
     expect(res.reply).not.toContain('Ask me to create tasks in Life OS or Google Tasks');
     expect(res.reply.length).toBeGreaterThan(30);

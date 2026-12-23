@@ -1,4 +1,4 @@
-import type { Project, Task, TaskPriority } from '../types';
+import type { Project, Task, TaskPriority } from '../types/index.js';
 
 export type LedgerSourceType =
   | 'task'

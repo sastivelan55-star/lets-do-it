@@ -24,10 +24,9 @@ describe('Nova Factual Accuracy, Grounding & Abstention Suite', () => {
     vi.restoreAllMocks();
   });
 
-  it('1. Answers verified current political facts and corrects false user assumptions', () => {
+  it('1. Avoids answering a specific policy question with a cached officeholder name', () => {
     const vijayCheck = getVerifiedCurrentAffairsResponse('Since actor Vijay is CM of Tamil Nadu, what did he pass?');
-    expect(vijayCheck).toContain('NOT the Chief Minister of Tamil Nadu');
-    expect(vijayCheck).toContain('M. K. Stalin');
+    expect(vijayCheck).toBeNull();
 
     const presidentCheck = generateContextualAiResponse('Who is the President of India?', []);
     expect(presidentCheck).toContain('Droupadi Murmu');
@@ -172,9 +171,9 @@ describe('Nova Factual Accuracy, Grounding & Abstention Suite', () => {
       'gemini-3.5-flash-lite'
     );
 
-    const lastMsg = capturedBody?.messages?.[0]?.content || '';
-    expect(lastMsg).toContain('Local Date: 2026-12-07');
-    expect(lastMsg).toContain('DSA Practice');
-    expect(lastMsg).toContain('Overdue PR Review');
+    expect(capturedBody.messages).toEqual([{ role: 'user', content: 'Plan my day' }]);
+    expect(capturedBody.userContext.today).toBe('2026-12-07');
+    expect(capturedBody.userContext.todaysTasks[0].title).toBe('DSA Practice');
+    expect(capturedBody.userContext.overdueTasks[0].title).toBe('Overdue PR Review');
   });
 });

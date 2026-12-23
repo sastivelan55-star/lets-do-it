@@ -1,23 +1,7 @@
-/**
- * Nova AI Orchestrator
- * Comprehensive Intelligence, Intent Recognition, Real Action Execution, and Tool Layer
- * 
- * Capabilities:
- * - Intent classification (GENERAL_QUESTION, CURRENT_AFFAIRS, NEWS_SEARCH, TASK_CREATE,
- *   TASK_UPDATE, TASK_DELETE, TASK_COMPLETE, TASK_LIST, NAVIGATION_HELP, FOLLOW_UP, CASUAL_CHAT)
- * - Multi-turn conversational context memory (remembers last created/modified task)
- * - Precise field extraction adhering to rules: never invent dates, times, categories or locations
- * - Separate title, due date, time, location, recurrence, priority
- * - Fixes "add poy to the date of 23rd december" -> title: "Poy", due_date: "2026-12-23"
- * - Safe spelling correction without altering proper nouns or uncommon words
- * - Life OS direct task execution & persistence verification
- * - Google Tasks real API execution with connection status verification
- * - Verified current affairs intelligence (e.g. "cm vijay", Indian political leadership)
- * - Primary Google Gemini model with intelligent local deterministic engine fallback
- * - Streaming support with AbortController
- */
-
-import type { LifeArea, TaskPriority, Task, Project, RoadmapMilestone, Note } from '../types';
+import { getVerifiedCurrentAffairsResponse } from './novaKnowledge';
+export { getVerifiedCurrentAffairsResponse } from './novaKnowledge';
+import { isTaskCompletedForDate, isTaskInRoutineList } from '../utils/taskListUtils';
+import type { LifeArea, TaskPriority, TaskList, Task, Project, RoadmapMilestone, Note } from '../types';
 import type { GroceryCategory, GroceryUnit } from '../types/grocery';
 import {
   sendLiveAiChat,
@@ -41,6 +25,7 @@ export type NovaIntentType =
   | 'TASK_UPDATE'
   | 'TASK_DELETE'
   | 'TASK_COMPLETE'
+  | 'DAY_PLAN'
   | 'TASK_LIST'
   | 'NAVIGATION_HELP'
   | 'FOLLOW_UP'
@@ -78,7 +63,9 @@ export interface NovaChatRequest {
   newsContext?: NewsContextItem[];
   lifeOsContext?: LifeOsContext;
   userQuery?: string;
+  guest?: boolean;
   tasks?: Task[];
+  taskLists?: TaskList[];
   projects?: Project[];
   milestones?: RoadmapMilestone[];
   aiSettings?: {
@@ -113,6 +100,8 @@ export interface NovaChatResponse {
   fallbackUsed?: boolean;
   fallbackNotice?: string;
   isError?: boolean;
+  cloudReply?: boolean;
+  publicTopic?: string;
   actionButton?: {
     label: string;
     section: string; // NavSection e.g. 'tasks'
@@ -178,7 +167,7 @@ export function detectIntent(text: string, memory?: TaskContextMemory): NovaInte
   const q = text.toLowerCase().trim();
 
   // 1. Casual Chat / Greetings
-  if (/^(hi|hello|hey|good morning|good afternoon|good evening|namaste|greetings|sup|yo)\b/i.test(q)) {
+  if (/^(hi|hello|hey|good morning|good afternoon|good evening|namaste|greetings|sup|yo|vanakkam)(?: nova)?[!. ]*$/i.test(q)) {
     return 'CASUAL_CHAT';
   }
 
@@ -207,54 +196,22 @@ export function detectIntent(text: string, memory?: TaskContextMemory): NovaInte
     return 'CURRENT_AFFAIRS';
   }
 
-  // 4. Follow-up task modifications: "move it to 5 PM", "shift it to evening", "push to tomorrow"
-  if (
-    (q.includes('move it') || q.includes('shift it') || q.includes('change it') || q.includes('reschedule it') || q.includes('push it')) &&
-    memory?.lastTask
-  ) {
-    return 'TASK_UPDATE';
-  }
+  if (/^(?:please )?(plan my day|show (?:my )?(?:schedule|agenda)|today's plan)\b/.test(q)) return 'DAY_PLAN';
+  if (/^(?:please )?(show|list|view|what are|summarize)\b.*\b(tasks|pending|todos|missions)\b/.test(q) ||
+    /^(?:my |pending |my pending )?(tasks|missions)$/.test(q)) return 'TASK_LIST';
 
-  // 5. Explicit Task Listing / Summary
-  if (
-    /\b(show|list|view|what are|summarize)\b.*\b(tasks|pending|todos|schedule|agenda)\b/i.test(q) ||
-    q === 'show my pending tasks' ||
-    q === 'pending tasks' ||
-    q === 'my tasks'
-  ) {
-    return 'TASK_LIST';
-  }
-
-  // 6. Task Completion
-  if (/\b(mark|complete|done|finish|check off)\b.*\b(task|meeting|appointment|it)\b/i.test(q)) {
-    return 'TASK_COMPLETE';
-  }
-
-  // 7. Task Deletion
-  if (/\b(delete|remove|cancel|drop)\b.*\b(task|meeting|appointment|reminder)\b/i.test(q)) {
-    return 'TASK_DELETE';
-  }
-
-  // 8. Task Update / Reschedule
-  if (/\b(move|reschedule|change|update|edit|shift|postpone)\b.*\b(task|meeting|appointment|gym|schedule)\b/i.test(q)) {
-    return 'TASK_UPDATE';
-  }
-
-  // 9. Task Creation (Life OS or Google Tasks) — exclude planning/summarizing questions
-  if (
-    !/\b(plan my day|summarize|prioritize)\b/i.test(q) &&
-    (/\b(add|create|make|set up|schedule|remind me to|book|new task)\b/i.test(q) ||
-      /^plan\s+(a\s+)?task\b/i.test(q) ||
-      q.startsWith('add ') ||
-      q.startsWith('create ') ||
-      q.startsWith('remind me '))
-  ) {
-    return 'TASK_CREATE';
-  }
+  // Only explicit instructions may write to the workspace.
+  if (/^(?:please )?(?:complete|check off|finish|done)\s+/.test(q) ||
+    /^(?:please )?mark .+ (?:done|completed?)$/.test(q)) return 'TASK_COMPLETE';
+  if (/^(?:please )?(delete|remove|cancel|drop)\s+/.test(q)) return 'TASK_DELETE';
+  if (/^(?:please )?(move|reschedule|change|update|edit|shift|postpone|push)\s+/.test(q) &&
+    (memory?.lastTask || /\b(task|meeting|appointment|gym|schedule|to|at)\b/.test(q))) return 'TASK_UPDATE';
+  if (/^(?:please )?(?:add|create (?:a )?(?:task|reminder)|make (?:a )?task|schedule|remind me|book|new task)\s+/.test(q) &&
+    !/^add \d+ (?:and|to|plus) \d+/.test(q)) return 'TASK_CREATE';
 
   // 10. News Queries
   if (
-    /\b(news|headline|breaking|latest news|ai news|technology news|tech news|summarize news)\b/i.test(q)
+    /\b(news|headlines?|breaking|latest news|ai news|technology news|tech news|summarize news)\b/i.test(q)
   ) {
     return 'NEWS_SEARCH';
   }
@@ -323,6 +280,7 @@ export function resolveTimeIST(timePhrase?: string): string | undefined {
     const minutes = match[2] ? parseInt(match[2], 10) : 0;
     const meridian = match[3].toLowerCase();
 
+    if (hours < 1 || hours > 12 || minutes >= 60) return undefined;
     if (meridian === 'pm' && hours < 12) hours += 12;
     if (meridian === 'am' && hours === 12) hours = 0;
 
@@ -523,66 +481,6 @@ export function extractTaskData(prompt: string): ExtractedTaskData {
   };
 }
 
-// ─── Deterministic Response Engine (Verified Facts) ───────────────────────────
-
-export function getVerifiedCurrentAffairsResponse(query: string): string | null {
-  const q = query.toLowerCase().trim();
-
-  // 1. "cm vijay" / Vijay Chief Minister query
-  if (q.includes('cm vijay') || q.includes('vijay cm') || (q.includes('vijay') && (q.includes('chief minister') || q.includes('cm')))) {
-    return `### 🇮🇳 Tamil Nadu Political Status: C. Joseph Vijay
-
-**Actor Vijay is NOT the Chief Minister of Tamil Nadu.**
-
-- **Current Chief Minister of Tamil Nadu:** **M. K. Stalin** (Muthuvel Karunanidhi Stalin), President of the DMK (Dravida Munnetra Kazhagam), who has been in office since **May 7, 2021**.
-- **Vijay's Political Party:** Popular actor **C. Joseph Vijay** (*Thalapathy Vijay*) officially entered politics on **February 2, 2024**, by launching his party, the **Tamilaga Vettri Kazhagam (TVK)**.
-- **Electoral Ambition:** Vijay has stated that the TVK will contest the **2026 Tamil Nadu Legislative Assembly elections**; he currently does not hold any governmental or ministerial office.`;
-  }
-
-  // 2. President of India
-  if (q.includes('president of india') || (q.includes('president') && q.includes('india'))) {
-    return `### 🇮🇳 President of India
-
-The President of India is **Droupadi Murmu**.\n\n` +
-      `- She assumed office on **July 25, 2022**, as the **15th President of the Republic of India**.\n` +
-      `- She is the second woman to serve as President and the first person from a tribal community to hold the highest constitutional office in India.`;
-  }
-
-  // 3. Prime Minister of India
-  if (q.includes('prime minister of india') || q.includes('pm of india') || (q.includes('prime minister') && q.includes('india'))) {
-    return `### 🇮🇳 Prime Minister of India
-
-The Prime Minister of India is **Narendra Modi**.\n\n` +
-      `- He has served as Prime Minister since **May 26, 2014**, currently leading the Government of India across his third consecutive term following the 2024 general elections.`;
-  }
-
-  return null;
-}
-
-async function sendAiChatMessageLiveAdapter(
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
-  req: NovaChatRequest,
-  routines: Array<{ title: string; completedToday: boolean; time?: string }>
-) {
-  return sendLiveAiChat(
-    messages,
-    req.newsContext || [],
-    {
-      ...(req.lifeOsContext || {}),
-      routines,
-      projects: (req.projects || []).map((p) => ({ name: p.name, status: p.status })),
-      milestones: (req.milestones || []).map((m) => ({
-        month: m.month,
-        title: m.title,
-        status: m.status,
-      })),
-    },
-    req.aiSettings?.provider || 'gemini',
-    req.aiSettings?.model,
-    req.signal
-  );
-}
-
 // ─── Main Dispatcher ─────────────────────────────────────────────────────────
 
 export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChatResponse> {
@@ -592,15 +490,18 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
   const memory = req.memory || getSessionMemory(convId);
   const intent = detectIntent(query, memory);
 
+  req.signal?.throwIfAborted();
+  const date = req.lifeOsContext?.today || today();
+  const lists = req.taskLists ?? [];
+  const pending = (req.tasks ?? []).filter(t => !t.isDeleted && !isTaskCompletedForDate(t, lists, date));
+  const tasksLink = { label: 'View Tasks', section: 'tasks' };
+  const local = (reply: string, actionButton?: NovaChatResponse['actionButton']): NovaChatResponse => ({
+    reply, intent, actionButton, provider: 'Life OS', model: 'local', latencyMs: Date.now() - startTime,
+  });
+
   // ── 1. CASUAL CHAT / GREETING ──────────────────────────────────────────────
   if (intent === 'CASUAL_CHAT') {
-    return {
-      reply: `Hello! How can I help you today? Ask me about breaking news, Indian politics, or have me create and manage your tasks in Life OS or Google Tasks!`,
-      intent,
-      provider: 'Nova Intelligence Engine',
-      model: 'deterministic-v2',
-      latencyMs: Date.now() - startTime,
-    };
+    return local('Hi! I can plan your day, manage your tasks and notes, or answer questions with cloud AI.');
   }
 
   // ── 2. STRUCTURED GROCERY & NOTE COMMANDS ────────────────────────────────
@@ -628,7 +529,7 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
           provider: 'Life OS Grocery Engine',
           model: 'grocery-action-v1',
           latencyMs: Date.now() - startTime,
-          actionButton: { label: 'Open Grocery List', section: 'grocery' },
+          actionButton: { label: 'Open Grocery List', section: 'groceries' },
         };
       }
     }
@@ -686,7 +587,10 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
 
   // ── 4. TASK CREATION ───────────────────────────────────────────────────────
   if (intent === 'TASK_CREATE') {
-    const taskData = extractTaskData(query);
+    if (/^(?:please )?(?:(?:add|create|make) (?:a )?task(?: to)?|remind me(?: to)?)$/i.test(query)) {
+      return local('Include a title, for example “Add a task to call Ravi”.', tasksLink);
+    }
+    const taskData = extractTaskData(query.replace(/^please\s+/i, '').replace(/^(new task|make (?:a )?task|create (?:a )?reminder)\s+/i, 'add '));
 
     // TARGET: GOOGLE TASKS
     if (taskData.target === 'gtasks') {
@@ -780,185 +684,126 @@ export async function processNovaMessage(req: NovaChatRequest): Promise<NovaChat
           intent,
           provider: 'Life OS Data Engine',
           model: 'storage-error',
+          isError: true,
           latencyMs: Date.now() - startTime,
         };
       }
     }
+    return local('Open Tasks to add this task.', tasksLink);
   }
 
-  // ── 5. TASK UPDATE / FOLLOW-UP ("move it to 5 PM", "shift to evening") ──────
-  if (intent === 'TASK_UPDATE') {
-    const qLower = query.toLowerCase();
-
-    let newTime: string | undefined;
-    const timeMatch = query.match(/\b(?:to|at)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?|\d{1,2}:\d{2}|evening|morning|afternoon|noon)\b/i);
-    if (timeMatch) {
-      newTime = resolveTimeIST(timeMatch[1]);
-    } else if (qLower.includes('evening')) {
-      newTime = '18:00';
-    } else if (qLower.includes('morning')) {
-      newTime = '09:00';
-    }
-
-    let targetTask = req.tasks?.find((t) => !t.isDeleted && t.id === memory.lastTask?.id);
-    if (!targetTask && req.tasks && req.tasks.length > 0) {
-      const words = query.split(/\s+/).filter((w) => !['move', 'shift', 'it', 'task', 'to', 'at', 'my', 'the'].includes(w.toLowerCase()));
-      if (words.length > 0) {
-        const kw = words.join(' ').toLowerCase();
-        targetTask = req.tasks.find((t) => !t.isDeleted && t.title.toLowerCase().includes(kw));
-      }
-    }
-
-    if (!targetTask) {
-      return {
-        reply: `I couldn't find a matching pending task to update. Please specify the exact task name.`,
-        intent,
-        provider: 'Life OS Data Engine',
-        model: 'storage-query',
-        latencyMs: Date.now() - startTime,
-      };
-    }
-
-    if (targetTask && newTime && req.appOps?.updateTask) {
-      try {
-        await req.appOps.updateTask({
-          ...targetTask,
-          plannedStartTime: newTime,
-        });
-
-        const mem: TaskContextMemory = {
-          lastTask: {
-            ...memory.lastTask,
-            id: targetTask.id,
-            title: targetTask.title,
-            plannedStartTime: newTime,
-            target: 'lifeos',
-          },
-          lastIntent: 'TASK_UPDATE',
-        };
-        updateSessionMemory(mem, convId);
-
-        return {
-          reply: `Done! I've moved **${targetTask.title}** to **${newTime}**.`,
-          intent,
-          provider: 'Life OS Data Engine',
-          model: 'storage-update',
-          latencyMs: Date.now() - startTime,
-          updatedMemory: mem,
-          actionButton: {
-            label: 'View Task',
-            section: 'tasks',
-          },
-        };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return {
-          reply: `⚠️ Could not update task: ${msg}`,
-          intent,
-          provider: 'Life OS Data Engine',
-          model: 'storage-error',
-          latencyMs: Date.now() - startTime,
-        };
-      }
-    }
+  if (intent === 'TASK_DELETE') {
+    return local('Choose the task to delete in Tasks. You can undo it there.', tasksLink);
   }
 
-  // ── 6. TASK LISTING ("show my pending tasks") ──────────────────────────────
-  if (intent === 'TASK_LIST') {
-    const pending = (req.tasks || []).filter((t) => !t.isDeleted && t.status !== 'completed');
-    if (pending.length === 0) {
-      return {
-        reply: `You have **no pending tasks** in Life OS. Your workspace is completely clear!`,
-        intent,
-        provider: 'Life OS Data Engine',
-        model: 'storage-query',
-        latencyMs: Date.now() - startTime,
-        actionButton: { label: 'View Tasks', section: 'tasks' },
-      };
+  if (intent === 'TASK_COMPLETE' || intent === 'TASK_UPDATE') {
+    const change = query.match(/\s+(?:to|at)\s+((?:today|tomorrow)(?:\s+at\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|\d{1,2}(?::\d{2})?\s*(?:am|pm)?|evening|morning|afternoon|noon)$/i);
+    const name = (intent === 'TASK_UPDATE' && change ? query.slice(0, change.index) : query)
+      .replace(/^(?:please\s+)?(?:move|reschedule|change|update|edit|shift|postpone|push|complete|finish|mark|check off|done)\s+/i, '')
+      .replace(/^(?:(?:my|the)\s+)?task\s+/i, '').replace(/\s+(?:as\s+)?(?:done|completed?)$/i, '').trim().toLowerCase();
+    const matches = pending.filter(t => /^(it|that|this task)$/.test(name)
+      ? memory.lastTask?.target === 'lifeos' && t.id === memory.lastTask.id
+      : t.title.trim().toLowerCase() === name);
+    if (matches.length !== 1 || !req.appOps) {
+      return local(matches.length > 1 ? 'Several tasks share this name. Choose one in Tasks.'
+        : "I couldn't find a matching pending task. Specify its exact name.", tasksLink);
     }
-
-    const listMarkdown = pending
-      .slice(0, 10)
-      .map((t, i) => `${i + 1}. **${t.title}** ${t.dueDate ? `(Due: ${t.dueDate}${t.plannedStartTime ? ` at ${t.plannedStartTime}` : ''})` : ''} • *${t.priority}*`)
-      .join('\n');
-
-    return {
-      reply: `### 📋 Your Pending Tasks (${pending.length})\n\n${listMarkdown}\n\nClick below to open your full Tasks board.`,
-      intent,
-      provider: 'Life OS Data Engine',
-      model: 'storage-query',
-      latencyMs: Date.now() - startTime,
-      actionButton: { label: 'Open Tasks Board', section: 'tasks' },
-    };
+    const task = matches[0];
+    if (intent === 'TASK_COMPLETE') {
+      await req.appOps.completeTask(task.id);
+      return local(`Completed **${task.title}**.`, tasksLink);
+    }
+    const when = change?.[1] ?? '';
+    const day = when.match(/^(today|tomorrow)/i)?.[1];
+    const time = when.replace(/^(today|tomorrow)(\s+at)?/i, '').trim();
+    const clock = resolveTimeIST(time);
+    if ((!day && !clock) || (time && (!clock || !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)))) {
+      return local('Use a time like “move it to 5 PM” or “move it to tomorrow”.', tasksLink);
+    }
+    const dueDate = day && resolveKolkataDate(day);
+    const updated = { ...task, ...(dueDate && { dueDate, targetDate: dueDate, scheduledDate: dueDate }),
+      ...(clock && { plannedStartTime: clock, startTime: clock }) };
+    await req.appOps.updateTask(updated);
+    updateSessionMemory({ lastTask: { id: task.id, title: task.title, target: 'lifeos',
+      dueDate: updated.dueDate, plannedStartTime: updated.plannedStartTime }, lastIntent: intent }, convId);
+    return { ...local(`I've moved **${task.title}** to ${[day && updated.dueDate, clock].filter(Boolean).join(' at ')}.`, tasksLink),
+      updatedMemory: getSessionMemory(convId) };
   }
 
-  // ── 7. LIVE SERVERLESS LLM EXECUTION (GEMINI SEARCH GROUNDING / OPENAI) ─────
-  const isVitest = Boolean(import.meta.env?.VITEST) || import.meta.env?.MODE === 'test';
-  if (!isVitest) {
-    const todayStr = today();
-    const activeTasksList = (req.tasks || []).filter((t) => !t.isDeleted);
-    const routines = activeTasksList
-      .filter((t) => t.isRoutine || (t.recurring && t.recurring !== 'none'))
-      .map((t) => ({
-        title: t.title,
-        completedToday: t.lastCompletedDate === todayStr,
-        time: t.plannedStartTime || t.startTime,
-      }));
-
-    const chatHistoryPayload =
-      req.messages && req.messages.length > 0
-        ? req.messages
-        : [{ role: 'user' as const, content: query }];
-
-    const liveRes = await sendAiChatMessageLiveAdapter(
-      chatHistoryPayload,
-      req,
-      routines
-    );
-    const fallbackNotice = liveRes.fallbackUsed
-      ? `Fallback used: answered by ${liveRes.provider} (${liveRes.model})${liveRes.fallbackReason ? ` — ${liveRes.fallbackReason}` : ''}`
-      : undefined;
-    return {
-      reply: liveRes.reply,
-      intent,
-      provider: liveRes.provider,
-      model: liveRes.model,
-      latencyMs: Date.now() - startTime,
-      fallbackUsed: liveRes.fallbackUsed,
-      fallbackNotice,
-      isError: !liveRes.success,
-    };
+  if (intent === 'DAY_PLAN' || intent === 'TASK_LIST') {
+    const plan = intent === 'DAY_PLAN';
+    const priority = { critical: 0, high: 1, medium: 2, low: 3 };
+    const due = (t: Task) => isTaskInRoutineList(t, lists) ? date : t.dueDate || '9999';
+    const ranked = pending.slice().sort((a, b) =>
+      Number(due(a) > date) - Number(due(b) > date) ||
+      priority[a.priority] - priority[b.priority] || due(a).localeCompare(due(b)));
+    const shortlist = plan || /\btop 3\b/i.test(query);
+    const blocks = plan ? (req.lifeOsContext?.schedules ?? []).filter(s => !s.date || s.date === date)
+      .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''))
+      .map(s => `${s.startTime || ''}–${s.endTime || ''}  ${s.title}`) : [];
+    const items = ranked.slice(0, shortlist ? 3 : 12).map((t, i) => {
+      const label = isTaskInRoutineList(t, lists) ? 'Routine' : t.dueDate === date ? 'Today' :
+        t.dueDate && t.dueDate < date ? 'Overdue ' + t.dueDate : t.dueDate;
+      return `${i + 1}. **${t.title}** · ${[t.priority, label, t.startTime || t.plannedStartTime].filter(Boolean).join(' · ')}`;
+    });
+    return local([
+      blocks.length ? '**Today’s schedule**\n' + blocks.join('\n') : '',
+      items.length ? `**${shortlist ? 'Suggested priorities' : 'Pending tasks'} · ${pending.length} pending**\n` + items.join('\n')
+        : 'You have **no pending tasks** in Life OS.',
+    ].filter(Boolean).join('\n\n'), tasksLink);
   }
 
-  // ── TEST/OFFLINE NEWS SUMMARY ───────────────────────────────────────────────
-  if (intent === 'NEWS_SEARCH' && req.newsContext && req.newsContext.length > 0) {
-    const techStories = req.newsContext.filter(
-      (a) => a.category?.toLowerCase() === 'technology' || a.title.toLowerCase().includes('ai')
-    );
-    const pool = techStories.length > 0 ? techStories : req.newsContext.slice(0, 3);
-
-    const newsReply = `### ⚡ Latest AI & Technology News Summary\n\n` +
-      pool.map((a, i) =>
-        `**${i + 1}. ${a.title}**\n*Source: ${a.source || 'News'} • Published: ${a.publishedAt || 'Recent'}*\n> ${a.description}\n` +
-        (a.content ? `${a.content.slice(0, 200)}…\n` : '')
-      ).join('\n') +
-      `\n*All information cited from live real-time news channels.*`;
-
-    return {
-      reply: newsReply,
-      intent,
-      provider: 'NewsPro Live Feed',
-      model: 'curated-stream-v2',
-      latencyMs: Date.now() - startTime,
-    };
+  const selected = req.newsContext?.find(a => query === 'Summarize this news article — ' + a.title);
+  if (selected && selected.description) {
+    return local([selected.title, selected.description, selected.source, selected.publishedAt].filter(Boolean).join('\n\n'),
+      { label: 'Open News', section: 'pulse' });
+  }
+  if (intent === 'NEWS_SEARCH' && /^(?:give me a crisp live news briefing|(?:saved |live )?news(?: briefing)?$|(?:saved )?headlines$)/i.test(query)) {
+    const articles = req.newsContext?.slice(0, 5) ?? [];
+    return local(articles.length ? '**Saved headlines**\n\n' + articles.map(a =>
+      [a.url ? `[${a.title}](${a.url})` : a.title, a.source, a.publishedAt].filter(Boolean).join(' · ')).join('\n\n')
+      : 'No saved headlines yet. Open News while online to refresh the feed.', { label: 'Open News', section: 'pulse' });
   }
 
-  // Fallback: Offline / Test mode notice (all live LLM requests go strictly through /api/ai)
+  const math = query.match(/^(-?\d+(?:\.\d+)?)\s*([+*/×÷-])\s*(-?\d+(?:\.\d+)?)$/);
+  if (math) {
+    const a = Number(math[1]), b = Number(math[3]);
+    const result = math[2] === '+' ? a + b : math[2] === '-' ? a - b : /[×*]/.test(math[2]) ? a * b : a / b;
+    return local(Number.isFinite(result) ? `${query} = **${result}**` : 'This calculation has no finite result.');
+  }
+
+  const fact = getVerifiedCurrentAffairsResponse(query);
+  if (fact) return local(fact);
+  const subject = query.match(/^(?:who (?:is|was)|what (?:is|are)|explain|define|tell me about)\s+(.{2,70})[?]?$/i)?.[1].replace(/[?.!]+$/, '');
+  const publicTopic = subject && /^[\p{L}\p{M}\d .'-]+$/u.test(subject) &&
+    !/\b(my|our|me|account|password|address|phone|email|tasks?|key|secret|token)\b/i.test(subject)
+    ? subject : undefined;
+  if (req.guest) {
+    return { ...local(publicTopic ? 'Look up this topic on Wikipedia, or sign in for a cloud answer.'
+      : 'Sign in for cloud chat. I can help with tasks, a day plan, saved headlines and basic calculations here.'),
+      publicTopic };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ...local('You’re offline. You can still plan your day, view tasks and read saved headlines.'), isError: true, cloudReply: true };
+  }
+
+  const workspace = /\b(tasks?|missions?|projects?|milestones?|routines?|roadmap|agenda|schedule|life os)\b/i.test(query);
+  const history = req.messages.at(-1)?.role === 'user' && req.messages.at(-1)?.content === query
+    ? req.messages : [...req.messages, { role: 'user' as const, content: query }];
+  const result = await sendLiveAiChat(history,
+    intent === 'NEWS_SEARCH' || intent === 'CURRENT_AFFAIRS' ? req.newsContext : [],
+    workspace ? {
+      ...req.lifeOsContext,
+      routines: (req.tasks ?? []).filter(t => !t.isDeleted && isTaskInRoutineList(t, lists)).slice(0, 10)
+        .map(t => ({ title: t.title, completedToday: isTaskCompletedForDate(t, lists, date), time: t.startTime || t.plannedStartTime })),
+      projects: req.projects?.slice(0, 8).map(p => ({ name: p.name, status: p.status })),
+      milestones: req.milestones?.slice(0, 8).map(m => ({ month: m.month, title: m.title, status: m.status })),
+    } : undefined, req.aiSettings?.provider, req.aiSettings?.model, req.signal);
   return {
-    reply: `I am currently having trouble connecting to the cloud AI models to answer **"${query}"**. Please check your network connection or verify your API keys.\n\nIn the meantime, you can manage your **Life OS Tasks** (e.g. *"add pot in this application"* or *"show pending tasks"*).`,
-    intent,
-    provider: 'Nova Intelligence Engine',
-    model: 'offline-notice',
-    latencyMs: Date.now() - startTime,
+    reply: result.success ? result.reply : result.reply + '\n\nLocal tasks, day plans and saved headlines still work.',
+    intent, provider: result.provider, model: result.model, latencyMs: Date.now() - startTime,
+    fallbackUsed: result.fallbackUsed, fallbackNotice: result.fallbackUsed ? 'Backup provider' : undefined,
+    isError: !result.success, cloudReply: true, publicTopic: result.success ? undefined : publicTopic,
+    actionButton: result.errorCode === 'missing_key' ? { label: 'Settings', section: 'settings' } : undefined,
   };
 }

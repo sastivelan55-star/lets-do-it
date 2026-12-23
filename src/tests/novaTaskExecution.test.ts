@@ -206,11 +206,10 @@ describe('Nova AI Task Creation & Intelligence Execution Suite', () => {
   it('TEST 2: answers "cm vijay" with verified current political facts', () => {
     const response = getVerifiedCurrentAffairsResponse('cm vijay');
     expect(response).not.toBeNull();
-    // Must clearly state Vijay is NOT the CM and M.K. Stalin is the current CM
-    expect(response).toContain('Vijay is NOT the Chief Minister of Tamil Nadu');
-    expect(response).toContain('M. K. Stalin');
-    expect(response).toContain('Tamilaga Vettri Kazhagam');
-    expect(response).toContain('2026');
+    expect(response).toContain('C. Joseph Vijay');
+    expect(response).toContain('Chief Minister of Tamil Nadu');
+    expect(response).toContain('www.tn.gov.in');
+    expect(response).toContain('Checked 23 Dec 2026');
   });
 
   // ── TEST 8: Natural language task "meet Ravi at Starbucks" ────────────────

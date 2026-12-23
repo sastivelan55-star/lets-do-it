@@ -26,7 +26,7 @@ const HomePage = React.lazy(() => import('./pages/HomePage'));
 const TaskBuilderPage = React.lazy(() => import('./pages/TaskBuilderPage'));
 const FocusTimerSection = React.lazy(() => import('./components/focus/FocusTimerSection'));
 const UniversalSearchModal = React.lazy(() => import('./components/search/UniversalSearchModal'));
-const FloatingAiAssistant = React.lazy(() => import('./components/ai/FloatingAiAssistant'));
+const NovaChat = React.lazy(() => import('./components/ai/NovaChat'));
 const PulseFlowPage = React.lazy(() => import('./pages/PulseFlowPage'));
 const VaultPage = React.lazy(() => import('./pages/VaultPage'));
 const GroceryPage = React.lazy(() => import('./pages/GroceryPage'));
@@ -561,7 +561,7 @@ function AppContent() {
       {/* Global Floating AI Assistant */}
       <ErrorBoundary resetKey="ai-assistant" title="Nova AI Unavailable">
         <Suspense fallback={null}>
-          <FloatingAiAssistant onNavigate={setSection} />
+          <NovaChat onNavigate={setSection} />
         </Suspense>
       </ErrorBoundary>
 

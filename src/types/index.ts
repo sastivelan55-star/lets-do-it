@@ -599,8 +599,8 @@ export interface AppData {
   };
 }
 
-export * from './vault';
-import type { GroceryList, GroceryItem } from './grocery';
+export * from './vault.js';
+import type { GroceryList, GroceryItem } from './grocery.js';
 
 
 

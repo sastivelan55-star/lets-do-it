@@ -15,7 +15,7 @@ export async function handleCompleteFromNotification(body: {
   }
 
   const verified = verifyNotificationActionToken(actionToken, taskId);
-  if (!verified.valid) {
+  if (verified.valid === false) {
     return { status: 401, body: { error: verified.reason } };
   }
 

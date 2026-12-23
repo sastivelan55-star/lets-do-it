@@ -1,3 +1,4 @@
+import { getVerifiedCurrentAffairsResponse } from './novaKnowledge';
 // Life OS & NewsPro AI Service (Client-Side Interface to Secure Serverless API)
 import type { Task, LifeArea, TaskPriority } from '../types';
 import { getSupabase, ensureActiveSupabaseSession } from './supabaseClient';
@@ -685,104 +686,23 @@ export async function sendLiveAiChat(
   errorCode?: string;
   error?: string;
 }> {
+  signal?.throwIfAborted();
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 22_000);
-  if (signal) {
-    signal.addEventListener('abort', () => controller.abort(), { once: true });
-  }
-
-  // Enrich the last user message cleanly with live workspace context (today tasks/pending/overdue/routines/schedules/projects/roadmap)
-  const resolvedContext: LifeOsContext = {
-    today: userContext?.today || today(),
-    ...userContext,
-  };
-  const extraParts: string[] = [];
-  extraParts.push(`Local Date: ${resolvedContext.today}`);
-  if (resolvedContext.todaysTasks) {
-    if (resolvedContext.todaysTasks.length > 0) {
-      extraParts.push(
-        `Today's Scheduled Missions (${resolvedContext.todaysTasks.length}):\n${resolvedContext.todaysTasks
-          .slice(0, 15)
-          .map(
-            (t) =>
-              `- "${t.title}" [${t.status || 'pending'}, ${t.priority || 'medium'}${t.plannedStartTime ? ` @ ${t.plannedStartTime}` : ''}${t.lifeArea ? `, ${t.lifeArea}` : ''}]`
-          )
-          .join('\n')}`
-      );
-    } else {
-      extraParts.push(`Today's Scheduled Missions: None for ${resolvedContext.today}`);
-    }
-  }
-  if (resolvedContext.pendingTasks && resolvedContext.pendingTasks.length > 0) {
-    extraParts.push(
-      `Pending Tasks (${resolvedContext.pendingTasks.length}):\n${resolvedContext.pendingTasks
-        .slice(0, 20)
-        .map(
-          (t) =>
-            `- "${t.title}" [${t.priority || 'medium'}${t.dueDate ? `, due: ${t.dueDate}` : ', undated'}${t.plannedStartTime ? ` @ ${t.plannedStartTime}` : ''}${t.lifeArea ? `, ${t.lifeArea}` : ''}]`
-        )
-        .join('\n')}`
-    );
-  }
-  if (resolvedContext.overdueTasks && resolvedContext.overdueTasks.length > 0) {
-    extraParts.push(
-      `Overdue Tasks (${resolvedContext.overdueTasks.length}):\n${resolvedContext.overdueTasks
-        .slice(0, 12)
-        .map((t) => `- "${t.title}" [due: ${t.dueDate || 'prior'}, ${t.priority || 'medium'}]`)
-        .join('\n')}`
-    );
-  }
-  if (resolvedContext.routines && resolvedContext.routines.length > 0) {
-    extraParts.push(
-      `Daily Routines Today:\n${resolvedContext.routines
-        .slice(0, 12)
-        .map((r) => `- ${r.title}${r.time ? ` @ ${r.time}` : ''} [${r.completedToday ? 'Done Today' : 'Pending'}]`)
-        .join('\n')}`
-    );
-  }
-  if (resolvedContext.schedules && resolvedContext.schedules.length > 0) {
-    extraParts.push(
-      `Today's Time Blocks:\n${resolvedContext.schedules
-        .slice(0, 10)
-        .map((s) => `- ${s.startTime || ''}${s.endTime ? `-${s.endTime}` : ''}: ${s.title}`)
-        .join('\n')}`
-    );
-  }
-  if (resolvedContext.projects && resolvedContext.projects.length > 0) {
-    extraParts.push(
-      `Active Projects:\n${resolvedContext.projects
-        .slice(0, 8)
-        .map((p) => `- ${p.name} (${p.status})`)
-        .join('\n')}`
-    );
-  }
-  if (resolvedContext.milestones && resolvedContext.milestones.length > 0) {
-    extraParts.push(
-      `Roadmap Milestones:\n${resolvedContext.milestones
-        .slice(0, 6)
-        .map((m) => `- Month ${m.month}: ${m.title} (${m.status})`)
-        .join('\n')}`
-    );
-  }
-
-  const enrichedMessages = messages.map((m, idx) => {
-    if (idx === messages.length - 1 && m.role === 'user' && extraParts.length > 0) {
-      return {
-        ...m,
-        content: `[LIFE OS WORKSPACE CONTEXT]\n${extraParts.join('\n\n')}\n\n[USER MESSAGE]\n${m.content}`,
-      };
-    }
-    return m;
-  });
-
+  const stop = () => controller.abort();
+  signal?.addEventListener('abort', stop, { once: true });
+  const timeoutId = setTimeout(stop, 22_000);
   try {
+    // Keep full threads on device. Only send recent exchanges and one structured snapshot.
+    const recent = messages.slice(-16).map(({ role, content }, i, list) => ({
+      role, content: content.slice(0, i === list.length - 1 ? 10_000 : 1600),
+    }));
+    while (recent[0]?.role === 'assistant') recent.shift();
     const payloadBody = JSON.stringify({
-      action: 'chat',
-      provider,
-      model,
-      messages: enrichedMessages,
-      newsContext: newsContext.slice(0, 12),
-      userContext: resolvedContext,
+      action: 'chat', provider, model, messages: recent,
+      newsContext: newsContext.slice(0, 5).map(({ id, title, source, description, publishedAt, url }) => ({
+        id, title, source, description: description?.slice(0, 600), publishedAt, url,
+      })),
+      userContext: { today: today(), ...userContext },
     });
     const res = await fetchAiWithAuthRetry(
       (headers) => ({
@@ -793,9 +713,9 @@ export async function sendLiveAiChat(
       }),
       true
     );
-    clearTimeout(timeoutId);
 
     const data = await res.json().catch(() => null);
+    controller.signal.throwIfAborted();
     if (res.ok && data?.success && data.reply) {
       return {
         success: true,
@@ -807,38 +727,22 @@ export async function sendLiveAiChat(
       };
     }
 
-    const isUnauthorized = res.status === 401;
-    const errMsg =
-      data?.error ||
-      (res.status === 429
-        ? 'Too Many Requests: rate limit of 20 requests/minute exceeded. Please wait briefly before retrying.'
-        : isUnauthorized
-        ? 'Unauthorized: sign in with a valid account session to use cloud AI (Guest mode runs offline).'
-        : `Server returned HTTP ${res.status}.`);
-
-    return {
-      success: false,
-      reply: isUnauthorized
-        ? `🔒 **Sign-In Required:** ${errMsg}\n\nPlease sign in with your account to use live Cloud AI, or use offline quick commands and local search.`
-        : `⚠️ **AI Execution Error:** ${errMsg}\n\nOpen **Settings → AI Execution** to verify provider configuration or test your connection.`,
-      provider: formatProviderDisplayName(provider),
-      model: model || 'unconfigured',
-      errorCode: isUnauthorized ? 'unauthorized' : data?.errorCode,
-      error: errMsg,
-    };
-  } catch (err: unknown) {
+    const errorCode = res.status === 401 ? 'unauthorized' : data?.errorCode ||
+      (res.status === 429 ? 'rate_limit' : 'provider_error');
+    const reply = errorCode === 'unauthorized'
+      ? 'Sign in to ask a cloud question.'
+      : data?.error || (res.status === 429 ? 'Too many requests. Wait a minute and try again.' : 'Cloud chat is temporarily unavailable.');
+    return { success: false, reply, provider: formatProviderDisplayName(provider),
+      model: model || 'unconfigured', errorCode, error: reply };
+  } catch {
+    signal?.throwIfAborted();
+    const timedOut = controller.signal.aborted;
+    const reply = timedOut ? 'Cloud chat timed out. Try again later.' : 'Could not reach cloud chat. Check your connection.';
+    return { success: false, reply, provider: 'Network', model: 'offline',
+      errorCode: timedOut ? 'timeout' : 'network', error: reply };
+  } finally {
     clearTimeout(timeoutId);
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw err;
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      success: false,
-      reply: `⚠️ **AI Connection Error:** Could not reach \`/api/ai\` (${msg}).`,
-      provider: 'Network',
-      model: 'offline',
-      error: msg,
-    };
+    signal?.removeEventListener('abort', stop);
   }
 }
 
@@ -863,17 +767,8 @@ export function generateContextualAiResponse(
     return `Hello! How can I help you today? Ask me about today's breaking news, Indian & world politics, technology trends, or planning your tasks in Life OS!`;
   }
 
-  // 2. President of India
-  if (query.includes('president of india') || (query.includes('president') && query.includes('india'))) {
-    return `The current President of India is **Droupadi Murmu**.\n\n` +
-      `She assumed office on **July 25, 2022**, becoming the **15th President of the Republic of India**. She is the second woman to hold the office and the first person from a tribal community to be elected President of India.`;
-  }
-
-  // 3. Prime Minister of India
-  if (query.includes('prime minister of india') || (query.includes('pm of india') || (query.includes('prime minister') && query.includes('india')))) {
-    return `The Prime Minister of India is **Narendra Modi**.\n\n` +
-      `He has been serving as the Prime Minister of India since **May 26, 2014**, leading the Government of India across consecutive parliamentary mandates.`;
-  }
+  const fact = getVerifiedCurrentAffairsResponse(query);
+  if (fact) return fact;
 
   // 4. Difference between AI and Machine Learning
   if ((query.includes('difference') || query.includes('compare') || query.includes('vs')) &&

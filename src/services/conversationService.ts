@@ -23,6 +23,8 @@ export interface ChatMessage {
   model?: string;
   fallbackNotice?: string;
   isError?: boolean;
+  cloudReply?: boolean;
+  publicTopic?: string;
 }
 
 export interface Conversation {
@@ -113,11 +115,12 @@ export function getSavedConversations(): Conversation[] {
   return [];
 }
 
-export function saveConversationsList(list: Conversation[]): void {
+export function saveConversationsList(list: Conversation[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEY_CONVERSATIONS, JSON.stringify(list));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -147,7 +150,7 @@ export function createNewConversation(initialTitle = 'New Chat'): Conversation {
       {
         id: 'msg-welcome',
         role: 'assistant',
-        content: `👋 **Welcome to Nova AI!**\n\nI am your intelligent assistant connected directly to your **Life OS Tasks** and live news channels.\n\n**Try saying:**\n- *"add pot in this application"*\n- *"add poy to the date of 23rd december"*\n- *"remind me to meet Ravi at Starbucks"*\n- *"cm vijay"*\n- *"show my pending tasks"*`,
+        content: 'Plan your day, manage tasks, or ask a question.',
         timestamp: Date.now(),
       },
     ],
@@ -168,14 +171,14 @@ export function getConversationById(id: string): Conversation | null {
   return list.find((c) => c.id === id) || null;
 }
 
-export function updateConversation(conv: Conversation): void {
+export function updateConversation(conv: Conversation): boolean {
   const list = getSavedConversations();
   const next = list.map((c) => (c.id === conv.id ? { ...conv, updatedAt: Date.now() } : c));
   // If not in list, add it
   if (!list.some((c) => c.id === conv.id)) {
     next.unshift({ ...conv, updatedAt: Date.now() });
   }
-  saveConversationsList(next);
+  return saveConversationsList(next);
 }
 
 export function deleteConversationById(id: string): void {
@@ -270,3 +273,21 @@ export function groupConversations(list: Conversation[], filterQuery = ''): Grou
   return groups;
 }
 
+/** Carry this snapshot through the async turn so a response cannot overwrite its prompt. */
+export function beginChatTurn(conversation: Conversation, prompt: string, retry = false): Conversation {
+  const messages = conversation.messages;
+  const last = messages.at(-1);
+  if (retry) {
+    const previous = messages.at(-2);
+    if (!last?.cloudReply || previous?.role !== 'user' || previous.content !== prompt) {
+      throw new Error('Only the latest cloud answer can be retried.');
+    }
+    return { ...conversation, messages: messages.slice(0, -1) };
+  }
+  const title = conversation.title === 'New Chat' && !messages.some(m => m.role === 'user')
+    ? generateConversationTitle(prompt) : conversation.title;
+  const timestamp = Date.now();
+  return { ...conversation, title, updatedAt: timestamp, messages: [
+    ...messages, { id: generateMessageId(), role: 'user', content: prompt, timestamp },
+  ] };
+}

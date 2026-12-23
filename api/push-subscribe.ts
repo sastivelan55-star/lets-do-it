@@ -28,7 +28,7 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({
         vapidPublicKey: getServerEnv('VAPID_PUBLIC_KEY') || getServerEnv('VITE_VAPID_PUBLIC_KEY') || '',
         devices,
-        preferences: prefsList[0] || {
+        preferences: (Array.isArray(prefsList) && prefsList[0]) || {
           user_id: auth.userId,
           push_enabled: false,
           email_enabled: false,
@@ -82,6 +82,7 @@ export default async function handler(req: any, res: any) {
         ],
       });
       const saved = await upsertRes.json();
+      if (!Array.isArray(saved) || !saved[0]) throw new Error('Missing saved subscription');
       return res.status(200).json({ success: true, device: saved[0] });
     }
 
@@ -110,6 +111,7 @@ export default async function handler(req: any, res: any) {
         return res.status(500).json({ error: 'Failed to update notification preferences.' });
       }
       const rows = await prefRes.json();
+      if (!Array.isArray(rows) || !rows[0]) throw new Error('Missing saved preferences');
       return res.status(200).json({ success: true, preferences: rows[0] });
     }
 
