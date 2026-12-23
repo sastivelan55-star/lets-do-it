@@ -2443,7 +2443,7 @@ function DataManagementSection({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 7rem), 1fr))',
                 gap: '0.5rem',
                 padding: '0.75rem',
                 borderRadius: '10px',

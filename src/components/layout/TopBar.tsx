@@ -153,6 +153,7 @@ export default function TopBar({
           type="button"
           onClick={onOpenQuickCapture}
           className="btn btn-primary btn-sm topbar-capture-btn"
+          aria-label="Quick Capture"
           title="Universal Quick Capture (Task, Note, Project, Idea)"
         >
           <Zap size={13} />

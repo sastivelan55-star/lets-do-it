@@ -800,7 +800,6 @@ export default function PremiumHomeDashboard({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.75fr) minmax(320px, 1fr)',
           gap: 'var(--space-6)',
           alignItems: 'start',
         }}
@@ -808,7 +807,7 @@ export default function PremiumHomeDashboard({
       >
         {/* ─── LEFT COLUMN: ONLY TODAY'S MISSIONS ───────────────────────────── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
-          <div style={glassCardStyle}>
+          <div className="mission-panel" style={glassCardStyle}>
             {/* Header */}
             <div
               style={{
@@ -825,6 +824,7 @@ export default function PremiumHomeDashboard({
                   style={{
                     width: '32px',
                     height: '32px',
+                    flexShrink: 0,
                     borderRadius: 'var(--radius-md)',
                     background: 'var(--success-soft)',
                     border: '1px solid var(--success-border)',
@@ -878,7 +878,7 @@ export default function PremiumHomeDashboard({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+              <div className="mission-toolbar">
                 <button
                   type="button"
                   className="btn btn-secondary btn-xs"
@@ -1212,9 +1212,9 @@ export default function PremiumHomeDashboard({
                       onDragOver={(event) => { if (!isDone) { event.preventDefault(); setDropBeforeMissionId(occ.taskId); } }}
                       onDrop={(event) => { event.preventDefault(); if (draggedMissionId) void moveMission(draggedMissionId, occ.taskId); setDraggedMissionId(null); setDropBeforeMissionId(null); }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                      <div className="mission-row">
                       {/* Left: Checkbox + Title */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                      <div className="mission-summary">
                         {!isDone && (
                           <button type="button" draggable aria-label={`Reorder ${occ.title}`} title="Drag to reorder. Alt + Arrow keys also work."
                             onClick={(event) => event.stopPropagation()} onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = 'move'; setDraggedMissionId(occ.taskId); }} onDragEnd={() => { setDraggedMissionId(null); setDropBeforeMissionId(null); }}
@@ -1247,7 +1247,7 @@ export default function PremiumHomeDashboard({
                             fontWeight: 600,
                             color: isDone ? 'var(--text-muted)' : 'var(--text-primary)',
                             textDecoration: isDone ? 'line-through' : 'none',
-                            wordBreak: 'break-word',
+                            overflowWrap: 'anywhere',
                           }}
                         >
                           {occ.title}
@@ -1255,7 +1255,7 @@ export default function PremiumHomeDashboard({
                       </div>
 
                       {/* Right: Badges & Actions */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, flexWrap: 'wrap' }}>
+                      <div className="mission-actions">
                         {sourceTask && (
                           <SubtaskTogglePill
                             task={sourceTask}
@@ -1411,7 +1411,7 @@ export default function PremiumHomeDashboard({
                             background: 'none',
                             border: 'none',
                             padding: '4px',
-                            color: occ.originalTask?.isStarred ? '#eab308' : 'rgba(255, 255, 255, 0.25)',
+                            color: occ.originalTask?.isStarred ? '#eab308' : 'var(--text-muted)',
                             cursor: 'pointer',
                             display: 'flex',
                           }}

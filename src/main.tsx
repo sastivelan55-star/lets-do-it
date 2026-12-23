@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.tsx';
+import './styles/responsive.css';
 import { registerAppServiceWorker } from './utils/swUpdate';
 
 // Apply cached or system theme before first React paint to prevent theme flicker

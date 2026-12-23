@@ -56,6 +56,8 @@ export function getMissingRecurringOccurrences(
     (t) =>
       !t.isDeleted &&
       !t.parentRecurringId &&
+      // Daily routines reset in place and already appear in Today's Missions.
+      !(t.isRoutine && t.recurring === 'daily') &&
       t.recurring &&
       t.recurring !== 'none'
   );

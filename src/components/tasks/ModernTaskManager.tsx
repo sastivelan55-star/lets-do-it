@@ -1407,10 +1407,10 @@ export default function ModernTaskManager({
                           fontWeight: 700,
                           color: isCompleted ? textSub : textMain,
                           textDecoration: isCompleted ? 'line-through' : 'none',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
                           opacity: isPausedRoutine ? 0.55 : 1,
-                          whiteSpace: 'nowrap',
+                          minWidth: 0,
+                          overflowWrap: 'anywhere',
+                          lineHeight: 1.45,
                           flex: 1,
                         }}
                       >

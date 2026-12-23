@@ -553,7 +553,8 @@
 }
 
 .ft-heatmap-month-label {
-  font-size: 9px;
+  width: max-content;
+  font-size: 10px;
   font-weight: 600;
   color: var(--ft-muted);
   white-space: nowrap;

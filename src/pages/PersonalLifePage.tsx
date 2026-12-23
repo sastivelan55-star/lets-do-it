@@ -171,7 +171,7 @@ export default function PersonalLifePage({ initialTab = 'overview' }: PersonalLi
             </div>
 
             {/* Pillar Grid Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-4)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 'var(--space-4)' }}>
               {/* Communication Practice */}
               <div
                 className="card"

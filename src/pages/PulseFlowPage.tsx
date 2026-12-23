@@ -1219,6 +1219,7 @@ export default function PulseFlowPage() {
           GOOGLE NEWS TOP APP BAR (EXACT REPLICA OF USER REFERENCE)
           ═══════════════════════════════════════════════════════════════════════ */}
       <header
+        className="news-toolbar"
         style={{
           background: nfCard,
           borderBottom: `1px solid ${nfBorder}`,
@@ -1277,7 +1278,8 @@ export default function PulseFlowPage() {
         {/* Central Search Bar */}
         <div
           style={{
-            flex: 1,
+            flex: '1 1 14rem',
+            minWidth: 0,
             maxWidth: '680px',
             position: 'relative',
             background: nfChip,
@@ -1302,6 +1304,7 @@ export default function PulseFlowPage() {
             }}
             placeholder="Search for topics, locations & sources (e.g., rain, Chennai, tech)"
             style={{
+              minWidth: 0,
               background: 'transparent',
               border: 'none',
               outline: 'none',
@@ -1332,7 +1335,7 @@ export default function PulseFlowPage() {
         </div>
 
         {/* Top Right Action Icons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', maxWidth: '100%' }}>
           {/* Live TV Button */}
           <button
             type="button"

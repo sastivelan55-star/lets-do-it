@@ -162,6 +162,12 @@ describe('Intelligent Recurrence & Daily Mission Generation Engine', () => {
     expect(hasOccurrenceForDate(existingTasks, 'template-xyz', '2026-11-17')).toBe(false);
   });
 
+  it('does not clone daily routines that reset in place', () => {
+    const routine = createMockTask({ isRoutine: true, recurring: 'daily', scheduledDate: '2026-11-16' });
+    expect(getMissingRecurringOccurrences([routine], '2026-11-16')).toEqual([]);
+    expect(getMissingRecurringOccurrences([routine], '2026-11-17')).toEqual([]);
+  });
+
   it('generates new task instances idempotently from templates without duplicating existing ones', () => {
     const templates: Task[] = [
       createMockTask({
