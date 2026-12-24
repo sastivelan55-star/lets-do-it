@@ -1,3 +1,25 @@
+import type { Task } from '../types';
+
+type MissionRow = {
+  taskId: string;
+  isCompleted: boolean;
+  originalTask: Pick<Task, 'isDeleted' | 'isRoutine' | 'recurring'>;
+};
+
+// The same visible rows drive both the Completed header and its clear action.
+export function getCompletedSection(missions: readonly MissionRow[]) {
+  const removable = new Set<string>();
+  let count = 0;
+  for (const { taskId, isCompleted, originalTask: task } of missions) {
+    if (!isCompleted || task.isDeleted) continue;
+    count++;
+    if (!task.isRoutine && (!task.recurring || task.recurring === 'none')) {
+      removable.add(taskId);
+    }
+  }
+  return { count, removableIds: [...removable] };
+}
+
 export interface BulkCompletableOccurrence {
   taskId: string;
   title: string;

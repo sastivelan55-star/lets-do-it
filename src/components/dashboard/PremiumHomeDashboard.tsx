@@ -5,6 +5,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import RecycleBinPopover from './RecycleBinPopover';
 import {
+  getCompletedSection,
   getEligibleBulkCompleteOccurrences,
   executeBulkComplete,
   undoBulkComplete,
@@ -185,15 +186,6 @@ export default function PremiumHomeDashboard({
     () => getEligibleBulkCompleteOccurrences(occurrences),
     [occurrences]
   );
-  const completedNonRoutineOccurrences = useMemo(
-    () =>
-      occurrences.filter((o) => {
-        if (!o.isCompleted) return false;
-        const t = tasks.find((task) => task.id === o.taskId);
-        return !t?.isRoutine;
-      }),
-    [occurrences, tasks]
-  );
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [lastBulkCompleted, setLastBulkCompleted] = useState<typeof eligiblePendingOccurrences>([]);
@@ -242,21 +234,6 @@ export default function PremiumHomeDashboard({
       if (succeeded.length > 0) {
         showToast(`Restored ${succeeded.length} ${succeeded.length === 1 ? 'task' : 'tasks'}.`);
       }
-    } finally {
-      setBulkLoading(false);
-    }
-  };
-
-  const handleMoveCompletedToRecycle = async () => {
-    if (bulkLoading || completedNonRoutineOccurrences.length === 0) return;
-    setBulkLoading(true);
-    try {
-      await Promise.all(completedNonRoutineOccurrences.map((o) => removeTask(o.taskId)));
-      showToast(
-        `Moved ${completedNonRoutineOccurrences.length} completed ${
-          completedNonRoutineOccurrences.length === 1 ? 'task' : 'tasks'
-        } to Recycle Bin.`
-      );
     } finally {
       setBulkLoading(false);
     }
@@ -442,6 +419,28 @@ export default function PremiumHomeDashboard({
       .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
     return [...active, ...completed];
   }, [allMissions, missionsFilter, missionsSortBy]);
+
+  // filteredMissions includes overdue tasks finished today as well as today's schedule.
+  const { count: completedCount, removableIds } = useMemo(
+    () => getCompletedSection(filteredMissions),
+    [filteredMissions]
+  );
+
+  const handleMoveCompletedToRecycle = async () => {
+    if (bulkLoading || !removableIds.length) return;
+    setBulkLoading(true);
+    try {
+      const results = await Promise.allSettled(removableIds.map((id) => removeTask(id)));
+      const moved = results.filter((result) => result.status === 'fulfilled').length;
+      if (moved < removableIds.length) {
+        showToast(`Moved ${moved} of ${removableIds.length} tasks to Recycle Bin. Retry the remaining tasks.`);
+      } else {
+        showToast(`Moved ${moved} completed ${moved === 1 ? 'task' : 'tasks'} to Recycle Bin.`);
+      }
+    } finally {
+      setBulkLoading(false);
+    }
+  };
 
   const moveMission = useCallback(async (sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
@@ -1055,14 +1054,14 @@ export default function PremiumHomeDashboard({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {filteredMissions.length > 0 ? (
                 <>
-                {filteredMissions.some((mission) => mission.isCompleted) && (
+                {completedCount > 0 && (
                   <div
                     style={{ order: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 2px 2px', color: 'var(--text-secondary)' }}
                   >
                     <span style={{ fontSize: '0.8rem', fontWeight: 800 }}>
-                      Completed ({filteredMissions.filter((mission) => mission.isCompleted).length})
+                      Completed ({completedCount})
                     </span>
-                    {completedNonRoutineOccurrences.length > 0 && (
+                    {removableIds.length > 0 && (
                       <button type="button" className="btn btn-ghost btn-xs" onClick={handleMoveCompletedToRecycle} disabled={bulkLoading}>
                         Clear completed
                       </button>

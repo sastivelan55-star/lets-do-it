@@ -1,10 +1,37 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  getCompletedSection,
   getEligibleBulkCompleteOccurrences,
   executeBulkComplete,
   undoBulkComplete,
   type BulkCompletableOccurrence,
 } from '../utils/bulkCompleteUtils';
+
+describe('Home clear completed', () => {
+  const overdue = ['practical', 'Sapadu'].map((taskId) => ({
+    taskId, isCompleted: true, originalTask: { dueDate: '2026-12-11', isDeleted: false },
+  }));
+
+  it('includes overdue completions and hides the empty section after clearing', () => {
+    const active = { taskId: 'active', isCompleted: false, originalTask: {} };
+    const visible = [active, ...overdue];
+    const section = getCompletedSection(visible);
+    expect(section).toEqual({ count: 2, removableIds: ['practical', 'Sapadu'] });
+    const remaining = visible.filter(row => !section.removableIds.includes(row.taskId));
+    expect(getCompletedSection(remaining)).toEqual({ count: 0, removableIds: [] });
+    expect(remaining).toEqual([active]);
+  });
+
+  it('counts routines but only clears visible one-offs', () => {
+    expect(getCompletedSection([
+      ...overdue,
+      { taskId: 'today', isCompleted: true, originalTask: { recurring: 'none' } },
+      { taskId: 'routine', isCompleted: true, originalTask: { isRoutine: true } },
+      { taskId: 'weekly', isCompleted: true, originalTask: { recurring: 'weekly' } },
+      { taskId: 'deleted', isCompleted: true, originalTask: { isDeleted: true } },
+    ])).toEqual({ count: 5, removableIds: ['practical', 'Sapadu', 'today'] });
+  });
+});
 
 describe('Bulk Complete All Tasks', () => {
   const sampleOccurrences: BulkCompletableOccurrence[] = [
