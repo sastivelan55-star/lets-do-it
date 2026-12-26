@@ -1,6 +1,12 @@
 // Vercel Serverless Function: Live Multi-Source RSS News Aggregator
 // Fetches and parses live RSS feeds strictly from a hardcoded server-side allowlist.
 
+import { database, readPage, runNews, collect } from '../server/news/engine.js';
+import { providers, normalizeUrl } from '../server/news/providers.js';
+
+let fallback: Promise<{records:Awaited<ReturnType<typeof collect>>['records']; fetchedAt:string}> | undefined;
+let retryAt = 0;
+
 export interface RssFeedSource {
   readonly source: string;
   readonly category: string;
@@ -216,9 +222,9 @@ function parseRssItems(xml: string, feed: RssFeedSource, fetchedAt: string): Liv
     if (!title || !safeUrl) continue;
 
     const description = extractTag(block, 'description') || extractTag(block, 'summary') || title;
-    const pubRaw = extractTag(block, 'pubDate') || extractTag(block, 'dc:date') || fetchedAt;
+    const pubRaw = extractTag(block, 'pubDate') || extractTag(block, 'dc:date');
     const parsedTime = Date.parse(pubRaw);
-    const publishedAt = Number.isNaN(parsedTime) ? fetchedAt : new Date(parsedTime).toISOString();
+    const publishedAt = Number.isNaN(parsedTime) ? '' : new Date(parsedTime).toISOString();
 
     items.push({
       id: `rss-${feed.source.toLowerCase().replace(/\s+/g, '-')}-${encodeArticleIdHash(safeUrl)}`,
@@ -269,6 +275,17 @@ export async function handleHttpNewsRequest(
     };
   }
 
+  if (method === 'POST' && query?.sync === '1') {
+    const token = headers?.['x-news-token'];
+    const responseHeaders = { ...baseHeaders, 'Cache-Control': 'no-store' };
+    if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/.test(token)) {
+      return { status: 403, headers: responseHeaders, body: null };
+    }
+    const rpc = database();
+    if (!rpc) return { status: 503, headers: responseHeaders, body: null };
+    const result = await runNews(rpc, token);
+    return { status: result.status, headers: responseHeaders, body: result };
+  }
   if (method !== 'GET') {
     return {
       status: 405,
@@ -344,6 +361,36 @@ export async function handleHttpNewsRequest(
 
   const categoryFilter = rawCategory.toLowerCase();
   const queryFilter = rawSearch.toLowerCase();
+  if (query?.feed === '1' || process.env.VERCEL === '1') {
+    const pageHeaders = { ...baseHeaders, 'Cache-Control': 'public, max-age=10, s-maxage=30, stale-while-revalidate=120' };
+    const rpc = database();
+    if (rpc) {
+      try {
+        const page = await readPage(rpc, String(query?.since || '0'), String(query?.cursor || ''));
+        if (page.fetchedAt) {
+          const articles = page.articles.filter(a =>
+            (!categoryFilter || categoryFilter === 'all' || a.category.toLowerCase() === categoryFilter) &&
+            (!queryFilter || [a.title,a.source,a.description,a.location].join(' ').toLowerCase().includes(queryFilter)));
+          return { status: 200, headers: pageHeaders, body: { ...page, articles, count: articles.length, scheduled: true } };
+        }
+      } catch (error) {
+        if (error instanceof RangeError) return { status: 400, headers: baseHeaders, body: null };
+        console.warn('News store unavailable');
+      }
+    }
+    // During provisioning, never multiply credentialed requests by reader count.
+    if (!fallback || Date.now() >= retryAt) {
+      retryAt = Date.now() + 300000;
+      fallback = collect(providers({}).filter(p => !p.daily && p.format !== 'gdelt'), {})
+        .then(({records})=>({records,fetchedAt:new Date().toISOString()}));
+    }
+    const { records, fetchedAt } = await fallback;
+    if (!records.length) return { status: 503, headers: baseHeaders, body: null };
+    const articles = records.filter(a => (!categoryFilter || categoryFilter === 'all' || a.category.toLowerCase() === categoryFilter)
+      && (!queryFilter || [a.title,a.source,a.description,a.location].join(' ').toLowerCase().includes(queryFilter)));
+    return { status: 200, headers: pageHeaders, body: { articles, count: articles.length, scheduled: false,
+      fetchedAt, revision: 0, next: null } };
+  }
   const cacheKey = `${categoryFilter || 'all'}:${queryFilter}`;
   const nowMs = Date.now();
   const cachedEntry = newsResponseCache.get(cacheKey);
@@ -396,7 +443,7 @@ export async function handleHttpNewsRequest(
     for (const result of settled) {
       if (result.status !== 'fulfilled') continue;
       for (const article of result.value) {
-        const key = article.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60);
+        const key = normalizeUrl(article.url);
         if (!key || seenTitles.has(key)) continue;
         if (queryFilter) {
           const haystack = `${article.title} ${article.description} ${article.source}`.toLowerCase();

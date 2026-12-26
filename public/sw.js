@@ -37,6 +37,9 @@ self.addEventListener('fetch', (event) => {
 
   // Never cache/mutate API writes. Read-only news/weather use NetworkFirst so
   // the last successful response remains readable offline.
+  // The News reader keeps a coherent snapshot. Caching individual change pages
+  // would grow the cache per cursor and replay stale deltas after a failure.
+  if (url.pathname === '/api/news' && url.searchParams.has('feed')) return;
   if (url.pathname === '/api/news' || url.pathname === '/api/weather') {
     event.respondWith(
       fetch(event.request).then((response) => {

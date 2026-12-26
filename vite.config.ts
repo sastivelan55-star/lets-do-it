@@ -82,6 +82,14 @@ function attachAiMiddleware(
     try {
       const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
       const query = Object.fromEntries(reqUrl.searchParams.entries());
+      if (process.env.NEWS_LOCAL_WORKER === '1' && req.method === 'GET' && query.feed === '1') {
+        const page = await fetch('http://127.0.0.1:8787/api/news' + reqUrl.search, {
+          signal: AbortSignal.timeout(5000), redirect: 'error',
+        });
+        res.writeHead(page.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(await page.text());
+        return;
+      }
       const response = await handleHttpNewsRequest(
         req.method,
         query,

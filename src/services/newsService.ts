@@ -156,7 +156,7 @@ export async function syncLiveNewsForAssistant(): Promise<{
       content: `${art.description} (Source: ${art.source})`,
       category: art.category || 'General',
       source: art.source,
-      publishedAt: art.published_at || art.fetched_at,
+      publishedAt: art.published_at || "",
       fetchedAt: art.fetched_at,
       url: sanitizeExternalUrl(art.url) ?? undefined,
       isVerifiedSource: Boolean(sanitizeExternalUrl(art.url)),
@@ -210,13 +210,14 @@ export async function syncLiveNewsForAssistant(): Promise<{
 
 // ── FORMAT TIME AGO UTILITY ──────────────────────────────────────────────────
 export function formatTimeAgo(isoString?: string): string {
-  if (!isoString) return 'Just now';
+  if (!isoString) return 'Publication time unavailable';
   try {
     const pubDate = new Date(isoString);
     if (isNaN(pubDate.getTime())) return 'Recently';
     const now = Date.now();
     const diffSec = Math.floor((now - pubDate.getTime()) / 1000);
 
+    if (diffSec < 0) return pubDate.toLocaleString();
     if (diffSec < 60) return 'Just now';
     const diffMin = Math.floor(diffSec / 60);
     if (diffMin < 60) return `${diffMin}m ago`;
