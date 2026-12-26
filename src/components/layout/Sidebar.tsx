@@ -13,9 +13,6 @@ import {
   Sun,
   Moon,
   X,
-  CloudOff,
-  RefreshCw,
-  AlertCircle,
   Globe,
   FileBox,
   ShoppingCart,
@@ -56,8 +53,8 @@ export default function Sidebar({
   mobileOpen = false,
   onCloseMobile,
 }: SidebarProps) {
-  const { user, signOut, isGuest } = useAuth();
-  const { syncStatus, tasks, settings, updateSettings } = useApp();
+  const { user, signOut } = useAuth();
+  const { tasks, settings, updateSettings } = useApp();
   const effectiveCollapsed = mobileDrawer ? false : collapsed;
 
   // Map legacy routes to current items
@@ -161,41 +158,6 @@ export default function Sidebar({
           </button>
         )}
       </div>
-
-      {/* Sync Status Strip */}
-      {!effectiveCollapsed && syncStatus !== 'synced' && (
-        <div
-          className="sidebar-sync-strip"
-          style={{
-            background: syncStatus === 'error' ? 'var(--danger-soft)' : undefined,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {syncStatus === 'syncing' && <RefreshCw size={13} color="var(--accent)" className="animate-spin" />}
-            {syncStatus === 'offline' && <CloudOff size={13} color="var(--warning)" />}
-            {syncStatus === 'error' && <AlertCircle size={13} color="var(--danger)" />}
-            <span
-              style={{
-                color:
-                  syncStatus === 'syncing'
-                    ? 'var(--accent)'
-                    : syncStatus === 'error'
-                      ? 'var(--danger)'
-                      : 'var(--warning)',
-              }}
-            >
-              {syncStatus === 'syncing'
-                ? 'Syncing changes…'
-                : syncStatus === 'error'
-                  ? 'Sync error — offline mode'
-                  : 'Offline mode'}
-            </span>
-          </div>
-          {isGuest && (
-            <span style={{ color: 'var(--warning)', fontSize: 'var(--text-2xs)', fontWeight: 600 }}>Demo</span>
-          )}
-        </div>
-      )}
 
       {/* Primary navigation */}
       <nav className={`sidebar-nav${effectiveCollapsed ? ' is-collapsed' : ''}`} aria-label="Primary navigation">
