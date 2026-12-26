@@ -439,6 +439,7 @@ pre {
 }
 
 .sidebar-brand-header {
+  flex-shrink: 0;
   padding: var(--space-4);
   display: flex;
   align-items: center;
@@ -451,6 +452,8 @@ pre {
 }
 
 .sidebar-brand-header.is-collapsed {
+  flex-direction: column;
+  gap: var(--space-1);
   padding: var(--space-2_5) 0;
   min-height: 48px;
   justify-content: center;
@@ -758,6 +761,7 @@ pre {
   flex-shrink: 0;
 }
 
+.sidebar-collapse,
 .sidebar-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -775,6 +779,7 @@ pre {
     border-color var(--duration-fast) var(--ease-standard);
 }
 
+.sidebar-collapse:hover,
 .sidebar-icon-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
@@ -796,27 +801,19 @@ pre {
   overflow: hidden;
 }
 
-.sidebar-collapse,
-.sidebar-collapse-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2_5);
-  border: none;
-  border-top: var(--border-width) solid var(--border-subtle);
-  border-radius: 0 0 20px 20px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
-  width: 100%;
+.sidebar-collapse {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
 }
 
-.sidebar-collapse:hover,
-.sidebar-collapse-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+.sidebar-brand-header:not(.is-collapsed):has(.sidebar-collapse) {
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+}
+
+.sidebar-brand-header .sidebar-brand-sub {
+  white-space: normal;
 }
 
 /* ─── TopBar ──────────────────────────────────────────────────── */

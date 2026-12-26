@@ -180,6 +180,7 @@ describe('Sidebar Navigation UI, Collapsed Tooltips, Mobile Drawer & Theme Contr
     expect(html).toContain('<span class="sidebar-count-badge">3</span>');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('title="Collapse sidebar (Ctrl+B)"');
+    expect(html.split("<nav")[0]).toContain('class="sidebar-collapse"');
     expect(html).not.toContain('data-tooltip=');
   });
 
@@ -204,6 +205,7 @@ describe('Sidebar Navigation UI, Collapsed Tooltips, Mobile Drawer & Theme Contr
     expect(html).toContain('data-tooltip="Switch to Light Mode"');
     expect(html).toContain('data-tooltip="Sign Out"');
     expect(html).toContain('data-tooltip="Expand sidebar (Ctrl+B)"');
+    expect(html.split("<nav")[0]).toContain('class="sidebar-collapse"');
     expect(html).toContain('aria-expanded="false"');
 
     // Caps large counts cleanly at 99+

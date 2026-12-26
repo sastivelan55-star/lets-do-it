@@ -135,6 +135,20 @@ export default function Sidebar({
             <div className="sidebar-brand-sub">Focus · Execute · Grow</div>
           </div>
         )}
+        {/* Collapse toggle (desktop rail only) */}
+        {!mobileDrawer && (
+          <button
+            type="button"
+            className="sidebar-collapse"
+            onClick={onToggle}
+            data-tooltip={effectiveCollapsed ? 'Expand sidebar (Ctrl+B)' : undefined}
+            title={!effectiveCollapsed ? 'Collapse sidebar (Ctrl+B)' : undefined}
+            aria-label={effectiveCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!effectiveCollapsed}
+          >
+            {effectiveCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+          </button>
+        )}
         {mobileDrawer && onCloseMobile && (
           <button
             type="button"
@@ -340,21 +354,6 @@ export default function Sidebar({
           </>
         )}
       </div>
-
-      {/* Collapse toggle (desktop rail only) */}
-      {!mobileDrawer && (
-        <button
-          type="button"
-          className="sidebar-collapse"
-          onClick={onToggle}
-          data-tooltip={effectiveCollapsed ? 'Expand sidebar (Ctrl+B)' : undefined}
-          title={!effectiveCollapsed ? 'Collapse sidebar (Ctrl+B)' : undefined}
-          aria-label={effectiveCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-expanded={!effectiveCollapsed}
-        >
-          {effectiveCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-        </button>
-      )}
     </aside>
   );
 }
