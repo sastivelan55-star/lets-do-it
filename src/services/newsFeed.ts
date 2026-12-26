@@ -112,7 +112,7 @@ export function related(a: string, b: string) {
 }
 
 async function page(since: number, cursor: string | null) {
-  const query = new URLSearchParams({ feed: '1', since: String(since) });
+  const query = new URLSearchParams({ stream: '1', since: String(since) });
   if (cursor) query.set('cursor', cursor);
   const response = await fetch('/api/news?' + query, { signal: AbortSignal.timeout(16000) });
   if (!response.ok) throw Error('Feed unavailable');

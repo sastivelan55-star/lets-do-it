@@ -361,7 +361,7 @@ export async function handleHttpNewsRequest(
 
   const categoryFilter = rawCategory.toLowerCase();
   const queryFilter = rawSearch.toLowerCase();
-  if (query?.feed === '1' || process.env.VERCEL === '1') {
+  if (query?.stream === '1' || process.env.VERCEL === '1') {
     const pageHeaders = { ...baseHeaders, 'Cache-Control': 'public, max-age=10, s-maxage=30, stale-while-revalidate=120' };
     const rpc = database();
     if (rpc) {

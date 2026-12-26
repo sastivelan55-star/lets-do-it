@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeUrl, parseProvider, providers } from '../../server/news/providers';
 import { changes, mergeRows, related } from '../services/newsFeed';
-import { handleHttpNewsRequest } from '../../api/news';
+import { handleHttpNewsRequest, hasDisallowedUrlParam } from '../../api/news';
 import type { NewsArticleItem } from '../pages/PulseFlowPage';
 
 describe('News synchronization', () => {
+  it('accepts the page selector while still refusing publisher URL overrides', () => {
+    expect(hasDisallowedUrlParam({ stream: '1', since: '0' })).toBe(false);
+    expect(hasDisallowedUrlParam({ stream: '1', feed: 'https://example.org' })).toBe(true);
+  });
   it('does not let anonymous readers start work', async () => {
     expect((await handleHttpNewsRequest('POST', { sync: '1' })).status).toBe(403);
   });
