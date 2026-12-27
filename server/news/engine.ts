@@ -1,3 +1,4 @@
+import { photos } from './photos.js';
 import { latestGkg } from './gdelt.js';
 import { parseProvider, providers, type Provider, type Story } from './providers.js';
 
@@ -176,11 +177,12 @@ export async function runNews(rpc: Rpc, token: string, sources = providers(proce
     job: number;
     state: Record<string, State>;
     busy?: boolean;
+    photos?: {id:string;url:string}[];
   } | null;
   if (!lease) return { status: 403 };
   if (lease.busy) return { status: 202 };
-  const batch = await collect(sources, lease.state);
-  const changed = await rpc('news_commit', { job: lease.job, ...batch });
+  const [batch,images] = await Promise.all([collect(sources, lease.state),photos(lease.photos||[])]);
+  const changed = await rpc('news_commit', { job: lease.job, ...batch,...(lease.photos?{photos:images}:{}) });
   return {
     status: batch.results.every((r) => r.status === 'error') ? 503 : 200,
     changed,

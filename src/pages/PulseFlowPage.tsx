@@ -1,9 +1,10 @@
+import {NewsImage} from '../components/news/NewsImage';
 import {useNewsReader} from '../hooks/useNewsReader';
 import {ReaderPanel,ReaderActions} from '../components/news/ReaderPanel';
 import {feed,localScore,filters,toggle,rank,type Point} from '../services/newsReader';
 import {mergeRows} from '../services/newsFeed';
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { sanitizeExternalUrl, sanitizeMediaUrl } from '../utils/urlSanitizer';
+import { sanitizeExternalUrl } from '../utils/urlSanitizer';
 import { fetchWeatherWithCache } from '../utils/weatherCache';
 import {
   Search,
@@ -270,7 +271,7 @@ export default function PulseFlowPage() {
     }
     return [...groups.values()].slice(0, 6).map(([lead,...rest]) => ({
       publisher:lead.source, tagline:lead.category, color:nfAccent, leadTitle:lead.title,
-      leadImage:sanitizeMediaUrl(lead.imageUrl), bullets:rest.slice(0,3).map(row=>row.title),url:lead.url,
+      lead, bullets:rest.slice(0,3).map(row=>row.title),url:lead.url,
     }));
   }, [filteredArticles,nfAccent]);
 
@@ -999,9 +1000,7 @@ export default function PulseFlowPage() {
                       </span>
                     </div>
 
-                    {pkg.leadImage && <div style={{ width: '100%', height: '170px', borderRadius: '10px', overflow: 'hidden', marginBottom: '0.85rem' }}>
-                      <img loading="lazy" src={pkg.leadImage} alt={pkg.leadTitle} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    </div>}
+                    <NewsImage item={pkg.lead} height={170}/>
 
                     <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem', fontWeight: 600, color: nfText, lineHeight: 1.35 }}>
                       {pkg.leadTitle}
@@ -1195,28 +1194,7 @@ export default function PulseFlowPage() {
                     tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==="Enter")setSelectedArticle(topStory)}} onClick={() => setSelectedArticle(topStory)}
                     style={{ cursor: 'pointer' }}
                   >
-                    {sanitizeMediaUrl(topStory.imageUrl) && <div
-                      style={{
-                        width: '100%',
-                        height: '210px',
-                        borderRadius: '12px',
-                        overflow: 'hidden',
-                        background: nfChip,
-                        marginBottom: '0.85rem',
-                      }}
-                    >
-                      <img loading="lazy"
-                        src={sanitizeMediaUrl(topStory.imageUrl) || undefined}
-                        alt={topStory.title}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover',
-                          transition: 'transform 0.3s ease',
-                        }}
-                        className="hover:scale-105"
-                      />
-                    </div>}
+                    <NewsImage item={topStory} height={210}/>
 
                     {/* Source attribution */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.45rem' }}>
@@ -1268,10 +1246,11 @@ export default function PulseFlowPage() {
                         tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==="Enter")setSelectedArticle(persp)}} onClick={() => setSelectedArticle(persp)}
                         style={{
                           padding: idx === 0 ? '0 0 0.85rem' : '0.85rem 0',
-                          borderBottom: idx < perspectives.length - 1 ? '1px solid #303134' : 'none',
+                          display:'flow-root',borderBottom: idx < perspectives.length - 1 ? '1px solid #303134' : 'none',
                           cursor: 'pointer',
                         }}
                       >
+                        <div style={{float:'right',marginLeft:8}}><NewsImage item={persp} height={64}/></div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.35rem' }}>
                           <div
                             style={{
@@ -1437,24 +1416,7 @@ export default function PulseFlowPage() {
                       </div>
 
                       {/* Right Thumbnail Image (72x72) */}
-                      {sanitizeMediaUrl(local.imageUrl) && (
-                        <div
-                          style={{
-                            width: '72px',
-                            height: '72px',
-                            borderRadius: '8px',
-                            overflow: 'hidden',
-                            background: nfChip,
-                            flexShrink: 0,
-                          }}
-                        >
-                          <img loading="lazy"
-                            src={sanitizeMediaUrl(local.imageUrl) || undefined}
-                            alt={local.title}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                        </div>
-                      )}
+                      <NewsImage item={local} height={76}/>
                     </div>
                   ))}
                 </div>
@@ -1579,24 +1541,7 @@ export default function PulseFlowPage() {
                           {art.title}
                         </h3>
 
-                        {sanitizeMediaUrl(art.imageUrl) && (
-                          <div
-                            style={{
-                              width: '76px',
-                              height: '76px',
-                              borderRadius: '8px',
-                              overflow: 'hidden',
-                              background: nfChip,
-                              flexShrink: 0,
-                            }}
-                          >
-                            <img loading="lazy"
-                              src={sanitizeMediaUrl(art.imageUrl) || undefined}
-                              alt={art.title}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                            />
-                          </div>
-                        )}
+                        <NewsImage item={art} height={76}/>
                       </div>
 
                       {art.description && (
@@ -1692,13 +1637,8 @@ export default function PulseFlowPage() {
               flexDirection: 'column',
             }}
           >
-            {sanitizeMediaUrl(selectedArticle.imageUrl) && (
-              <div style={{ width: '100%', height: '260px', overflow: 'hidden', position: 'relative' }}>
-                <img loading="lazy"
-                  src={sanitizeMediaUrl(selectedArticle.imageUrl) || undefined}
-                  alt={selectedArticle.title}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
+            <div style={{ width: '100%', height: '260px', overflow: 'hidden', position: 'relative' }}>
+<NewsImage item={selectedArticle} height={260}/>
                 <button
                   type="button"
                   onClick={() => setSelectedArticle(null)}
@@ -1721,7 +1661,6 @@ export default function PulseFlowPage() {
                   <X size={18} />
                 </button>
               </div>
-            )}
 
             <div style={{ padding: '1.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.75rem' }}>

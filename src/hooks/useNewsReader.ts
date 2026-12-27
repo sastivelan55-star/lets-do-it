@@ -104,7 +104,8 @@ export function useNewsReader() {
     void sync(id)
       .then(() => {
         if (current.current === id) {
-          set({ id, doc: read(id) });
+          const doc=read(id);
+          set(prev=>prev.id===id && prev.doc.updated_at===doc.updated_at?prev:{id,doc});
           setStatus("Synced");
         }
       })
@@ -122,11 +123,14 @@ export function useNewsReader() {
     const retry = () => {
       if (read(id).dirty) refresh();
     };
+    const resume=()=>{if(!document.hidden)refresh()};
     const timer = id === "guest" ? undefined : setInterval(retry, 60000);
+    document.addEventListener("visibilitychange",resume);
     window.addEventListener("storage", receive);
     window.addEventListener("online", refresh);
     return () => {
       clearInterval(timer);
+      document.removeEventListener("visibilitychange",resume);
       window.removeEventListener("storage", receive);
       window.removeEventListener("online", refresh);
     };

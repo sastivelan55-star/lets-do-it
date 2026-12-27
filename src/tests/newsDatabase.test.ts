@@ -16,7 +16,7 @@ it('runs the migration on PostgreSQL, fences concurrent ticks, pages deltas and 
         $$select current_setting('request.jwt.claim.sub')::uuid$$;
       grant usage on schema auth to authenticated;
     `);
-    for (const name of ['20261227000000_news_access', '20261227000100_news_reader', '20261227000200_news_guard']) {
+    for (const name of ['20261227000000_news_access', '20261227000100_news_reader', '20261227000200_news_guard','20261227000300_news_photos']) {
       const migration = readFileSync('supabase/migrations/' + name + '.sql', 'utf8');
       if (name.endsWith('_guard')) {
         const writes = migration.match(/update news_private\.control[^;]+/gi) || [];
@@ -95,7 +95,7 @@ it('runs the migration on PostgreSQL, fences concurrent ticks, pages deltas and 
         [secret, batch ? JSON.stringify(batch) : null])).rows[0].result;
     expect(await dispatch('invalid', null)).toBeNull();
     const claim = await dispatch(token, null) as {job:number};
-    expect(await dispatch(token, {job:claim.job, records:[], states:{}, results:[{status:'unchanged'}]})).toBe(0);
+    expect(await dispatch(token, {job:claim.job, records:[], photos:[{id:rows[1].id,image:'https://www.gov.uk/test.jpg'}], states:{}, results:[{status:'unchanged'}]})).toBe(1);
     expect(await dispatch(token, null)).toEqual({busy:true});
   } finally {
     await db.close();
