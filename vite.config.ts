@@ -143,7 +143,8 @@ function aiApiPlugin(): Plugin {
 }
 
 export default defineConfig({
-  envPrefix: 'VITE_',
+  // Only public configuration belongs in a browser bundle.
+  envPrefix: ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_VAPID_PUBLIC_KEY', 'VITE_NEWS_API_URL'],
   plugins: [
     tailwindcss(),
     react(),

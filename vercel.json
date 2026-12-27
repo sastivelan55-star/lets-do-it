@@ -1,5 +1,7 @@
 {
   "framework": "vite",
+  "installCommand": "npm ci --include=dev --no-audit",
+  "buildCommand": "npm audit --include=dev --audit-level=high && npm run verify",
   "functions": { "api/news.ts": { "maxDuration": 60 } },
   "rewrites": [
     {
