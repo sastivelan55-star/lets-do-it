@@ -1,6 +1,8 @@
+import { latestGkg } from './gdelt.js';
 import { parseProvider, providers, type Provider, type Story } from './providers.js';
 
 type State = {
+  endpoint?:string;
   lastSuccess?: string;
   etag?: string;
   modified?: string;
@@ -17,6 +19,7 @@ type Health = {
   status: 'ok' | 'unchanged' | 'error' | 'skipped';
   count: number;
   http?: number;
+  reason?:string;
   duration: number;
   attempts: number;
   next: number;
@@ -54,7 +57,7 @@ async function limitedText(res: Response) {
     const { value, done } = await reader.read();
     if (done) return text + decoder.decode();
     size += value.byteLength;
-    if (size > 1500000) {
+    if (size > 4500000) {
       await reader.cancel();
       throw Error('response too large');
     }
@@ -70,7 +73,8 @@ export async function collect(sources: Provider[], states: Record<string, State>
   const queue = [...sources];
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
-      const prev = states[p.name];
+      const endpoint=p.format==='gdelt' || p.format==='nws'?p.url:undefined;
+      const prev = endpoint && states[p.name]?.endpoint!==endpoint ? undefined : states[p.name];
       const calls = prev?.day === day ? prev.calls : 0;
       const log: Health = {
         provider: p.name,
@@ -87,21 +91,21 @@ export async function collect(sources: Provider[], states: Record<string, State>
       // Align minute-based budgets to cron boundaries, not previous HTTP latency.
       const slot = Math.floor(now / 60000) * 60000;
       const next = p.daily ? now + p.interval * 1000 : slot + Math.ceil(p.interval / 60) * 60000;
-      const state = (states[p.name] = { ...prev, day, calls, next, failures: 0 });
+      const state = (states[p.name] = { ...prev, endpoint,day, calls, next, failures: 0 });
       const headers: Record<string, string> = {
-        ...p.headers,
         Accept: 'application/atom+xml, application/rss+xml, application/xml, application/json, */*',
+        ...p.headers,
       };
       if (prev?.etag) headers['If-None-Match'] = prev.etag;
       if (prev?.modified) headers['If-Modified-Since'] = prev.modified;
       log.status = 'error';
       // Paid APIs retry on a later tick only. Never spend a second credit in this run.
-      for (let i = 0; i < (p.daily ? 1 : 2); i++) {
+      for (let i = 0; i < (p.daily || p.format==="gdelt" ? 1 : 2); i++) {
         if (Date.now() - now > 27000) break;
         state.calls++;
         log.attempts++;
         try {
-          const signal = AbortSignal.timeout(5500);
+          const signal = AbortSignal.timeout(p.format==='gdelt'?14000:5500);
           let res = await fetch(p.url, { headers, signal, redirect: 'manual' });
           if ([301, 302, 303, 307, 308].includes(res.status)) {
             const target = new URL(res.headers.get('location') || '', p.url);
@@ -115,6 +119,7 @@ export async function collect(sources: Provider[], states: Record<string, State>
             break;
           }
           if (!res.ok) {
+            log.reason='HTTP '+res.status;
             await res.body?.cancel();
             const wait = res.headers.get('retry-after');
             if (wait || res.status === 429) {
@@ -126,7 +131,8 @@ export async function collect(sources: Provider[], states: Record<string, State>
             if (res.status < 500) break;
             throw Error('transient');
           }
-          const stories = parseProvider(p, await limitedText(res));
+          const body=await limitedText(res);
+          const stories = parseProvider(p, p.format==='gdelt'?await latestGkg(body,signal):body);
           for (const item of stories) {
             const existing = records.get(item.id);
             // Prefer the more specific edition regardless of network arrival order.
@@ -139,6 +145,7 @@ export async function collect(sources: Provider[], states: Record<string, State>
           }
           state.etag = res.headers.get('etag') || undefined;
           state.modified = res.headers.get('last-modified') || undefined;
+          delete log.reason;
           log.status = 'ok';
           log.count = stories.length;
           const newest = Math.max(...stories.map(row=>Date.parse(row.published_at || '') || 0));
@@ -147,7 +154,8 @@ export async function collect(sources: Provider[], states: Record<string, State>
             log.upstreamAgeSeconds=Math.floor((now-newest)/1000);
           }
           break;
-        } catch {
+        } catch (err) {
+          log.reason=err instanceof Error && err.name==="TimeoutError"?"timeout":err instanceof TypeError?"network":"invalid response or archive";
           if (!i && !p.daily) await new Promise((resolve) => setTimeout(resolve, 400));
         }
       }

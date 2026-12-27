@@ -27,7 +27,7 @@ export function providers(env: NodeJS.ProcessEnv): Provider[] {
       name: "National Weather Service",
       format: "nws",
       category: "Weather",
-      url: "https://api.weather.gov/alerts/active?severity=Extreme,Severe&limit=30",
+      url: "https://api.weather.gov/alerts/active?severity=Extreme,Severe",
       interval: 300,
       language: "en",
       location: "United States",
@@ -102,7 +102,7 @@ export function providers(env: NodeJS.ProcessEnv): Provider[] {
     },
     {
       name: "GDELT",
-      url: "https://api.gdeltproject.org/api/v2/doc/doc?query=(economy%20OR%20election%20OR%20climate%20OR%20technology%20OR%20India)&mode=artlist&format=json&maxrecords=60&sort=datedesc&timespan=1h",
+      url: "https://data.gdeltproject.org/gdeltv2/lastupdate.txt",
       category: "World",
       interval: 900,
       format: "gdelt",
@@ -215,6 +215,28 @@ export function normalizeUrl(input: string) {
   }
 }
 
+
+export function photoUrl(value:unknown,base:string){
+ if(typeof value!=='string'||!value.trim())return '';
+ try{
+ const url=new URL(value.replaceAll('&amp;','&'),base);
+ if(url.protocol!=='https:'||url.username||url.password||url.href.length>2048||/\b(?:pixel|spacer|tracker|favicon|logo|default-social)\b/i.test(url.pathname))return '';
+ return url.href;
+ }catch{return ''}
+}
+function feedImage(row:Record<string,any>){
+ for(const el of [row.thumbnail,row.group?.thumbnail,row.group?.content,row.content,row.enclosure,row.image].flat()){
+ const url=el?.['@_url']||el?.url;
+ if(url&&(!el['@_type']||el['@_type'].startsWith('image/'))&&el['@_medium']!=='video')return url;
+ }
+ for(const raw of [row.encoded,row.description,row.summary,row.content]){
+ const html=raw?.['#text']||raw;
+ if(typeof html==='string'){
+ const src=html.match(/<img\b[^>]*?\s(?:data-)?src=["']([^"']+)["']/i)?.[1];
+ if(src)return src;
+ }
+ }
+}
 const clean = (s: unknown) =>
   typeof s === "string"
     ? s
@@ -328,7 +350,7 @@ function article(
         ? categories.find(([re]) => re.test(title))?.[1] || p.category
         : p.category,
     description,
-    image_url: normalizeUrl(info.image || ""),
+    image_url: photoUrl(info.image,url),
     published_at: date(published),
     source_updated: date(info.updated),
     language: language(
@@ -372,9 +394,7 @@ export function parseProvider(p: Provider, body: string): Story[] {
           {
             updated: row.updated,
             author: row.creator || row.author?.name || row.author,
-            image: row.enclosure?.["@_type"]?.startsWith("image/")
-              ? row.enclosure["@_url"]
-              : undefined,
+            image: feedImage(row),
             language: channel.language || channel["@_lang"],
             description:
               p.name === "NASA" || p.name.startsWith("Global Voices")
@@ -441,7 +461,7 @@ export function parseProvider(p: Provider, body: string): Story[] {
               language: row.language,
               author: row.author || row.creator?.[0],
               description: row.description,
-              image: row.image || row.image_url || row.urlToImage,
+              image: row.socialimage || row.image || row.image_url || row.urlToImage,
               location: Array.isArray(row.country)
                 ? row.country.join(", ")
                 : undefined,
