@@ -215,27 +215,51 @@ export function normalizeUrl(input: string) {
   }
 }
 
-
-export function photoUrl(value:unknown,base:string){
- if(typeof value!=='string'||!value.trim())return '';
- try{
- const url=new URL(value.replaceAll('&amp;','&'),base);
- if(url.protocol!=='https:'||url.username||url.password||url.href.length>2048||/\b(?:pixel|spacer|tracker|favicon|logo|default-social)\b/i.test(url.pathname))return '';
- return url.href;
- }catch{return ''}
+export function photoUrl(value: unknown, base: string) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const url = new URL(value.replaceAll("&amp;", "&"), base);
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.href.length > 2048 ||
+      /\b(?:pixel|spacer|tracker|favicon|logo|default-social)\b/i.test(
+        url.pathname,
+      )
+    )
+      return "";
+    return url.href;
+  } catch {
+    return "";
+  }
 }
-function feedImage(row:Record<string,any>){
- for(const el of [row.thumbnail,row.group?.thumbnail,row.group?.content,row.content,row.enclosure,row.image].flat()){
- const url=el?.['@_url']||el?.url;
- if(url&&(!el['@_type']||el['@_type'].startsWith('image/'))&&el['@_medium']!=='video')return url;
- }
- for(const raw of [row.encoded,row.description,row.summary,row.content]){
- const html=raw?.['#text']||raw;
- if(typeof html==='string'){
- const src=html.match(/<img\b[^>]*?\s(?:data-)?src=["']([^"']+)["']/i)?.[1];
- if(src)return src;
- }
- }
+function feedImage(row: Record<string, any>) {
+  for (const el of [
+    row.thumbnail,
+    row.group?.thumbnail,
+    row.group?.content,
+    row.content,
+    row.enclosure,
+    row.image,
+  ].flat()) {
+    const url = el?.["@_url"] || el?.url;
+    if (
+      url &&
+      (!el["@_type"] || el["@_type"].startsWith("image/")) &&
+      el["@_medium"] !== "video"
+    )
+      return url;
+  }
+  for (const raw of [row.encoded, row.description, row.summary, row.content]) {
+    const html = raw?.["#text"] || raw;
+    if (typeof html === "string") {
+      const src = html.match(
+        /<img\b[^>]*?\s(?:data-)?src=["']([^"']+)["']/i,
+      )?.[1];
+      if (src) return src;
+    }
+  }
 }
 const clean = (s: unknown) =>
   typeof s === "string"
@@ -350,7 +374,7 @@ function article(
         ? categories.find(([re]) => re.test(title))?.[1] || p.category
         : p.category,
     description,
-    image_url: photoUrl(info.image,url),
+    image_url: photoUrl(info.image, url),
     published_at: date(published),
     source_updated: date(info.updated),
     language: language(
@@ -461,7 +485,8 @@ export function parseProvider(p: Provider, body: string): Story[] {
               language: row.language,
               author: row.author || row.creator?.[0],
               description: row.description,
-              image: row.socialimage || row.image || row.image_url || row.urlToImage,
+              image:
+                row.socialimage || row.image || row.image_url || row.urlToImage,
               location: Array.isArray(row.country)
                 ? row.country.join(", ")
                 : undefined,

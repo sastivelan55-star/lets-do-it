@@ -66,13 +66,11 @@ async function sync(id: string) {
       return;
     }
     while (local.dirty) {
-      const result = await client
-        .from("news_readers")
-        .upsert({
-          user_id: id,
-          preferences: local.preferences,
-          updated_at: local.updated_at,
-        });
+      const result = await client.from("news_readers").upsert({
+        user_id: id,
+        preferences: local.preferences,
+        updated_at: local.updated_at,
+      });
       if (result.error) throw result.error;
       const current = read(id);
       if (current.updated_at === local.updated_at) {
@@ -104,8 +102,12 @@ export function useNewsReader() {
     void sync(id)
       .then(() => {
         if (current.current === id) {
-          const doc=read(id);
-          set(prev=>prev.id===id && prev.doc.updated_at===doc.updated_at?prev:{id,doc});
+          const doc = read(id);
+          set((prev) =>
+            prev.id === id && prev.doc.updated_at === doc.updated_at
+              ? prev
+              : { id, doc },
+          );
           setStatus("Synced");
         }
       })
@@ -123,14 +125,16 @@ export function useNewsReader() {
     const retry = () => {
       if (read(id).dirty) refresh();
     };
-    const resume=()=>{if(!document.hidden)refresh()};
+    const resume = () => {
+      if (!document.hidden) refresh();
+    };
     const timer = id === "guest" ? undefined : setInterval(retry, 60000);
-    document.addEventListener("visibilitychange",resume);
+    document.addEventListener("visibilitychange", resume);
     window.addEventListener("storage", receive);
     window.addEventListener("online", refresh);
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange",resume);
+      document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("storage", receive);
       window.removeEventListener("online", refresh);
     };

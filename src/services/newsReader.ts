@@ -437,5 +437,19 @@ export function feed(
       if (alt > i) ranked.splice(i, 0, ...ranked.splice(alt, 1));
     }
   } else ranked.sort((x, y) => y.a.timestamp - x.a.timestamp);
+
+  // Keep the lead alert, but avoid filling the entire viewport with one agency.
+  // Discovery stories can have images even when the publication date is unknown.
+  if (["For you", "Explore", "World", "Home"].includes(sort)) {
+    const used = new Set<string>();
+    for (let i = 1; i < Math.min(40, ranked.length); i++) {
+      const prev = ranked[i-1].a;
+      used.add(prev.source);
+      const wantPhoto = !prev.imageUrl;
+      const next = ranked.findIndex(({a},j) => j >= i && !used.has(a.source) &&
+        (!wantPhoto || a.imageUrl));
+      if (next > i) ranked.splice(i,0,...ranked.splice(next,1));
+    }
+  }
   return ranked.map((x) => x.a);
 }
