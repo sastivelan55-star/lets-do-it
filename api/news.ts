@@ -281,7 +281,7 @@ export async function handleHttpNewsRequest(
     if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/.test(token)) {
       return { status: 403, headers: responseHeaders, body: null };
     }
-    const rpc = database();
+    const rpc = database(token);
     if (!rpc) return { status: 503, headers: responseHeaders, body: null };
     const result = await runNews(rpc, token);
     return { status: result.status, headers: responseHeaders, body: result };

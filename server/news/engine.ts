@@ -1,6 +1,7 @@
 import { parseProvider, providers, type Provider, type Story } from './providers.js';
 
 type State = {
+  lastSuccess?: string;
   etag?: string;
   modified?: string;
   next: number;
@@ -9,6 +10,9 @@ type State = {
   failures: number;
 };
 type Health = {
+  lastSuccess?: string;
+  newestPublication?: string;
+  upstreamAgeSeconds?: number;
   provider: string;
   status: 'ok' | 'unchanged' | 'error' | 'skipped';
   count: number;
@@ -19,19 +23,23 @@ type Health = {
 };
 export type Rpc = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 
-export function database(): Rpc | undefined {
-  const origin = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+export function database(secret?:string): Rpc | undefined {
+  const origin = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL)?.trim();
+  const key = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY)?.trim();
   if (!origin || !key) return;
   return async (name, args) => {
-    const response = await fetch(new URL('/rest/v1/rpc/' + name, origin), {
+    const read = name === 'news_page';
+    const response = await fetch(new URL('/rest/v1/rpc/' + (read ? name : 'news_dispatch'), origin), {
       method: 'POST',
-      headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(args),
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(read ? args : {secret,batch:name==='news_claim' ? null : args}),
       signal: AbortSignal.timeout(8000),
       redirect: 'error',
     });
-    if (!response.ok) throw Error('news database ' + response.status);
+    if (!response.ok) {
+      console.error('news database', name, response.status);
+      throw Error('news database ' + response.status);
+    }
     return response.json();
   };
 }
@@ -66,6 +74,7 @@ export async function collect(sources: Provider[], states: Record<string, State>
       const calls = prev?.day === day ? prev.calls : 0;
       const log: Health = {
         provider: p.name,
+        lastSuccess:prev?.lastSuccess,
         status: 'skipped',
         count: 0,
         attempts: 0,
@@ -132,6 +141,11 @@ export async function collect(sources: Provider[], states: Record<string, State>
           state.modified = res.headers.get('last-modified') || undefined;
           log.status = 'ok';
           log.count = stories.length;
+          const newest = Math.max(...stories.map(row=>Date.parse(row.published_at || '') || 0));
+          if(newest>0){
+            log.newestPublication=new Date(newest).toISOString();
+            log.upstreamAgeSeconds=Math.floor((now-newest)/1000);
+          }
           break;
         } catch {
           if (!i && !p.daily) await new Promise((resolve) => setTimeout(resolve, 400));
@@ -139,8 +153,8 @@ export async function collect(sources: Provider[], states: Record<string, State>
       }
       if (log.status === 'error') {
         state.failures = (prev?.failures || 0) + 1;
-        state.next = Math.max(state.next, now + Math.min(21600, 300 * 2 ** state.failures) * 1000);
-      }
+        state.next = Math.max(state.next, now + Math.min(21600, 300 * 2 ** state.failures) * 1000 + Math.random()*30000);
+      } else log.lastSuccess=state.lastSuccess=new Date().toISOString();
       log.duration = Date.now() - start;
       log.next = state.next;
     }
