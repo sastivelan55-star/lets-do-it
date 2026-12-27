@@ -9,6 +9,33 @@ it('runs the migration on PostgreSQL, fences concurrent ticks, pages deltas and 
   try {
     await db.exec('create role anon; create role authenticated; create role service_role;');
     await db.exec(readFileSync('supabase/migrations/20261225000000_news_engine.sql', 'utf8'));
+    await db.exec(`
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql as
+        $$select current_setting('request.jwt.claim.sub')::uuid$$;
+      grant usage on schema auth to authenticated;
+    `);
+    for (const name of ['20261227000000_news_access', '20261227000100_news_reader', '20261227000200_news_guard']) {
+      const migration = readFileSync('supabase/migrations/' + name + '.sql', 'utf8');
+      if (name.endsWith('_guard')) {
+        const writes = migration.match(/update news_private\.control[^;]+/gi) || [];
+        expect(writes).toHaveLength(2);
+        for (const write of writes) expect(write).toMatch(/where singleton/i);
+      }
+      await db.exec(migration);
+    }
+    await db.exec(`
+      insert into auth.users values ('00000000-0000-0000-0000-000000000001'),('00000000-0000-0000-0000-000000000002');
+      set role authenticated;
+      set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+      insert into public.news_readers(user_id,preferences) values(auth.uid(),'{"languages":["ta"]}');
+    `);
+    expect((await db.query('select preferences from public.news_readers')).rows).toEqual([{preferences:{languages:['ta']}}]);
+    await db.exec("set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002'");
+    expect((await db.query('select preferences from public.news_readers')).rows).toHaveLength(0);
+    expect((await db.query("update public.news_readers set preferences='{}' where true returning user_id")).rows).toHaveLength(0);
+    await db.exec('reset role');
     const token = (await db.query<{ credential: string }>('select credential from news_private.control'))
       .rows[0].credential;
     const rpc: Rpc = async (name, params) => {
@@ -62,6 +89,14 @@ it('runs the migration on PostgreSQL, fences concurrent ticks, pages deltas and 
     expect(delta.articles[0].published_at).toBe(rows[0].published_at);
     await commit(await tick(), [], 'error');
     expect(await readPage(rpc, String(first.revision), '')).toEqual(delta);
+    await db.exec('update news_private.control set next_run=null where singleton; set role anon');
+    const dispatch = async (secret: string, batch: unknown) =>
+      (await db.query<{result: unknown}>('select public.news_dispatch($1,$2) result',
+        [secret, batch ? JSON.stringify(batch) : null])).rows[0].result;
+    expect(await dispatch('invalid', null)).toBeNull();
+    const claim = await dispatch(token, null) as {job:number};
+    expect(await dispatch(token, {job:claim.job, records:[], states:{}, results:[{status:'unchanged'}]})).toBe(0);
+    expect(await dispatch(token, null)).toEqual({busy:true});
   } finally {
     await db.close();
   }
