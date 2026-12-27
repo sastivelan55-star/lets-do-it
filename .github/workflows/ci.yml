@@ -16,7 +16,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,5 +33,5 @@ jobs:
       - run: node scripts/check-dist.mjs
       - name: Check live production revision, headers and APIs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        timeout-minutes: 6
+        timeout-minutes: 13
         run: node scripts/check-production.mjs

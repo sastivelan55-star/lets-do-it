@@ -7,7 +7,8 @@ const fetchLive=async path=>{
   if(!response.ok)throw Error(path.split('?')[0]+' HTTP '+response.status);
   return response;
 };
-const deadline=Date.now()+300000;
+// Three Vercel projects share the queue. Keep local checks short.
+const deadline=Date.now()+(process.env.GITHUB_ACTIONS === 'true' ? 12 : 5)*60000;
 while(true){
   try{
     const {commit}=await (await fetchLive('/revision.json?check='+Date.now())).json();
