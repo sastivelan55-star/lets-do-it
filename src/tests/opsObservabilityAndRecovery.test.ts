@@ -57,6 +57,7 @@ describe('Ops: Caching, Error Recovery, Observability & Rollback Backups (4/5)',
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     for (const k of Object.keys(envRef)) {
       if (!(k in origEnv)) delete envRef[k];
     }
@@ -67,6 +68,8 @@ describe('Ops: Caching, Error Recovery, Observability & Rollback Backups (4/5)',
 
   describe('Multi-Layer Caching (#13)', () => {
     it('serves /api/news with s-maxage stale-while-revalidate headers and in-memory HIT cache on repeat queries', async () => {
+      // This test targets the direct RSS adapter, not the Vercel database path.
+      vi.stubEnv('VERCEL', '0');
       const fetchMock = vi.fn(async () =>
         new Response(
           `<rss><channel>

@@ -35,6 +35,7 @@ describe('Serverless API Security Hardening', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     for (const k of Object.keys(envRef)) {
       if (!(k in origEnv)) delete envRef[k];
     }
@@ -91,7 +92,31 @@ describe('Serverless API Security Hardening', () => {
       expect(res.body?.error).toBe('Method not allowed');
     });
 
+    it('uses only the scheduled news RPC on Vercel, with CDN cache headers', async () => {
+      vi.stubEnv('VERCEL', '1');
+      vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.co');
+      vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon');
+      const fetchPage = vi.fn(async () => Response.json({
+        fetchedAt: '2026-10-01T00:00:00Z', revision: 1, items: [],
+      }));
+      vi.stubGlobal('fetch', fetchPage);
+      try {
+        const result = await handleHttpNewsRequest('GET', {});
+        expect(result.status).toBe(200);
+        expect(result.body).toMatchObject({ scheduled: true, revision: 1 });
+        expect(result.headers['Cache-Control']).toContain('s-maxage=30');
+        expect(fetchPage).toHaveBeenCalledExactlyOnceWith(
+          new URL('https://project.supabase.co/rest/v1/rpc/news_page'),
+          expect.objectContaining({ method: 'POST', redirect: 'error' }),
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('fetches strictly allowlisted feed URLs and strips unsafe article links in RSS XML', async () => {
+      // This test targets the direct RSS adapter, not the Vercel database path.
+      vi.stubEnv('VERCEL', '0');
       const allowlistedUrls = new Set(ALLOWED_RSS_FEEDS.map((f) => f.url));
       const fetchedUrls: string[] = [];
 
