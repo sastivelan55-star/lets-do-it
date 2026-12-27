@@ -1,3 +1,7 @@
+import {useNewsReader} from '../hooks/useNewsReader';
+import {ReaderPanel,ReaderActions} from '../components/news/ReaderPanel';
+import {feed,localScore,filters,toggle,rank,type Point} from '../services/newsReader';
+import {mergeRows} from '../services/newsFeed';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { sanitizeExternalUrl, sanitizeMediaUrl } from '../utils/urlSanitizer';
 import { fetchWeatherWithCache } from '../utils/weatherCache';
@@ -55,22 +59,16 @@ export interface NewsArticleItem {
   location?: string;
   version?: string;
   revision?: number;
+  latitude?:number;longitude?:number;subcategory?:string;cluster_id?:string;source_status?:string;keywords?:string[];expires?:string;discovered_at?:string;
 }
 
 // ── GOOGLE NEWS SUBNAV TABS ──────────────────────────────────────────────────
-const PRIMARY_NAV_TABS = [
-  { id: 'Home', label: 'Home' },
-  { id: 'For you', label: 'For you' },
-  { id: 'Following', label: 'Following' },
-  { id: 'News Showcase', label: 'News Showcase' },
-];
-
+const PRIMARY_NAV_TABS=['For you','Latest','Near You','District','State','National','World','Trending','Live','Following','Explore','Saved','Opportunities','History','News Showcase','Home'].map(label=>({id:label,label}));
 const CATEGORY_NAV_TABS = [
   { id: 'Emergency', label: 'Emergency', icon: <Globe size={14} /> },
   { id: 'Education', label: 'Education', icon: <BookOpen size={14} /> },
   { id: 'Employment', label: 'Employment', icon: <Briefcase size={14} /> },
   { id: 'India', label: 'India', icon: <Landmark size={14} /> },
-  { id: 'World', label: 'World', icon: <Globe size={14} /> },
   { id: 'Local', label: 'Local', icon: <MapPin size={14} /> },
   { id: 'Business', label: 'Business', icon: <Briefcase size={14} /> },
   { id: 'Technology', label: 'Technology', icon: <Cpu size={14} /> },
@@ -167,7 +165,7 @@ export default function PulseFlowPage() {
   const nfAccent = isLight ? '#1a73e8' : '#8ab4f8';
 
   // Navigation & Search State
-  const [activeNavTab, setActiveNavTab] = useState<string>('Home');
+  const [activeNavTab, setActiveNavTab] = useState<string>('For you');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const { allArticles, pending, apply, loadAllNews, loadMore, isLiveFetching, lastUpdated, backendStatus } = useNewsFeed();
   const [pageSize, setPageSize] = useState(30);
@@ -194,24 +192,28 @@ export default function PulseFlowPage() {
   useEscapeKey(showSettingsModal, () => setShowSettingsModal(false));
   useEscapeKey(showProfileModal, () => setShowProfileModal(false));
 
-  // Bookmarks (Reading List)
-  const [savedBookmarks, setSavedBookmarks] = useState<Set<string>>(() => {
-    try {
-      const saved = localStorage.getItem('lifeos_google_news_bookmarks');
-      if (saved) return new Set(JSON.parse(saved));
-    } catch { }
-    return new Set<string>();
-  });
 
-  // Followed Topics
-  const [followedTopics, setFollowedTopics] = useState<Set<string>>(() => {
-    try {
-      const saved = localStorage.getItem('lifeos_followed_topics');
-      if (saved) return new Set(JSON.parse(saved));
-    } catch { }
-    return new Set<string>(['Chennai', 'Tamil Nadu', 'Technology', 'Rain & Monsoon', 'Space & ISRO']);
-  });
-
+ const {reader,update,status,id:readerId}=useNewsReader();
+ const [gps,locate]=useState<Point>();
+ const [filter,change]=useState(filters);
+ const [q,debounce]=useState('');
+ const savedBookmarks=new Set(reader.saved);
+ const followedTopics=new Set(reader.follows);
+ useEffect(()=>{locate(undefined);change(filters);setSelectedArticle(null);setSearchQuery('')},[readerId]);
+ useEffect(()=>{const t=setTimeout(()=>debounce(searchQuery.trim()),180);return ()=>clearTimeout(t)},[searchQuery]);
+ useEffect(()=>{
+ if(!reader.tracking||!q)return;
+ const timer=setTimeout(()=>update(p=>({recent:[q.slice(0,120),...p.recent.filter(x=>x!==q)].slice(0,12)})),1800);
+ return ()=>clearTimeout(timer)
+ },[q,reader.tracking,update]);
+ useEffect(()=>{
+ if(!selectedArticle||!reader.tracking)return;
+ const a=selectedArticle;
+ const record=(points:number)=>update(p=>({history:[a.id,...p.history.filter(i=>i!==a.id)].slice(0,100),signals:{...p.signals,[a.category]:Math.min(30,(p.signals[a.category]||0)+points),[a.source]:Math.min(30,(p.signals[a.source]||0)+points)}}));
+ record(1);
+ const timer=setTimeout(()=>{if(!document.hidden)record(3)},20000);
+ return ()=>clearTimeout(timer)
+ },[reader.tracking,selectedArticle,update]);
   // Toast Helper
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -247,76 +249,18 @@ export default function PulseFlowPage() {
     };
   }, [weatherIdx]);
 
-  const filterFeed = useCallback((rows:NewsArticleItem[]) => {
-    let list = rows;
-    // 1. Search Query Filter (Matches title, description, source, category, content)
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (a) =>
-          a.title.toLowerCase().includes(q) ||
-          a.description.toLowerCase().includes(q) ||
-          a.source.toLowerCase().includes(q) ||
-          a.category.toLowerCase().includes(q) ||
-          a.content.toLowerCase().includes(q) || [a.location, a.language].join(' ').toLowerCase().includes(q)
-      );
-    }
 
-    // 2. Navigation Tab Filtering
-    if (activeNavTab === 'Following') {
-      // Show saved bookmarks or followed topics
-      return list.filter(
-        (a) =>
-          savedBookmarks.has(a.id) ||
-          Array.from(followedTopics).some(
-            (topic) =>
-              a.title.toLowerCase().includes(topic.toLowerCase()) ||
-              a.category.toLowerCase().includes(topic.toLowerCase()) ||
-              a.source.toLowerCase().includes(topic.toLowerCase())
-          )
-      );
-    }
-
-    if (activeNavTab === 'For you') {
-      // Curated mix: Local, Tech, India, Rain + bookmarked
-      return list.filter(
-        (a) =>
-          a.category === 'Local' ||
-          a.category === 'Technology' ||
-          a.category === 'India' ||
-          savedBookmarks.has(a.id) ||
-          a.title.toLowerCase().includes('rain') ||
-          a.title.toLowerCase().includes('chennai')
-      );
-    }
-
-    if (activeNavTab === 'News Showcase') {
-      return list; // Showcase has its own dedicated renderer
-    }
-
-    if (activeNavTab !== 'Home') {
-      // Category tabs: India, World, Local, Business, Technology, Entertainment, Sports, Science, Health
-      const cat = activeNavTab.toLowerCase();
-      return list.filter((a) => {
-        const itemCat = a.category.toLowerCase();
-        if (cat === 'india') return itemCat==='india' || /\bindia\b/i.test(a.location || '');
-        if (cat === 'local') {
-          return (
-            itemCat.includes('local') || /chennai|tamil nadu|தமிழ்நாடு|சென்னை/i.test(a.location || '') ||
-            itemCat.includes('regional') ||
-            a.source.toLowerCase().includes('chennai') ||
-            a.title.toLowerCase().includes('chennai') ||
-            a.title.toLowerCase().includes('tamil nadu')
-          );
-        }
-        return itemCat.includes(cat);
-      });
-    }
-
-    return list;
-  }, [searchQuery, activeNavTab, savedBookmarks, followedTopics]);
-  const filteredArticles = useMemo(() => filterFeed(allArticles), [filterFeed, allArticles]);
-  const unseen = useMemo(() => filterFeed(pending), [filterFeed, pending]);
+ const filterFeed=useCallback((rows:NewsArticleItem[])=>feed(rows,reader,activeNavTab,q,filter,gps),[reader,activeNavTab,q,filter,gps]);
+ const filteredArticles=useMemo(()=>filterFeed(['Saved','Following'].includes(activeNavTab)||filter.collection?mergeRows(reader.clips,allArticles):allArticles),[filterFeed,reader.clips,allArticles,activeNavTab,filter.collection]);
+ const unseen=useMemo(()=>filterFeed(pending),[pending,filterFeed]);
+ const alert=useMemo(()=>pending.find(a=>{
+ const tags=reader.alerts;
+ if(!tags.length)return false;
+ const urgent=a.source_status==='Official source'&&/Emergency|Weather/.test(a.category);
+ if(tags.includes('Important updates only'))return urgent;
+ const hour=new Date().getHours();
+ return urgent&&tags.includes('Breaking news')||tags.includes('Local alerts')&&localScore(a,reader)>=.6||tags.includes('Personalized updates')&&rank(a,reader,Date.now()).score>=40||tags.includes('Morning briefing')&&hour>=6&&hour<10||tags.includes('Evening briefing')&&hour>=17&&hour<21
+ }),[pending,reader]);
   const packages = useMemo(() => {
     const groups = new Map<string, NewsArticleItem[]>();
     for (const article of filteredArticles) {
@@ -342,29 +286,13 @@ export default function PulseFlowPage() {
     }
 
     // Best lead top story (has image and good title length)
-    const lead =
-      filteredArticles.find((a) => a.imageUrl && a.title.length > 25) ||
-      filteredArticles[0];
-
+    const lead=filteredArticles[0];
     // Perspectives (different sources than top story)
     const persp = filteredArticles
       .filter((a) => a.id !== lead.id && a.source !== lead.source && related(a.title,lead.title))
       .slice(0, 3);
 
-    // Local Chennai / Tamil Nadu stories
-    const local = filteredArticles
-      .filter(
-        (a) =>
-          a.id !== lead.id &&
-          !persp.some((p) => p.id === a.id) &&
-          (a.category.toLowerCase().includes('local') ||
-            a.source.toLowerCase().includes('chennai') ||
-            a.title.toLowerCase().includes('chennai') ||
-            a.title.toLowerCase().includes('tamil nadu') ||
-            /chennai|tamil nadu|தமிழ்நாடு|சென்னை/i.test(a.location || ''))
-      )
-      .slice(0, 4);
-
+    const local=filteredArticles.filter(a=>a.id!==lead.id&&!persp.includes(a)&&localScore(a,reader)>=.6).slice(0,4);
     // Remaining feed stories
     const usedIds = new Set([
       lead.id,
@@ -380,49 +308,19 @@ export default function PulseFlowPage() {
       localStories: local,
       feedArticles: feed,
     };
-  }, [filteredArticles]);
+  }, [filteredArticles,reader]);
 
   // ── ACTIONS & TOGGLES ──────────────────────────────────────────────────────
-  const toggleBookmark = (id: string) => {
-    setSavedBookmarks((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-        showToast('Removed from reading list');
-      } else {
-        next.add(id);
-        showToast('Saved to reading list!');
-      }
-      try {
-        localStorage.setItem(
-          'lifeos_google_news_bookmarks',
-          JSON.stringify(Array.from(next))
-        );
-      } catch { }
-      return next;
-    });
-  };
 
-  const toggleFollowTopic = (topic: string) => {
-    setFollowedTopics((prev) => {
-      const next = new Set(prev);
-      if (next.has(topic)) {
-        next.delete(topic);
-        showToast(`Unfollowed topic "${topic}"`);
-      } else {
-        next.add(topic);
-        showToast(`Now following topic "${topic}"!`);
-      }
-      try {
-        localStorage.setItem(
-          'lifeos_followed_topics',
-          JSON.stringify(Array.from(next))
-        );
-      } catch { }
-      return next;
-    });
-  };
-
+ const toggleBookmark=(id:string)=>{
+ const a=allArticles.find(x=>x.id===id);
+ const adding=!reader.saved.includes(id);
+ const clips=reader.clips.filter(x=>x.id!==id);
+ if(adding&&a)clips.unshift(a);
+ update({saved:toggle(reader.saved,id),clips:clips.slice(0,120)});
+ showToast(adding?'Saved for later':'Removed from saved');
+ };
+ const toggleFollowTopic=(topic:string)=>update({follows:toggle(reader.follows,topic)});
   const handleShare = (art: NewsArticleItem) => {
     const safeUrl = sanitizeExternalUrl(art.url);
     const text = `${art.title} — ${safeUrl || window.location.href}`;
@@ -436,7 +334,7 @@ export default function PulseFlowPage() {
     setIsBriefingLoading(true);
     setShowAiBriefing(true);
     try {
-      const pool = (allArticles.length > 0 ? allArticles : filteredArticles).slice(0, 15);
+      const pool = filteredArticles.slice(0, 15);
       if (pool.length === 0) {
         setBriefing({
           available: true,
@@ -818,14 +716,13 @@ export default function PulseFlowPage() {
       >
         {/* Left primary tabs */}
         {PRIMARY_NAV_TABS.map((tab) => {
-          const isActive = activeNavTab === tab.label && !searchQuery;
+          const isActive = activeNavTab === tab.label;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => {
-                setActiveNavTab(tab.label);
-                setSearchQuery('');
+                if(tab.label==='Live'){setShowLiveTv(true);return} setActiveNavTab(tab.label);
               }}
               style={{
                 background: 'none',
@@ -865,14 +762,13 @@ export default function PulseFlowPage() {
 
         {/* Right category tabs */}
         {CATEGORY_NAV_TABS.map((tab) => {
-          const isActive = activeNavTab === tab.label && !searchQuery;
+          const isActive = activeNavTab === tab.label;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => {
-                setActiveNavTab(tab.label);
-                setSearchQuery('');
+                if(tab.label==='Live'){setShowLiveTv(true);return} setActiveNavTab(tab.label);
               }}
               style={{
                 background: 'none',
@@ -900,7 +796,9 @@ export default function PulseFlowPage() {
           MAIN CONTENT CONTAINER
           ═══════════════════════════════════════════════════════════════════════ */}
       <main style={{ maxWidth: '1280px', margin: '0 auto', padding: '1.25rem' }}>
-        {/* Live TV Section (Collapsible) */}
+        <ReaderPanel key={readerId} reader={reader} update={update} status={status} gps={gps} locate={locate} rows={allArticles} query={searchQuery} search={setSearchQuery} filter={filter} change={change}/>
+ {alert&&!selectedArticle&&<button className="btn btn-ghost" style={{position:"fixed",bottom:145,right:20,maxWidth:"min(88vw,320px)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",display:"block",background:nfCard,zIndex:45}} onClick={()=>setSelectedArticle(alert)}>News alert · {alert.title}</button>}
+ {/* Live TV Section (Collapsible) */}
         {showLiveTv && <LiveTvSection onClose={() => setShowLiveTv(false)} />}
 
         {/* Jarvis AI Briefing Card (Collapsible) */}
@@ -1247,7 +1145,7 @@ export default function PulseFlowPage() {
             {/* ── LEFT COLUMN: TOP STORIES ── */}
             <div
               style={{
-                gridColumn: 'span 2',
+                gridColumn: 'auto',
                 minWidth: 0,
               }}
               className="top-stories-column"
@@ -1294,7 +1192,7 @@ export default function PulseFlowPage() {
                 >
                   {/* Left: Lead Primary Story */}
                   <div
-                    onClick={() => setSelectedArticle(topStory)}
+                    tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==="Enter")setSelectedArticle(topStory)}} onClick={() => setSelectedArticle(topStory)}
                     style={{ cursor: 'pointer' }}
                   >
                     {sanitizeMediaUrl(topStory.imageUrl) && <div
@@ -1367,7 +1265,7 @@ export default function PulseFlowPage() {
                     {perspectives.map((persp, idx) => (
                       <div
                         key={persp.id || idx}
-                        onClick={() => setSelectedArticle(persp)}
+                        tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==="Enter")setSelectedArticle(persp)}} onClick={() => setSelectedArticle(persp)}
                         style={{
                           padding: idx === 0 ? '0 0 0.85rem' : '0.85rem 0',
                           borderBottom: idx < perspectives.length - 1 ? '1px solid #303134' : 'none',
@@ -1444,7 +1342,8 @@ export default function PulseFlowPage() {
               </div>
             </div>
 
-            {/* ── RIGHT COLUMN: LOCAL NEWS (CHENNAI & TAMIL NADU) ── */}
+            {/* Nearby */}
+ {!!localStories.length&&
             <div style={{ minWidth: 0 }}>
               <div
                 style={{
@@ -1471,7 +1370,7 @@ export default function PulseFlowPage() {
                     cursor: 'pointer',
                     width: 'fit-content',
                   }}
-                  title="Click to view all Local News (Chennai & Tamil Nadu)"
+                  title="View local news"
                 >
                   <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 600, color: '#8ab4f8' }}>
                     Local news
@@ -1485,7 +1384,7 @@ export default function PulseFlowPage() {
                   {localStories.map((local, idx) => (
                     <div
                       key={local.id || idx}
-                      onClick={() => setSelectedArticle(local)}
+                      tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==="Enter")setSelectedArticle(local)}} onClick={() => setSelectedArticle(local)}
                       style={{
                         display: 'flex',
                         alignItems: 'flex-start',
@@ -1560,7 +1459,7 @@ export default function PulseFlowPage() {
                   ))}
                 </div>
               </div>
-            </div>
+            </div>}
           </div>
         )}
 
@@ -1596,7 +1495,7 @@ export default function PulseFlowPage() {
                 return (
                   <article
                     key={art.id}
-                    onClick={() => setSelectedArticle(art)}
+                    tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&e.key==="Enter")setSelectedArticle(art)}} onClick={() => setSelectedArticle(art)}
                     style={{
                       background: nfCard,
                       border: `1px solid ${nfBorder}`,
@@ -1754,7 +1653,7 @@ export default function PulseFlowPage() {
         {unseen.length > 0 && (
           <button type="button" aria-live="polite" className="btn btn-primary"
             style={{position:'fixed',zIndex:50,bottom:'calc(86px + env(safe-area-inset-bottom))',left:'50%',transform:'translateX(-50%)',borderRadius:24,whiteSpace:'nowrap'}}
-            onClick={() => apply(unseen)}>
+            onClick={e=>{apply(unseen);e.currentTarget.closest('main')?.scrollIntoView({behavior:'smooth'})}}>
             ↑ {unseen.length} New {unseen.length === 1 ? 'Update' : 'Updates'}
           </button>
         )}
@@ -1849,7 +1748,8 @@ export default function PulseFlowPage() {
 
               <h2 style={{ margin: '0 0 1rem', fontSize: '1.35rem', fontWeight: 600, color: nfText, lineHeight: 1.35 }}>
                 {selectedArticle.title}
-              </h2>
+ </h2>
+ <ReaderActions a={selectedArticle} reader={reader} update={update} why={rank(selectedArticle,reader,Date.now(),undefined,gps).why}/>
 
               <p style={{ fontSize: '0.92rem', color: '#bdc1c6', lineHeight: 1.6, marginBottom: '1.5rem' }}>
                 {selectedArticle.content || selectedArticle.description}
