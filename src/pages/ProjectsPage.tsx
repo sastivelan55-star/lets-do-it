@@ -60,11 +60,11 @@ export default function ProjectsPage() {
     settings,
   } = useApp();
 
-  const [expanded, setExpanded] = useState<string | null>(projects[0]?.id ?? null);
+  const [expanded, setExpanded] = useState<string | null>(new URLSearchParams(window.location.hash.slice(1)).get("project") ?? projects[0]?.id ?? null);
   const [showEdit, setShowEdit] = useState<Project | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [filterStatus, setFilterStatus] = useState<ProjectStatus | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(()=>projects.find(p=>p.id===new URLSearchParams(window.location.hash.slice(1)).get('project'))?.name||'');
   const [sortBy, setSortBy] = useState<ProjectSortOption>(() =>
     loadSortPreference('projects', 'updated_desc', PROJECT_SORT_OPTIONS.map((o) => o.value))
   );

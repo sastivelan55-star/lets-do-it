@@ -1,3 +1,4 @@
+import {useEvents,openEvent} from '../../events/EventsContext';
 import { useEffect, useState } from 'react';
 import { Bell, CheckCheck, Clock } from 'lucide-react';
 import {
@@ -33,10 +34,13 @@ export default function NotificationCenterBell({
     void loadHistory();
   }, []);
 
-  const unreadCount = items.filter((i) => !i.read_at).length;
+  const events=useEvents();
+  const alerts=events?.reminders||[];
+  const unreadCount = alerts.length+items.filter((i) => !i.read_at).length;
 
   const handleMarkAllRead = async () => {
-    await markNotificationsRead();
+    events?.preferences({read:[...new Set([...events.prefs.read,...alerts.map(a=>a.key)])].slice(-500)});
+    if(items.length)await markNotificationsRead();
     setItems((prev) => prev.map((i) => ({ ...i, read_at: i.read_at || new Date().toISOString() })));
   };
 
@@ -138,7 +142,8 @@ export default function NotificationCenterBell({
           </div>
 
           <div style={{ overflowY: 'auto', flex: 1, padding: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {loading && items.length === 0 ? (
+            {alerts.map(a=><button key={a.key} className="btn btn-ghost" style={{whiteSpace:'normal',height:'auto',textAlign:'left',overflowWrap:'anywhere'}} onClick={()=>{if(events)events.preferences({read:[...events.prefs.read,a.key].slice(-500)});setOpen(false);openEvent(a.event.id,a.target)}}>{a.title} · {a.event.name} · {new Date(a.at).toLocaleString(undefined,{timeZone:events?.events.find(e=>e.id===a.event.id)?.zone})} {a.event.zone}</button>)}
+            {alerts.length&&!items.length?null:loading && items.length === 0 ? (
               <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                 Loading notifications…
               </div>

@@ -12,6 +12,7 @@ export const SECTION_TITLES: Record<NavSection, string> = {
   uploads: 'Vault',
   groceries: 'Grocery List',
   projects: 'Projects',
+  events: 'Events',
   roadmap: 'Roadmap',
   settings: 'Settings',
   journey: 'My Journey',

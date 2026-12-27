@@ -1,3 +1,4 @@
+import {EventRoot} from './events/EventsContext';
 import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppProvider, useApp } from './context/AppContext';
@@ -30,6 +31,7 @@ const NovaChat = React.lazy(() => import('./components/ai/NovaChat'));
 const PulseFlowPage = React.lazy(() => import('./pages/PulseFlowPage'));
 const VaultPage = React.lazy(() => import('./pages/VaultPage'));
 const GroceryPage = React.lazy(() => import('./pages/GroceryPage'));
+const EventsPage=React.lazy(()=>import('./pages/EventsPage'));
 const ProjectsPage = React.lazy(() => import('./pages/ProjectsPage'));
 const RoadmapPage = React.lazy(() => import('./pages/RoadmapPage'));
 const KnowledgePage = React.lazy(() => import('./pages/KnowledgePage'));
@@ -77,6 +79,7 @@ export type NavSection =
   | 'vault'
   | 'groceries'
   | 'projects'
+  | 'events'
   | 'roadmap'
   | 'settings'
   | 'journey'
@@ -94,6 +97,7 @@ const VALID_SECTIONS: ReadonlySet<NavSection> = new Set([
   'vault',
   'groceries',
   'projects',
+  'events',
   'roadmap',
   'settings',
   'journey',
@@ -245,8 +249,9 @@ function LoadingScreen() {
 
 function AppContent() {
   const { tasks } = useApp();
-  const [section, setSection] = useState<NavSection>(() => {
+  const [section, changeSection] = useState<NavSection>(() => {
     if (typeof window !== 'undefined') {
+      if (window.location.pathname.startsWith('/events'))return 'events';
       if (window.location.hash.includes('groceries')) {
         return 'groceries';
       }
@@ -257,6 +262,21 @@ function AppContent() {
     }
     return 'home';
   });
+  const [route,routeTo]=useState(()=>window.location.pathname+window.location.search);
+  const setSection=React.useCallback((next:NavSection)=>{
+    const path=next==='events'?'/events':'/#section='+next;
+    if(location.pathname+location.search+location.hash!==path)history.pushState(null,'',path);
+    routeTo(location.pathname+location.search);
+    changeSection(next);
+  },[]);
+  useEffect(()=>{
+    const back=()=>{
+      routeTo(location.pathname+location.search);
+      changeSection(location.pathname.startsWith('/events')?'events':parseValidSection(new URLSearchParams(location.hash.slice(1)).get('section'))||'home');
+    };
+    window.addEventListener('popstate',back);
+    return ()=>window.removeEventListener('popstate',back);
+  },[]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => loadSidebarCollapsed());
   const toggleSidebar = React.useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -446,6 +466,7 @@ function AppContent() {
     ),
     pulse: <PulseFlowPage />,
     notes: <KnowledgePage initialTab="notes" />,
+    events: <EventsPage key={route} />,
     projects: <ProjectsPage />,
     roadmap: <RoadmapPage />,
     settings: <ReviewSettingsPage initialTab="areas" />,
@@ -607,7 +628,7 @@ function AppContent() {
 function MainRouter() {
   const { user, isGuest, isLoading } = useAuth();
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
-  const isKnownRoute = pathname === '/' || pathname === '/index.html';
+  const isKnownRoute = pathname === '/' || pathname === '/index.html' || /^\/events(?:\/[a-zA-Z0-9-]+)?\/?$/.test(pathname);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -643,7 +664,7 @@ function MainRouter() {
     );
   }
 
-  return <AppContent />;
+  return <EventRoot><AppContent /></EventRoot>;
 }
 
 export default function App() {

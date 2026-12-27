@@ -1,3 +1,4 @@
+import {useEvents} from '../../events/EventsContext';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, History, Maximize2, Minimize2, Pencil, Pin, Plus, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react';
 import type { NavSection } from '../../App';
@@ -73,6 +74,7 @@ function taskInfo(t: Task) {
 }
 
 export default function NovaChat({ onNavigate }: { onNavigate: (section: NavSection) => void }) {
+  const events=useEvents();
   const { tasks, taskLists, todaysTasks, overdueTasks, schedules, currentDate, projects, milestones,
     settings, addTask, updateTask, completeTask, removeTask, addNote } = useApp();
   const { user, isGuest } = useAuth();
@@ -171,6 +173,10 @@ export default function NovaChat({ onNavigate }: { onNavigate: (section: NavSect
       if (publicTopic) {
         finish({ content: await lookupPublicTopic(publicTopic, controller.signal), provider: 'Wikipedia' });
         return;
+      }
+      if(events&&/^(?:show |list )?(?:my |upcoming )?events(?: deadlines?)?[?.!]?$/i.test(prompt.trim())){
+        const lines=events.entries.filter(x=>x.at>=Date.now()&&Number.isFinite(x.at)&&x.priority!==10).sort((a,b)=>a.at-b.at).slice(0,10).map(a=>a.event.name+' · '+a.title+' · '+new Date(a.at).toLocaleString());
+        finish({content:lines.join('\n')||'No upcoming event dates. Open Events to add a milestone.'});return
       }
       const live = tasks.filter(t => !t.isDeleted);
       const pending = live.filter(t => !isTaskCompletedForDate(t, taskLists, currentDate));

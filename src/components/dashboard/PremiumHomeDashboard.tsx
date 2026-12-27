@@ -1,3 +1,4 @@
+import { EventHighlights } from '../../events/EventsContext';
 // Life OS — Premium Home Productivity Dashboard
 // Streamlined layout: Today's Missions on the left, Quick Actions, Calendar,
 // Upcoming Tasks, and Recent Activity on the right.
@@ -1603,6 +1604,7 @@ export default function PremiumHomeDashboard({
             </div>
           </div>
 
+          <EventHighlights/>
           {/* ── 3. UPCOMING TASKS ── */}
           <div style={glassCardStyle}>
             {/* Header */}

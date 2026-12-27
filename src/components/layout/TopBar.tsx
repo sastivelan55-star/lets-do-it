@@ -25,6 +25,7 @@ const SECTION_LABELS: Partial<Record<NavSection, string>> = {
   pulse: 'News',
   notes: 'Notes',
   projects: 'Projects',
+  events: 'Events',
   roadmap: 'Roadmap',
   settings: 'Settings',
   journey: 'My Journey',

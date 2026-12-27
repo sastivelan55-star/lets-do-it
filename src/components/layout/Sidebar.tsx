@@ -5,6 +5,7 @@ import {
   Timer,
   FileText,
   FolderKanban,
+  Trophy,
   Rocket,
   Settings,
   ChevronLeft,
@@ -40,6 +41,7 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: React.ReactNode }[] = [
   { id: 'vault', label: 'Vault', icon: <FileBox size={17} /> },
   { id: 'groceries', label: 'Grocery List', icon: <ShoppingCart size={17} /> },
   { id: 'projects', label: 'Projects', icon: <FolderKanban size={17} /> },
+  { id: 'events', label: 'Events', icon: <Trophy size={17} /> },
   { id: 'roadmap', label: 'Roadmap', icon: <Rocket size={17} /> },
   { id: 'settings', label: 'Settings', icon: <Settings size={17} /> },
 ];

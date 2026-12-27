@@ -5,6 +5,7 @@ import {
   Timer,
   FolderKanban,
   FileText,
+  Trophy,
   Rocket,
   Settings,
   MoreHorizontal,
@@ -39,6 +40,7 @@ const MORE_NAV: { id: NavSection; label: string; icon: React.ReactNode }[] = [
   { id: 'notes',     label: 'Notes',           icon: <FileText size={19} /> },
   { id: 'vault',     label: 'Digital Vault',   icon: <FileBox size={19} /> },
   { id: 'groceries', label: 'Grocery List',    icon: <ShoppingCart size={19} /> },
+  { id: 'events', label: 'Events', icon: <Trophy size={19} /> },
   { id: 'roadmap',   label: 'Roadmap & Goals', icon: <Rocket size={19} /> },
   { id: 'settings',  label: 'Settings',        icon: <Settings size={19} /> },
 ];
@@ -49,6 +51,7 @@ const MORE_SECTION_IDS: NavSection[] = [
   'vault',
   'groceries',
   'uploads',
+  'events',
   'roadmap',
   'settings',
   'knowledge',
