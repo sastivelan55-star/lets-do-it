@@ -237,8 +237,16 @@ interface AppContextValue {
   removeSchedule: (id: string) => Promise<void>;
 
   // Notes CRUD
+  deletedNotes: Note[];
+  notesError: string | null;
+  retryNotesSync: () => Promise<void>;
   addNote: (data: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Note>;
   updateNote: (note: Note) => Promise<void>;
+  archiveNote: (id: string, archived?: boolean) => Promise<void>;
+  moveNoteToRecycleBin: (id: string) => Promise<void>;
+  restoreDeletedNote: (id: string) => Promise<void>;
+  permanentDeleteNote: (id: string) => Promise<void>;
+  emptyNotesRecycleBin: () => Promise<void>;
   removeNote: (id: string) => Promise<void>;
 
   // Communication Practice & Attendance Tracking
@@ -247,7 +255,7 @@ interface AppContextValue {
   removeCommunicationSession: (id: string) => Promise<void>;
 
   // Uploads & Media Vault
-  uploadFile: (file: File, description?: string, onProgress?: (percent: number) => void) => Promise<UserUpload>;
+  uploadFile: (file: File, description?: string, onProgress?: (percent: number) => void,signal?:AbortSignal) => Promise<UserUpload>;
   removeUpload: (upload: UserUpload) => Promise<void>;
   updateUpload: (id: string, updates: { fileName?: string; description?: string }) => Promise<void>;
   getDownloadUrl: (filePath: string) => Promise<string>;
@@ -817,7 +825,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [allTasks]
   );
   const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
-  const [notes, setNotes] = useState<Note[]>([]);
+  const [allNotes, setAllNotes] = useState<Note[]>([]);
+  const notes = useMemo(() => allNotes.filter((n) => !n.isDeleted), [allNotes]);
+  const deletedNotes = useMemo(
+    () =>
+      allNotes
+        .filter((n) => Boolean(n.isDeleted))
+        .sort((a, b) => (b.deletedAt || b.updatedAt || '').localeCompare(a.deletedAt || a.updatedAt || '')),
+    [allNotes]
+  );
+  const [notesError, setNotesError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<UserUpload[]>([]);
   const [milestones, setMilestones] = useState<RoadmapMilestone[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -1084,13 +1101,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSchedules([]);
         }
 
-        // 3. Process Notes
+        // 3. Process Notes (preserve cached notes on transient network error)
         if (notesRes.status === 'fulfilled') {
-          setNotes(notesRes.value);
+          setAllNotes(notesRes.value);
+          setNotesError(null);
           saveNotesBatch(notesRes.value).catch(() => { });
         } else {
           logSafeError('Load User Notes', notesRes.reason);
-          setNotes([]);
+          const cachedNotes = await getAllNotes().catch(() => []);
+          const scopedCached = cachedNotes.filter((n) => !n.userId || n.userId === user.id);
+          setAllNotes(scopedCached);
+          setNotesError(formatSafeErrorMessage(notesRes.reason, 'Could not refresh cloud notes. Showing cached notes.'));
         }
 
         // 4. Process Uploads
@@ -1213,7 +1234,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               const freshTasks = await fetchUserTasks(user.id).catch(() => null);
               if (freshTasks) setAllTasks(freshTasks);
               const freshNotes = await fetchUserNotes(user.id).catch(() => null);
-              if (freshNotes) setNotes(freshNotes);
+              if (freshNotes) setAllNotes(freshNotes);
             }
           })
           .catch((err) => logSafeError('Data migration error', err));
@@ -1242,7 +1263,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ]);
         setAllTasks(localTasks);
         setSchedules(localSchedules);
-        setNotes(localNotes);
+        setAllNotes(localNotes);
+        setNotesError(null);
         setUploads(user ? localUploads.filter((u) => u.userId === user.id) : []);
         setCommunicationSessions(localComm);
         setProjects(localProjects.length > 0 ? localProjects : INITIAL_PROJECTS);
@@ -1344,12 +1366,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user, isConfigured]);
 
   const refreshNotesFromRemoteOrLocal = useCallback(async () => {
-    const freshNotes =
-      user && isConfigured && isOnlineRef.current
-        ? await fetchUserNotes(user.id)
-        : await getAllNotes();
-    setNotes(freshNotes);
+    try {
+      const freshNotes =
+        user && isConfigured && isOnlineRef.current
+          ? await fetchUserNotes(user.id)
+          : await getAllNotes();
+      setAllNotes(freshNotes);
+      setNotesError(null);
+      if (user && isConfigured && isOnlineRef.current) {
+        saveNotesBatch(freshNotes).catch(() => { });
+      }
+    } catch (err: unknown) {
+      logSafeError('Refresh Notes', err);
+      const cached = await getAllNotes().catch(() => []);
+      if (cached.length > 0) {
+        setAllNotes(user?.id ? cached.filter((n) => !n.userId || n.userId === user.id) : cached);
+      }
+      setNotesError(formatSafeErrorMessage(err, 'Unable to sync notes right now.'));
+    }
   }, [user, isConfigured]);
+
+  const retryNotesSync = useCallback(async () => {
+    await refreshNotesFromRemoteOrLocal();
+  }, [refreshNotesFromRemoteOrLocal]);
 
   const refreshSchedulesFromRemoteOrLocal = useCallback(async () => {
     const freshSchedules =
@@ -1399,7 +1438,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             allTasksRef.current = t;
             setAllTasks(t);
             setSchedules(sc);
-            setNotes(nt);
+            setAllNotes(nt);
             setMilestones(ms);
             setProjects(ps);
             setDailyRecords(dr);
@@ -1504,7 +1543,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setAllTasks([]);
       setSchedules([]);
-      setNotes([]);
+      setAllNotes([]);
+      setNotesError(null);
       setUploads([]);
       setCommunicationSessions([]);
       setProjects([]);
@@ -1559,7 +1599,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       subscribeToUserNotes(user.id, () => {
         fetchUserNotes(user.id)
           .then((fresh) => {
-            setNotes(fresh);
+            setAllNotes(fresh);
+            setNotesError(null);
             setSyncStatus('synced');
           })
           .catch((err) => logSafeError('Realtime refresh notes', err));
@@ -2916,6 +2957,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addNote = useCallback(
     async (noteData: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>): Promise<Note> => {
       setError(null);
+      setNotesError(null);
       const timestamp = nowISO();
       const note: Note = {
         ...noteData,
@@ -2926,38 +2968,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updatedAt: timestamp,
       };
 
-      setNotes((prev) => [note, ...prev]);
+      setAllNotes((prev) => [note, ...prev]);
       setSyncStatus(user && isConfigured ? 'syncing' : 'offline');
       if (user?.id) {
         void enqueueSyncMutation({ entityType: 'notes', entityId: note.id, operation: 'upsert', payload: { value: note, userId: user.id }, updatedAt: note.updatedAt })
           .then(() => { if (navigator.onLine) return flushSyncQueue(); });
       }
 
-      void (async () => {
-        try {
-          await saveNote(note);
-        } catch (err) {
-          setNotes((prev) => prev.filter((item) => item.id !== note.id));
-          setSyncStatus('error');
-          const msg = formatSafeErrorMessage(err, 'Failed to save note locally');
-          setError(msg);
-          notifyErrorToast(msg);
-          return;
-        }
+      try {
+        await saveNote(note);
+      } catch (err) {
+        setAllNotes((prev) => prev.filter((item) => item.id !== note.id));
+        setSyncStatus('error');
+        const msg = formatSafeErrorMessage(err, 'Failed to save note locally');
+        setError(msg);
+        notifyErrorToast(msg);
+        throw err;
+      }
 
-        if (user && isConfigured) {
-          try {
-            const savedNote = await createCloudNote(note, user.id);
-            setNotes((prev) => prev.map((item) => (item.id === note.id ? savedNote : item)));
-            await saveNote(savedNote).catch(() => {});
-            setSyncStatus('synced');
-          } catch (err) {
-            logSafeError('Create Note (queued for resync)', err);
-            setSyncStatus('offline');
-          }
+      if (user && isConfigured) {
+        try {
+          const savedNote = await createCloudNote(note, user.id);
+          setAllNotes((prev) => prev.map((item) => (item.id === note.id ? savedNote : item)));
+          await saveNote(savedNote).catch(() => {});
+          setSyncStatus('synced');
+        } catch (err) {
+          logSafeError('Create Note (queued for resync)', err);
+          setSyncStatus('offline');
         }
-        broadcastSync('notes');
-      })();
+      }
+      broadcastSync('notes');
 
       return note;
     },
@@ -2968,7 +3008,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (note: Note) => {
       const updated: Note = { ...note, updatedAt: nowISO() };
       let originalNote: Note | undefined;
-      setNotes((prev) => {
+      setAllNotes((prev) => {
         originalNote = prev.find((n) => n.id === note.id);
         return prev.map((n) => (n.id === note.id ? updated : n));
       });
@@ -2981,13 +3021,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user && isConfigured) {
         try {
           const saved = await updateCloudNote(updated, user.id);
-          setNotes((prev) => prev.map((n) => (n.id === note.id ? saved : n)));
+          setAllNotes((prev) => prev.map((n) => (n.id === note.id ? saved : n)));
           await saveNote(saved).catch(() => { });
           setSyncStatus('synced');
           broadcastSync('notes');
         } catch (err: unknown) {
           if (originalNote) {
-            setNotes((prev) => prev.map((n) => (n.id === note.id ? originalNote! : n)));
+            setAllNotes((prev) => prev.map((n) => (n.id === note.id ? originalNote! : n)));
           }
           setSyncStatus('error');
           logSafeError('Update Note', err);
@@ -3004,10 +3044,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [user, isConfigured, broadcastSync]
   );
 
+  const archiveNote = useCallback(
+    async (id: string, archived = true) => {
+      const target = allNotes.find((n) => n.id === id);
+      if (!target) return;
+      const now = nowISO();
+      await updateNote({
+        ...target,
+        isArchived: archived,
+        archivedAt: archived ? now : undefined,
+        isPinned: archived ? false : target.isPinned,
+      });
+    },
+    [allNotes, updateNote]
+  );
+
+  const moveNoteToRecycleBin = useCallback(
+    async (id: string) => {
+      const target = allNotes.find((n) => n.id === id);
+      if (!target) return;
+      const now = nowISO();
+      await updateNote({
+        ...target,
+        isDeleted: true,
+        deletedAt: now,
+        isPinned: false,
+      });
+    },
+    [allNotes, updateNote]
+  );
+
+  const restoreDeletedNote = useCallback(
+    async (id: string) => {
+      const target = allNotes.find((n) => n.id === id);
+      if (!target) return;
+      await updateNote({
+        ...target,
+        isDeleted: false,
+        deletedAt: undefined,
+      });
+    },
+    [allNotes, updateNote]
+  );
+
   const removeNote = useCallback(
     async (id: string) => {
       let originalNote: Note | undefined;
-      setNotes((prev) => {
+      setAllNotes((prev) => {
         originalNote = prev.find((n) => n.id === id);
         return prev.filter((n) => n.id !== id);
       });
@@ -3021,7 +3104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           broadcastSync('notes');
         } catch (err: unknown) {
           if (originalNote) {
-            setNotes((prev) => (prev.some((n) => n.id === id) ? prev : [originalNote!, ...prev]));
+            setAllNotes((prev) => (prev.some((n) => n.id === id) ? prev : [originalNote!, ...prev]));
           }
           setSyncStatus('error');
           logSafeError('Delete Note', err);
@@ -3037,6 +3120,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [user, isConfigured, broadcastSync]
   );
+
+  const permanentDeleteNote = useCallback(
+    async (id: string) => {
+      await removeNote(id);
+    },
+    [removeNote]
+  );
+
+  const emptyNotesRecycleBin = useCallback(async () => {
+    const toDelete = allNotes.filter((n) => Boolean(n.isDeleted)).map((n) => n.id);
+    if (toDelete.length === 0) return;
+    await Promise.all(toDelete.map((id) => removeNote(id)));
+  }, [allNotes, removeNote]);
 
   // ── Communication Practice & Attendance Tracking Operations ────────────
   const addCommunicationSession = useCallback(
@@ -3098,14 +3194,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ── Uploads & Media Vault Operations ─────────────────────────────────────
   const uploadFile = useCallback(
-    async (file: File, description?: string, onProgress?: (percent: number) => void): Promise<UserUpload> => {
+    async (file: File, description?: string, onProgress?: (percent: number) => void,signal?:AbortSignal): Promise<UserUpload> => {
       if (!user || !isConfigured) {
         throw new Error('Cloud Media Vault requires an authenticated account. Please Sign In to upload files.');
       }
       setSyncStatus('syncing');
       setError(null);
       try {
-        const saved = await uploadUserFile(file, user.id, description, onProgress);
+        const saved = await uploadUserFile(file, user.id, description, onProgress,signal);
         setUploads((prev) => [saved, ...prev]);
         saveUploadRecord(saved).catch(() => { });
         setSyncStatus('synced');
@@ -3268,7 +3364,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAllTasks(t);
         allTasksRef.current = t;
         setSchedules(sc);
-        setNotes(nt);
+        setAllNotes(nt);
         setMilestones(ms);
         setProjects(ps);
         setDailyRecords(dr);
@@ -3415,7 +3511,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAllTasks(t);
     allTasksRef.current = t;
     setSchedules(sc);
-    setNotes(nt);
+    setAllNotes(nt);
     setMilestones(ms);
     setProjects(ps);
     setDailyRecords(dr);
@@ -3440,7 +3536,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAllTasks([]);
     allTasksRef.current = [];
     setSchedules([]);
-    setNotes([]);
+    setAllNotes([]);
     setUploads([]);
     setDailyRecords([]);
     setCommunicationSessions([]);
@@ -3460,6 +3556,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         tasks,
         schedules,
         notes,
+        deletedNotes,
+        notesError,
+        retryNotesSync,
         uploads,
         milestones,
         projects,
@@ -3507,6 +3606,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         removeSchedule,
         addNote,
         updateNote,
+        archiveNote,
+        moveNoteToRecycleBin,
+        restoreDeletedNote,
+        permanentDeleteNote,
+        emptyNotesRecycleBin,
         removeNote,
         addCommunicationSession,
         updateCommunicationSession,

@@ -1,3 +1,12 @@
+import {mkdirSync,copyFileSync} from 'node:fs'
+function prepareReader(){
+ const dir='public/orbit-ocr'
+ mkdirSync(dir,{recursive:true})
+ for(const src of ['tesseract.js/dist/worker.min.js','tesseract.js-core/tesseract-core-lstm.wasm.js','pdfjs-dist/build/pdf.worker.min.mjs',...['eng','tam'].map(lang=>'@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')]){
+ copyFileSync('node_modules/'+src,dir+'/'+src.split('/').pop())
+ }
+}
+import eventImport from './api/event-import.ts'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -28,6 +37,7 @@ function hydrateServerProcessEnv(mode: string, rootDir: string): void {
 function attachAiMiddleware(
   middlewares: { use: (path: string, handler: (req: any, res: any) => Promise<void> | void) => void }
 ): void {
+  middlewares.use('/api/event-import',eventImport)
   middlewares.use('/api/ai', async (req, res) => {
     if (req.method === 'OPTIONS' || req.method === 'GET') {
       const response = await handleHttpAiRequest(req.method, req.headers, req.socket?.remoteAddress, undefined);
@@ -149,6 +159,7 @@ export default defineConfig({
     tailwindcss(),
     react(),
     aiApiPlugin(),
+    {name:'orbit-reader',configResolved:prepareReader},
   ],
   build: {
     rolldownOptions: {

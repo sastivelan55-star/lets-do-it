@@ -116,14 +116,21 @@ CREATE TABLE IF NOT EXISTS public.schedules (
 );
 
 CREATE TABLE IF NOT EXISTS public.notes (
-    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id    UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    title      TEXT NOT NULL CHECK (char_length(trim(title)) > 0),
-    content    TEXT NOT NULL DEFAULT '',
-    category   TEXT,
-    is_pinned  BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    title       TEXT NOT NULL CHECK (char_length(trim(title)) > 0),
+    content     TEXT NOT NULL DEFAULT '',
+    category    TEXT,
+    is_pinned   BOOLEAN NOT NULL DEFAULT false,
+    is_archived BOOLEAN NOT NULL DEFAULT false,
+    archived_at TIMESTAMPTZ,
+    is_deleted  BOOLEAN NOT NULL DEFAULT false,
+    deleted_at  TIMESTAMPTZ,
+    tags        TEXT[] NOT NULL DEFAULT '{}'::text[],
+    attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+    is_private  BOOLEAN NOT NULL DEFAULT false,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
 
 -- ============================================================================
@@ -520,6 +527,7 @@ CREATE INDEX IF NOT EXISTS idx_dtc_user_updated_at         ON public.daily_task_
 CREATE INDEX IF NOT EXISTS idx_schedules_user_start        ON public.schedules (user_id, date, start_time);
 CREATE INDEX IF NOT EXISTS idx_schedules_user_updated_at   ON public.schedules (user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notes_user_pinned_updated   ON public.notes (user_id, is_pinned DESC, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notes_user_state_pinned_updated ON public.notes (user_id, is_deleted, is_archived, is_pinned DESC, updated_at DESC);
 
 -- Projects & Roadmap Milestones
 CREATE INDEX IF NOT EXISTS idx_projects_user_status        ON public.projects (user_id, status);

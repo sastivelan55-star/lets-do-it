@@ -6,32 +6,42 @@ import RichMarkdownRenderer from './RichMarkdownRenderer';
 
 interface NoteFormProps {
   initial?: Partial<Note>;
-  onSubmit: (data: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onSubmit: (data: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => void | Promise<void>;
   onCancel: () => void;
 }
 
 const CATEGORY_PRESETS = [
+  'General',
+  'Personal',
+  'Work',
+  'Study',
+  'Projects & Ideas',
   'Technical & DSA',
   'System Design',
   'Career & Interview',
   'Placement Prep',
   'English & Speaking',
   'Personal Reflection',
-  'Projects & Ideas',
-  'General',
 ];
 
 export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormProps) {
   const [title, setTitle] = useState(initial.title ?? '');
   const [content, setContent] = useState(initial.content ?? '');
-  const [category, setCategory] = useState(initial.category ?? 'Technical & DSA');
+  const [category, setCategory] = useState(initial.category ?? 'General');
   const [customCategory, setCustomCategory] = useState('');
   const [isPinned, setIsPinned] = useState(initial.isPinned ?? false);
   const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const submitLockRef = useRef(false);
   const [editorMode, setEditorMode] = useState<'edit' | 'preview' | 'split'>('edit');
   const [plainPaste, setPlainPaste] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const availableCategories =
+    initial.category && !CATEGORY_PRESETS.includes(initial.category)
+      ? [initial.category, ...CATEGORY_PRESETS]
+      : CATEGORY_PRESETS;
 
   const handleSmartPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (plainPaste) return;
@@ -66,22 +76,35 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
     };
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isSaving) return;
     if (!title.trim()) {
       setError('Title is required');
       return;
     }
 
-    const finalCategory = customCategory.trim() || category.trim() || undefined;
+    const finalCategory =
+      category === 'Custom…'
+        ? customCategory.trim() || undefined
+        : category.trim() || undefined;
 
     setError('');
-    onSubmit({
-      title: title.trim(),
-      content: content.trim(),
-      category: finalCategory,
-      isPinned,
-    });
+    submitLockRef.current = true;
+    setIsSaving(true);
+    try {
+      await onSubmit({
+        title: title.trim(),
+        content: content.trim(),
+        category: finalCategory,
+        isPinned,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save note right now.');
+    } finally {
+      submitLockRef.current = false;
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -99,7 +122,7 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
           ref={titleInputRef}
           id="note-title"
           className="input"
-          placeholder="e.g. Dynamic Programming Memoization Patterns"
+          placeholder="e.g. Weekend checklist, meeting takeaways, or ideas"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           aria-invalid={Boolean(error) && !title.trim()}
@@ -120,7 +143,7 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
               if (e.target.value !== 'Custom…') setCustomCategory('');
             }}
           >
-            {CATEGORY_PRESETS.map((cat) => (
+            {availableCategories.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
               </option>
@@ -249,11 +272,11 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+        <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={isSaving}>
           Cancel
         </button>
-        <button type="submit" className="btn btn-primary">
-          {initial.title ? 'Save Note' : 'Create Note'}
+        <button type="submit" className="btn btn-primary" disabled={isSaving}>
+          {isSaving ? 'Saving…' : initial.id ? 'Save Note' : 'Create Note'}
         </button>
       </div>
     </form>

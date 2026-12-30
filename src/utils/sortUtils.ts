@@ -152,30 +152,56 @@ export function sortProjects<T extends { name: string; createdAt?: string; updat
   return copy;
 }
 
-export type NoteSortOption = 'updated_desc' | 'created_desc' | 'title_asc' | 'title_desc';
+export type NoteSortOption =
+  | 'updated_desc'
+  | 'created_desc'
+  | 'created_asc'
+  | 'title_asc'
+  | 'title_desc'
+  | 'category_asc';
 export const NOTE_SORT_OPTIONS: readonly SortOptionItem<NoteSortOption>[] = [
-  { value: 'updated_desc', label: 'Recently Updated', direction: 'desc' },
-  { value: 'created_desc', label: 'Recently Created', direction: 'desc' },
-  { value: 'title_asc', label: 'Alphabetical — A to Z', direction: 'asc' },
-  { value: 'title_desc', label: 'Alphabetical — Z to A', direction: 'desc' },
+  { value: 'updated_desc', label: 'Recently updated', direction: 'desc' },
+  { value: 'created_desc', label: 'Recently created', direction: 'desc' },
+  { value: 'created_asc', label: 'Oldest first', direction: 'asc' },
+  { value: 'title_asc', label: 'Title A–Z', direction: 'asc' },
+  { value: 'title_desc', label: 'Title Z–A', direction: 'desc' },
+  { value: 'category_asc', label: 'Category', direction: 'asc' },
 ];
 
-export function sortNotes<T extends { title: string; createdAt?: string; updatedAt?: string }>(
-  items: readonly T[],
-  sortBy: NoteSortOption
-): T[] {
+export function sortNotes<
+  T extends { title: string; content?: string; category?: string; createdAt?: string; updatedAt?: string }
+>(items: readonly T[], sortBy: NoteSortOption): T[] {
   const copy = [...items];
+  const displayTitle = (item: T) =>
+    (item.title || '').trim() || (item.content || '').trim().split('\n')[0]?.trim() || 'Untitled note';
+
   copy.sort((a, b) => {
     if (sortBy === 'updated_desc') {
-      return (parseTimestamp(b.updatedAt) ?? 0) - (parseTimestamp(a.updatedAt) ?? 0);
+      return (
+        (parseTimestamp(b.updatedAt) ?? parseTimestamp(b.createdAt) ?? 0) -
+        (parseTimestamp(a.updatedAt) ?? parseTimestamp(a.createdAt) ?? 0)
+      );
     }
     if (sortBy === 'created_desc') {
       return (parseTimestamp(b.createdAt) ?? 0) - (parseTimestamp(a.createdAt) ?? 0);
     }
-    if (sortBy === 'title_asc') {
-      return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+    if (sortBy === 'created_asc') {
+      return (parseTimestamp(a.createdAt) ?? 0) - (parseTimestamp(b.createdAt) ?? 0);
     }
-    return b.title.localeCompare(a.title, undefined, { sensitivity: 'base' });
+    if (sortBy === 'title_asc') {
+      return displayTitle(a).localeCompare(displayTitle(b), undefined, { sensitivity: 'base' });
+    }
+    if (sortBy === 'title_desc') {
+      return displayTitle(b).localeCompare(displayTitle(a), undefined, { sensitivity: 'base' });
+    }
+    if (sortBy === 'category_asc') {
+      const catA = (a.category || '').trim() || 'Uncategorized';
+      const catB = (b.category || '').trim() || 'Uncategorized';
+      const cmp = catA.localeCompare(catB, undefined, { sensitivity: 'base' });
+      if (cmp !== 0) return cmp;
+      return displayTitle(a).localeCompare(displayTitle(b), undefined, { sensitivity: 'base' });
+    }
+    return 0;
   });
   return copy;
 }

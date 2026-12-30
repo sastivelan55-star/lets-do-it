@@ -52,9 +52,11 @@ try {
   await field('Event name *').fill(name);
   await page.reload();
   await expect(field('Event name *')).toHaveValue(name);
-  await field('Linked project').selectOption({ label: 'Orbit E2E project' });
-  await field('Participation status').selectOption('Preparing');
-  await area.getByText('Organizer, venue & notes', { exact: true }).click();
+  await field('Link existing project').selectOption({ label: 'Orbit E2E project' });
+  await field('Stage').selectOption('Preparing');
+  await click('More details');
+  await area.getByText('Event information', { exact: true }).click();
+  await field('Event type').selectOption('Hackathon');
   await field('Organizer').fill('College'.repeat(34));
   await field('Event mode').selectOption('Hybrid');
   await click('Add milestone');
@@ -62,7 +64,7 @@ try {
   await field('File required').check();
   const d = new Date(Date.now() + 3600000);
   const date = new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  await field('Deadline').fill(date);
+  await area.getByLabel('Deadline',{exact:true}).fill(date);
   await click('Add waiting item');
   await field('Waiting item').fill('Team confirmation');
   await field('Responsible person or organization').fill('Mentor');
@@ -90,8 +92,9 @@ try {
   await field('Calendar event type').selectOption('Hackathon');
   await area.locator('.ev-calendar button').nth(10).click();
   await click('Add on this date');
-  await expect(field('Start date')).not.toHaveValue('');
+  await expect(field('Event date')).not.toHaveValue('');
   await click('Cancel');
+  if(await button('Discard changes').isVisible()) await click('Discard changes');
   await click('All events');
   await click('Grid view');
   await click('Search events');
@@ -131,10 +134,10 @@ try {
   await page.goBack();
   await expect(button('Grid view')).toBeVisible();
   await page.goForward();
-  await expect(field('Event name *')).toBeVisible();
+  await expect(area.getByRole('navigation',{name:'Event sections'})).toBeVisible();
   await click('Home', nav);
   await page.goBack();
-  await expect(field('Event name *')).toBeVisible();
+  await expect(area.getByRole('navigation',{name:'Event sections'})).toBeVisible();
   await click('My events');
   await click('Overview');
   await page.setViewportSize({ width: 1366, height: 900 });

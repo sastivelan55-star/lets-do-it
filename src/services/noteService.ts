@@ -1,6 +1,6 @@
-// Cloud Note Service (Supabase PostgreSQL with RLS)
+// Cloud Note Service (Supabase PostgreSQL with RLS + zero-downtime column fallback)
 import { getSupabase, requireValidCloudSession } from './supabaseClient';
-import type { Note } from '../types';
+import type { Note, NoteAttachmentMeta } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 import { executeServiceCall, type ServiceResult } from './serviceResult';
 
@@ -11,12 +11,128 @@ export interface DbNoteRow {
   content: string;
   category: string | null;
   is_pinned: boolean;
+  is_archived?: boolean;
+  archived_at?: string | null;
+  is_deleted?: boolean;
+  deleted_at?: string | null;
+  tags?: string[] | null;
+  attachments?: NoteAttachmentMeta[] | null;
+  is_private?: boolean;
   created_at: string;
   updated_at: string;
 }
 
-export function dbRowToNote(row: DbNoteRow): Note {
+const NOTE_EXTRA_META_STORAGE_KEY = 'lifeos.notes.extra_meta.v1';
+
+interface CachedNoteExtraMeta {
+  userId: string;
+  isArchived?: boolean;
+  archivedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
+  tags?: string[];
+  attachments?: NoteAttachmentMeta[];
+  isPrivate?: boolean;
+}
+
+const EXTENDED_NOTE_KEYS: ReadonlyArray<keyof DbNoteRow> = [
+  'is_archived',
+  'archived_at',
+  'is_deleted',
+  'deleted_at',
+  'tags',
+  'attachments',
+  'is_private',
+];
+
+function readExtraMetaMap(): Record<string, CachedNoteExtraMeta> {
+  if (typeof window === 'undefined' || !('localStorage' in window)) return {};
+  try {
+    const raw = window.localStorage.getItem(NOTE_EXTRA_META_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, CachedNoteExtraMeta>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveExtraMetaForNote(note: Partial<Note>, userId: string): void {
+  if (!note.id || typeof window === 'undefined' || !('localStorage' in window)) return;
+  try {
+    const map = readExtraMetaMap();
+    const prev = map[note.id] && map[note.id].userId === userId ? map[note.id] : { userId };
+    map[note.id] = {
+      userId,
+      isArchived: note.isArchived !== undefined ? note.isArchived : prev.isArchived,
+      archivedAt: note.archivedAt !== undefined ? note.archivedAt : prev.archivedAt,
+      isDeleted: note.isDeleted !== undefined ? note.isDeleted : prev.isDeleted,
+      deletedAt: note.deletedAt !== undefined ? note.deletedAt : prev.deletedAt,
+      tags: note.tags !== undefined ? note.tags : prev.tags,
+      attachments: note.attachments !== undefined ? note.attachments : prev.attachments,
+      isPrivate: note.isPrivate !== undefined ? note.isPrivate : prev.isPrivate,
+    };
+    window.localStorage.setItem(NOTE_EXTRA_META_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota / private mode issues
+  }
+}
+
+function removeExtraMetaForNote(noteId: string): void {
+  if (!noteId || typeof window === 'undefined' || !('localStorage' in window)) return;
+  try {
+    const map = readExtraMetaMap();
+    if (noteId in map) {
+      delete map[noteId];
+      window.localStorage.setItem(NOTE_EXTRA_META_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function applyExtraMetaFallback(note: Note, row: DbNoteRow, userId: string): Note {
+  const map = readExtraMetaMap();
+  const cached = map[note.id];
+  if (!cached || cached.userId !== userId) return note;
+
   return {
+    ...note,
+    isArchived: row.is_archived !== undefined ? Boolean(row.is_archived) : cached.isArchived,
+    archivedAt: row.archived_at !== undefined ? row.archived_at ?? undefined : cached.archivedAt,
+    isDeleted: row.is_deleted !== undefined ? Boolean(row.is_deleted) : cached.isDeleted,
+    deletedAt: row.deleted_at !== undefined ? row.deleted_at ?? undefined : cached.deletedAt,
+    tags: row.tags !== undefined ? row.tags ?? undefined : cached.tags,
+    attachments: row.attachments !== undefined ? row.attachments ?? undefined : cached.attachments,
+    isPrivate: row.is_private !== undefined ? Boolean(row.is_private) : cached.isPrivate,
+  };
+}
+
+function isMissingNoteColumnError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as { code?: string; message?: string; details?: string; hint?: string };
+  const code = String(errObj.code || '');
+  const text = `${errObj.message || ''} ${errObj.details || ''} ${errObj.hint || ''}`.toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    text.includes('does not exist') ||
+    text.includes('schema cache') ||
+    (text.includes('column') &&
+      EXTENDED_NOTE_KEYS.some((key) => text.includes(String(key).toLowerCase())))
+  );
+}
+
+function stripExtendedColumns<T extends Record<string, unknown>>(payload: T): Partial<T> {
+  const clone = { ...payload };
+  for (const key of EXTENDED_NOTE_KEYS) {
+    delete clone[key as keyof T];
+  }
+  return clone;
+}
+
+export function dbRowToNote(row: DbNoteRow): Note {
+  const base: Note = {
     id: row.id,
     userId: row.user_id,
     title: row.title,
@@ -26,6 +142,16 @@ export function dbRowToNote(row: DbNoteRow): Note {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+
+  if (row.is_archived !== undefined) base.isArchived = Boolean(row.is_archived);
+  if (row.archived_at !== undefined && row.archived_at !== null) base.archivedAt = row.archived_at;
+  if (row.is_deleted !== undefined) base.isDeleted = Boolean(row.is_deleted);
+  if (row.deleted_at !== undefined && row.deleted_at !== null) base.deletedAt = row.deleted_at;
+  if (Array.isArray(row.tags)) base.tags = row.tags;
+  if (Array.isArray(row.attachments)) base.attachments = row.attachments;
+  if (row.is_private !== undefined) base.isPrivate = Boolean(row.is_private);
+
+  return base;
 }
 
 export function noteToDbRow(note: Partial<Note>, userId: string): Partial<DbNoteRow> {
@@ -34,10 +160,17 @@ export function noteToDbRow(note: Partial<Note>, userId: string): Partial<DbNote
   };
 
   if (note.id !== undefined) row.id = note.id;
-  if (note.title !== undefined) row.title = note.title.trim();
+  if (note.title !== undefined) row.title = note.title.trim() || 'Untitled note';
   if (note.content !== undefined) row.content = note.content;
   if (note.category !== undefined) row.category = note.category ? note.category.trim() : null;
   if (note.isPinned !== undefined) row.is_pinned = Boolean(note.isPinned);
+  if (note.isArchived !== undefined) row.is_archived = Boolean(note.isArchived);
+  if (note.archivedAt !== undefined) row.archived_at = note.archivedAt || null;
+  if (note.isDeleted !== undefined) row.is_deleted = Boolean(note.isDeleted);
+  if (note.deletedAt !== undefined) row.deleted_at = note.deletedAt || null;
+  if (note.tags !== undefined) row.tags = note.tags;
+  if (note.attachments !== undefined) row.attachments = note.attachments;
+  if (note.isPrivate !== undefined) row.is_private = Boolean(note.isPrivate);
 
   return row;
 }
@@ -61,7 +194,9 @@ export async function fetchUserNotes(userId: string): Promise<Note[]> {
     throw new Error(formatSafeErrorMessage(error, 'Failed to fetch notes'));
   }
 
-  return (data as DbNoteRow[]).map(dbRowToNote);
+  return (data as DbNoteRow[]).map((row) =>
+    applyExtraMetaFallback(dbRowToNote(row), row, verifiedUserId)
+  );
 }
 
 export async function createCloudNote(
@@ -81,18 +216,37 @@ export async function createCloudNote(
     delete insertPayload.id;
   }
 
-  const { data, error } = await supabase
+  let result = await supabase
     .from('notes')
     .insert(insertPayload)
     .select()
     .single();
 
-  if (error) {
-    logSafeError('Create note', error);
-    throw new Error(formatSafeErrorMessage(error, 'Failed to create note'));
+  if (result.error && isMissingNoteColumnError(result.error)) {
+    const corePayload = stripExtendedColumns(insertPayload as Record<string, unknown>);
+    result = await supabase.from('notes').insert(corePayload).select().single();
   }
 
-  return dbRowToNote(data as DbNoteRow);
+  if (result.error) {
+    logSafeError('Create note', result.error);
+    throw new Error(formatSafeErrorMessage(result.error, 'Failed to create note'));
+  }
+
+  const savedRow = result.data as DbNoteRow;
+  const converted = dbRowToNote(savedRow);
+  const mergedWithInput: Note = {
+    ...noteData,
+    ...converted,
+    isArchived: converted.isArchived ?? (noteData as Partial<Note>).isArchived,
+    archivedAt: converted.archivedAt ?? (noteData as Partial<Note>).archivedAt,
+    isDeleted: converted.isDeleted ?? (noteData as Partial<Note>).isDeleted,
+    deletedAt: converted.deletedAt ?? (noteData as Partial<Note>).deletedAt,
+    tags: converted.tags ?? (noteData as Partial<Note>).tags,
+    attachments: converted.attachments ?? (noteData as Partial<Note>).attachments,
+    isPrivate: converted.isPrivate ?? (noteData as Partial<Note>).isPrivate,
+  };
+  saveExtraMetaForNote(mergedWithInput, verifiedUserId);
+  return mergedWithInput;
 }
 
 export async function batchCreateCloudNotes(notes: Note[], userId: string): Promise<Note[]> {
@@ -110,13 +264,18 @@ export async function batchCreateCloudNotes(notes: Note[], userId: string): Prom
     return row;
   });
 
-  const { data, error } = await supabase.from('notes').insert(payloads).select();
-  if (error) {
-    logSafeError('Batch create notes', error);
-    throw new Error(formatSafeErrorMessage(error, 'Failed to migrate notes batch'));
+  let result = await supabase.from('notes').insert(payloads).select();
+  if (result.error && isMissingNoteColumnError(result.error)) {
+    const corePayloads = payloads.map((p) => stripExtendedColumns(p as Record<string, unknown>));
+    result = await supabase.from('notes').insert(corePayloads).select();
   }
 
-  return ((data || []) as DbNoteRow[]).map(dbRowToNote);
+  if (result.error) {
+    logSafeError('Batch create notes', result.error);
+    throw new Error(formatSafeErrorMessage(result.error, 'Failed to migrate notes batch'));
+  }
+
+  return ((result.data || []) as DbNoteRow[]).map((row) => dbRowToNote(row));
 }
 
 export async function updateCloudNote(note: Note, userId: string): Promise<Note> {
@@ -127,7 +286,7 @@ export async function updateCloudNote(note: Note, userId: string): Promise<Note>
   const updatePayload = noteToDbRow(note, verifiedUserId);
   delete updatePayload.id; // Primary key should not be in update set
 
-  const { data, error } = await supabase
+  let result = await supabase
     .from('notes')
     .update(updatePayload)
     .eq('id', note.id)
@@ -135,12 +294,37 @@ export async function updateCloudNote(note: Note, userId: string): Promise<Note>
     .select()
     .single();
 
-  if (error) {
-    logSafeError('Update note', error);
-    throw new Error(formatSafeErrorMessage(error, 'Failed to update note'));
+  if (result.error && isMissingNoteColumnError(result.error)) {
+    const corePayload = stripExtendedColumns(updatePayload as Record<string, unknown>);
+    result = await supabase
+      .from('notes')
+      .update(corePayload)
+      .eq('id', note.id)
+      .eq('user_id', verifiedUserId)
+      .select()
+      .single();
   }
 
-  return dbRowToNote(data as DbNoteRow);
+  if (result.error) {
+    logSafeError('Update note', result.error);
+    throw new Error(formatSafeErrorMessage(result.error, 'Failed to update note'));
+  }
+
+  const savedRow = result.data as DbNoteRow;
+  const converted = dbRowToNote(savedRow);
+  const merged: Note = {
+    ...note,
+    ...converted,
+    isArchived: converted.isArchived !== undefined ? converted.isArchived : note.isArchived,
+    archivedAt: converted.archivedAt !== undefined ? converted.archivedAt : note.archivedAt,
+    isDeleted: converted.isDeleted !== undefined ? converted.isDeleted : note.isDeleted,
+    deletedAt: converted.deletedAt !== undefined ? converted.deletedAt : note.deletedAt,
+    tags: converted.tags !== undefined ? converted.tags : note.tags,
+    attachments: converted.attachments !== undefined ? converted.attachments : note.attachments,
+    isPrivate: converted.isPrivate !== undefined ? converted.isPrivate : note.isPrivate,
+  };
+  saveExtraMetaForNote(merged, verifiedUserId);
+  return merged;
 }
 
 export async function deleteCloudNote(noteId: string, userId: string): Promise<void> {
@@ -158,6 +342,7 @@ export async function deleteCloudNote(noteId: string, userId: string): Promise<v
     logSafeError('Delete note', error);
     throw new Error(formatSafeErrorMessage(error, 'Failed to delete note'));
   }
+  removeExtraMetaForNote(noteId);
 }
 
 // ── Realtime subscription ────────────────────────────────────────────────────

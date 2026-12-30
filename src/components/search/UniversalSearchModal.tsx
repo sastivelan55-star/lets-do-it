@@ -337,13 +337,19 @@ export default function UniversalSearchModal({
       }));
 
     const matchedNotes: SearchResultItem[] = notes
-      .filter((n) => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q) || (n.category && n.category.toLowerCase().includes(q)))
+      .filter((n) => !n.isDeleted && (
+        n.title.toLowerCase().includes(q) ||
+        (!n.isPrivate && n.content.toLowerCase().includes(q)) ||
+        (n.category && n.category.toLowerCase().includes(q))
+      ))
       .slice(0, 6)
       .map((n) => ({
         id: `note-${n.id}`,
         type: 'note',
-        title: n.title,
-        subtitle: `Category: ${n.category || 'General'} · ${n.content.slice(0, 60)}…`,
+        title: n.title || 'Untitled note',
+        subtitle: n.isPrivate
+          ? `Category: ${n.category || 'General'} · Private note`
+          : `Category: ${n.category || 'General'} · ${n.content.slice(0, 60)}…`,
         icon: <FileText size={15} color="#c084fc" />,
         color: '#c084fc',
         destination: 'knowledge',

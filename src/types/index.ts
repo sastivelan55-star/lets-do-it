@@ -295,6 +295,15 @@ export interface ScheduleEntry {
   updatedAt: string; // ISO datetime
 }
 
+export interface NoteAttachmentMeta {
+  id?: string;
+  name: string;
+  type?: string;
+  size?: number;
+  url?: string;
+  thumbnailUrl?: string;
+}
+
 export interface Note {
   id: string;
   userId?: string;
@@ -302,6 +311,13 @@ export interface Note {
   content: string;
   category?: string;
   isPinned?: boolean;
+  isArchived?: boolean;
+  archivedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
+  tags?: string[];
+  attachments?: NoteAttachmentMeta[];
+  isPrivate?: boolean;
   createdAt: string; // ISO datetime
   updatedAt: string; // ISO datetime
 }

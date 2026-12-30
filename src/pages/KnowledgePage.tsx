@@ -1,9 +1,11 @@
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useState } from 'react';
 import {
   FileText,
   BookOpen,
+  Plus,
 } from 'lucide-react';
 import ErrorBoundary from '../components/common/ErrorBoundary';
+import '../components/notes/NotesDashboard.css';
 
 const NotesPage = React.lazy(() => import('./NotesPage'));
 
@@ -15,72 +17,86 @@ interface KnowledgePageProps {
 
 export default function KnowledgePage({ initialTab = 'notes' }: KnowledgePageProps) {
   const [activeTab, setActiveTab] = useState<KnowledgeTab>(initialTab);
+  const [prevInitialTab, setPrevInitialTab] = useState<KnowledgeTab>(initialTab);
+  const [newNoteTrigger, setNewNoteTrigger] = useState(0);
 
-  useEffect(() => {
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
     setActiveTab(initialTab);
-  }, [initialTab]);
+  }
 
-  const TABS: { id: KnowledgeTab; label: string; icon: React.ReactNode; color: string }[] = [
-    { id: 'notes', label: 'Notes', icon: <FileText size={15} />, color: '#c084fc' },
-    { id: 'knowledge', label: 'Knowledge Base', icon: <BookOpen size={15} />, color: '#a855f7' },
+  const TABS: { id: KnowledgeTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'notes', label: 'Notes', icon: <FileText size={14} aria-hidden="true" /> },
+    { id: 'knowledge', label: 'Knowledge Base', icon: <BookOpen size={14} aria-hidden="true" /> },
   ];
 
   return (
     <div className="composite-page">
-      {/* Header with Subtab Navigation */}
-      <header className="composite-header">
-        <div className="composite-header-top">
-          <div>
-            <h1 className="composite-title">
-              <span
-                style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: 'var(--radius-md)',
-                  background: 'var(--accent-soft)',
-                  border: '1px solid var(--accent-border)',
-                  color: 'var(--accent)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <BookOpen size={15} />
-              </span>
-              <span>Notes & Knowledge</span>
-            </h1>
-            <p className="composite-subtitle">
-              Personal knowledge management, technical insights & DSA patterns
-            </p>
+      {/* Unified Universal Notes Header */}
+      <header className="composite-header" style={{ paddingBottom: '0.85rem' }}>
+        <div
+          className="notes-header"
+          style={{ maxWidth: '1440px', margin: '0 auto', width: '100%' }}
+        >
+          <div className="notes-header-brand">
+            <span className="notes-header-icon" aria-hidden="true">
+              {activeTab === 'knowledge' ? <BookOpen size={18} /> : <FileText size={18} />}
+            </span>
+            <div className="notes-header-copy">
+              <h1 className="notes-header-title">My notes</h1>
+              <p className="notes-header-subtitle">
+                Capture ideas, remember details and keep everything in one place.
+              </p>
+            </div>
           </div>
 
-          <div className="section-tabs" role="tablist" aria-label="Knowledge sections">
-            {TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                className={`section-tab ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                <span style={{ color: activeTab === tab.id ? tab.color : 'inherit', display: 'flex' }}>
+          <div className="notes-header-controls">
+            <div className="notes-tabs" role="tablist" aria-label="Notes and Knowledge Base">
+              {TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
+                  className={`notes-tab-btn${activeTab === tab.id ? ' is-active' : ''}`}
+                  onClick={() => setActiveTab(tab.id)}
+                >
                   {tab.icon}
-                </span>
-                <span>{tab.label}</span>
-              </button>
-            ))}
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-primary notes-new-btn"
+              onClick={() => setNewNoteTrigger((c) => c + 1)}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>New note</span>
+            </button>
           </div>
         </div>
       </header>
 
       {/* Content Area */}
       <div className="composite-content">
-        <ErrorBoundary resetKey={activeTab} title="Knowledge Section Failed to Load">
+        <ErrorBoundary resetKey={activeTab} title="Notes Section Failed to Load">
           <Suspense
             fallback={
-              <div style={{ padding: '3rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-3)', color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  padding: '3rem 1.5rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 'var(--space-3)',
+                  color: 'var(--text-muted)',
+                  fontSize: 'var(--text-sm)',
+                }}
+              >
                 <div
                   className="animate-spin"
                   style={{
@@ -95,8 +111,22 @@ export default function KnowledgePage({ initialTab = 'notes' }: KnowledgePagePro
               </div>
             }
           >
-            {activeTab === 'notes' && <NotesPage key="notes" mode="all" />}
-            {activeTab === 'knowledge' && <NotesPage key="knowledge" mode="knowledge" />}
+            {activeTab === 'notes' && (
+              <NotesPage
+                key="notes"
+                mode="all"
+                hideHeader
+                newNoteTrigger={newNoteTrigger}
+              />
+            )}
+            {activeTab === 'knowledge' && (
+              <NotesPage
+                key="knowledge"
+                mode="knowledge"
+                hideHeader
+                newNoteTrigger={newNoteTrigger}
+              />
+            )}
           </Suspense>
         </ErrorBoundary>
       </div>

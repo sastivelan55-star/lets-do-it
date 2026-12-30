@@ -1,3 +1,4 @@
+import Workspace from '../events/Workspace'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Trophy,
@@ -272,7 +273,7 @@ function EventList({
             </div>
             {menu === e.id && (
               <div className="ev-line ev-options">
-                <button onClick={() => openEvent(e.id)}>Edit</button>
+                <button onClick={() => go("/events/"+e.id+"/edit")}>Edit</button>
                 <button onClick={() => go('/events/new?copy=' + e.id)}>Duplicate</button>
                 <button
                   onClick={() => {
@@ -388,8 +389,8 @@ export default function EventsPage() {
           </button>
         )}
         {id ? (
-          id === 'new' || existing ? (
-            <Editor existing={existing} copy={copy} back={back} />
+          existing && location.pathname.split('/')[3]!=='edit'&&!new URLSearchParams(location.search).has('focus')?<Workspace e={existing} back={back} exportFile={()=>exportEvent(existing)}/>:id === 'new' || existing ? (
+            <Editor key={location.pathname+location.search} existing={existing} copy={copy} back={back} />
           ) : (
             <div className="ev-panel">
               {status === 'Loading…' ? 'Loading…' : 'Event unavailable.'}{' '}

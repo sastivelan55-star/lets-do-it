@@ -1,3 +1,4 @@
+import { workspace, round, item, snapshot } from '../events/work';
 import { it, expect } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
@@ -78,6 +79,12 @@ it('restricts read, update and insert to the authenticated owner', async () => {
       "set role authenticated;set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001'",
     );
     const e = { ...createEvent('Asia/Kolkata'), name: 'மாநாடு' };
+    const w = workspace(e);
+    const r = round();
+    r.items.push(item('Abstract'));
+    w.rounds.push(r);
+    r.history.push(snapshot(e, w, r));
+    e.work = w;
     await db.query('insert into orbit_events(id,data)values($1,$2)', [e.id, JSON.stringify(e)]);
     expect((await db.query('select data from orbit_events')).rows).toEqual([{ data: e }]);
     await db.exec("set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002'");

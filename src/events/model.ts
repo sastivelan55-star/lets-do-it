@@ -1,3 +1,4 @@
+import { pending, readiness, workspace, type Work } from './work';
 export const types = [
   'Hackathon',
   'Paper presentation',
@@ -117,7 +118,13 @@ export function createEvent(zone: string, start = '') {
   return {
     id: crypto.randomUUID() as string,
     name: '',
-    type: types[0],
+    type: '',
+    extra: {} as Record<string, string>,
+    evidence: {} as Record<string, string>,
+    source: '',
+    sourceFile: '',
+    review: {} as Record<string, string>,
+    work: undefined as Work | undefined,
     customType: '',
     domain: '',
     organizer: '',
@@ -127,7 +134,7 @@ export function createEvent(zone: string, start = '') {
     start,
     end: '',
     zone,
-    status: 'Draft',
+    status: 'Interested',
     customStatus: '',
     registration: 'Unknown',
     registrationId: '',
@@ -150,7 +157,8 @@ export function createEvent(zone: string, start = '') {
   };
 }
 export type Participation = ReturnType<typeof createEvent>;
-export const typeName = (e: Participation) => (e.type === 'Other' ? e.customType || e.type : e.type);
+export const typeName = (e: Participation) =>
+  e.type === 'Other' ? e.customType || e.type : e.type;
 export const stage = (e: Participation) =>
   e.status === 'Custom' ? e.customStatus || e.status : e.status;
 export const historical = (e: Participation) => e.archived || stages.slice(9).includes(e.status);
@@ -240,7 +248,7 @@ export function schedule(e: Participation, now: number) {
     add(
       'dates',
       e.end && e.end !== e.start ? 'Event begins' : 'Event date',
-      e.start + 'T00:00',
+      e.start + 'T' + (e.extra?.time || '00:00'),
       'View dates',
       9,
     );
@@ -278,13 +286,49 @@ export function schedule(e: Participation, now: number) {
   for (const w of e.waiting)
     if (w.status === 'Waiting') {
       const date = w.date ? w.date + 'T09:00' : '';
-      add(w.id, w.title || 'Follow up', date, 'Check status', instant(date, e.zone) <= now ? 4 : 9, w);
+      add(
+        w.id,
+        w.title || 'Follow up',
+        date,
+        'Check status',
+        instant(date, e.zone) <= now ? 4 : 9,
+        w,
+      );
     }
+  const w = workspace(e);
+  for (const r of pending(e)) {
+    const errors = readiness(w, r);
+    if (r.date || errors.length)
+      add(
+        'round-' + r.id,
+        r.name + ' · ' + (errors[0] || 'Review submission'),
+        r.date,
+        'Review round',
+        errors.length ? 2 : 5,
+      );
+    for (const i of r.items) {
+      if (i.date && (!i.member || i.received))
+        add('item-' + i.id, i.name, i.date, 'Review requirement', 5);
+      if (i.member && !i.received && i.status !== 'Not applicable') {
+        const person = w.people.find((m) => m.id === i.member)?.name || 'Team';
+        const date = i.date || r.date;
+        add('item-' + i.id, i.name + ' · ' + person, date, 'Check status', 9, {
+          id: i.id,
+          title: i.name,
+          person,
+          date: date.slice(0, 10),
+          status: 'Waiting',
+        });
+      }
+    }
+  }
   return out;
 }
 export const chronological = (a: Entry, b: Entry) => a.at - b.at || a.title.localeCompare(b.title);
 export const actions = (entries: Entry[]) =>
-  entries.filter((a) => a.priority < 9).sort((a, b) => a.priority - b.priority || chronological(a, b));
+  entries
+    .filter((a) => a.priority < 9)
+    .sort((a, b) => a.priority - b.priority || chronological(a, b));
 export function filterEvents(
   rows: Participation[],
   f: typeof blankFilters,
@@ -358,7 +402,9 @@ export function changes(e: Participation, old?: Participation) {
   for (const m of e.milestones) {
     const prior = old?.milestones.find((v) => v.id === m.id);
     if (JSON.stringify(prior) !== JSON.stringify(m))
-      notes.push([m.title || m.kind, m.date, m.done ? 'Done' : 'Pending'].filter(Boolean).join(' · '));
+      notes.push(
+        [m.title || m.kind, m.date, m.done ? 'Done' : 'Pending'].filter(Boolean).join(' · '),
+      );
   }
   if (e.result && old?.result !== e.result) notes.push(e.result);
   return {

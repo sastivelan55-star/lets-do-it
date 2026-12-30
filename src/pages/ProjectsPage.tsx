@@ -307,6 +307,9 @@ export default function ProjectsPage() {
           project={showEdit}
           onSave={async (p) => {
             await updateProject(p);
+            if (new URLSearchParams(window.location.hash.slice(1)).get('project') === p.id) {
+              setSearchQuery(previous => previous === showEdit.name ? p.name : previous);
+            }
             setShowEdit(null);
           }}
           onClose={() => setShowEdit(null)}

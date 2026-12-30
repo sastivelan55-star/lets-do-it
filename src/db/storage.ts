@@ -738,6 +738,7 @@ const USER_LOCAL_STORAGE_EXACT_KEYS = [
   'lifeos_auth_session',
   'lifeos.daily_task_completions.v1',
   'lifeos.custom_task_lists.v1',
+  'lifeos.notes.extra_meta.v1',
   'nova_conversations_v4',
   'nova_active_conversation_id_v4',
   'newspro_articles_cache_v2',

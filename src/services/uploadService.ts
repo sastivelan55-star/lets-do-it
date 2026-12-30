@@ -134,7 +134,7 @@ export function detectCategory(mimeType: string, fileName: string): UploadCatego
   }
 
   if (
-    ['pdf', 'txt', 'md', 'csv', 'json', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'tar', 'gz'].includes(ext)
+    ['pdf', 'txt', 'md', 'csv', 'json', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'tar', 'gz','eml'].includes(ext)
   ) {
     return 'document';
   }
@@ -205,7 +205,7 @@ export function validateUploadFile(file: File): { valid: boolean; error?: string
 export async function uploadViaTus(
   file: File,
   storagePath: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void, signal?:AbortSignal
 ): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase is not configured');
@@ -244,6 +244,8 @@ export async function uploadViaTus(
       },
     });
 
+    signal?.throwIfAborted()
+    signal?.addEventListener('abort',()=>{void upload.abort(true).catch(()=>{});reject(signal.reason)},{once:true})
     upload.start();
   });
 }
@@ -292,7 +294,7 @@ export async function uploadUserFile(
   file: File,
   userId: string,
   description?: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void, signal?:AbortSignal
 ): Promise<UserUpload> {
   const validation = validateUploadFile(file);
   if (!validation.valid) {
@@ -311,18 +313,18 @@ export async function uploadUserFile(
   // 1. Upload file object to Supabase Storage
   // Use TUS resumable uploads for files > 6MB if supported, otherwise standard upload
   let uploaded = false;
-  if (file.size > 6 * 1024 * 1024 && isTusSupported) {
+  if ((signal || file.size > 6 * 1024 * 1024) && isTusSupported) {
     try {
-      await uploadViaTus(file, storagePath, onProgress);
+      await uploadViaTus(file, storagePath, onProgress,signal);
       uploaded = true;
-    } catch (tusErr: unknown) {
+    } catch (tusErr: unknown) {if(signal)throw tusErr;
       console.warn('[LifeMap] TUS upload failed, falling back to standard upload:', tusErr);
       // Fallback to standard upload
     }
   }
 
   if (!uploaded) {
-    if (onProgress) onProgress(25);
+    if(signal)throw Error('Resumable uploads unavailable in this browser.')
     const { error: uploadError } = await supabase.storage
       .from(BUCKET_NAME)
       .upload(storagePath, file, {

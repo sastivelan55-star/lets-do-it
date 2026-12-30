@@ -33,3 +33,5 @@ dist-ssr
 
 .vercel
 .news-db/
+
+/public/orbit-ocr/

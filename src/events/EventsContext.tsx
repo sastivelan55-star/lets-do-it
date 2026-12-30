@@ -25,6 +25,7 @@ type Row = {
   data: Participation | Preferences | Record<string, never>;
   updated_at: string;
   dirty?: boolean;
+  base?: string | null;
 };
 type Records = Record<string, Row>;
 function read(key: string): Records {
@@ -38,9 +39,24 @@ export function mergeRecords(local: Records, remote: Row[]) {
   const next = { ...local };
   for (const row of remote) {
     const old = next[row.id];
+    if (old?.dirty && row.id !== 'preferences') continue;
     if (!old || Date.parse(row.updated_at) > Date.parse(old.updated_at)) next[row.id] = row;
   }
   return next;
+}
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  if (value && typeof value === 'object')
+    return (
+      '{' +
+      Object.entries(value)
+        .filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => JSON.stringify(k) + ':' + canonical(v))
+        .join(',') +
+      '}'
+    );
+  return JSON.stringify(value);
 }
 function useStore(owner: string) {
   const key = 'orbit.events.v1.' + owner;
@@ -88,22 +104,51 @@ function useStore(owner: string) {
       }
       let next = mergeRecords(ref.current, remote);
       if (Object.keys(next).some((id) => next[id] !== ref.current[id]) && !saveLocal(next)) return;
+      const stale = new Set<string>();
       for (;;) {
         const pending = Object.values(ref.current)
-          .filter((r) => r.dirty)
+          .filter((r) => r.dirty && !stale.has(r.id))
           .slice(0, 40);
         if (!pending.length) break;
-        const { error } = await client.from('orbit_events').upsert(
-          pending.map(({ id, data, updated_at }) => ({ user_id: owner, id, data, updated_at })),
-          { onConflict: 'user_id,id' },
-        );
-        if (error) throw error;
-        next = { ...ref.current };
-        for (const r of pending)
-          if (next[r.id]?.updated_at === r.updated_at) next[r.id] = { ...r, dirty: false };
-        if (!saveLocal(next)) return;
+        for (const r of pending) {
+          const payload = { user_id: owner, id: r.id, data: r.data, updated_at: r.updated_at };
+          const table = client.from('orbit_events');
+          const prior = remote.find((row) => row.id === r.id);
+          const identical =
+            prior &&
+            Date.parse(prior.updated_at) === Date.parse(r.updated_at) &&
+            canonical(prior.data) === canonical(r.data);
+          if (!identical) {
+            if (r.id === 'preferences') {
+              const { error } = await table.upsert(payload, { onConflict: 'user_id,id' });
+              if (error) throw error;
+            } else {
+              const query = r.base
+                ? table
+                    .update({ data: r.data, updated_at: r.updated_at })
+                    .eq('user_id', owner)
+                    .eq('id', r.id)
+                    .eq('updated_at', r.base)
+                : table.insert(payload);
+              const { data, error } = await query.select('id');
+              if (error?.code === '23505' || (!error && !data?.length)) {
+                stale.add(r.id);
+                continue;
+              }
+              if (error) throw error;
+            }
+          }
+          next = { ...ref.current };
+          const current = next[r.id];
+          if (current)
+            next[r.id] =
+              current.updated_at === r.updated_at
+                ? { ...r, dirty: false, base: undefined }
+                : { ...current, base: r.updated_at };
+          if (!saveLocal(next)) return;
+        }
       }
-      setStatus('Saved');
+      setStatus(stale.size ? 'Event changed elsewhere. Local changes retained — Retry' : 'Saved');
     } catch {
       setStatus(
         Object.values(ref.current).some((r) => r.dirty)
@@ -152,7 +197,14 @@ function useStore(owner: string) {
       const at = new Date(
         Math.max(Date.now(), (Date.parse(ref.current[id]?.updated_at) || 0) + 1),
       ).toISOString();
-      if (!saveLocal({ ...ref.current, [id]: { id, data, updated_at: at, dirty: !guest } }))
+      const disk = read(key);
+      if (disk[id]?.updated_at !== ref.current[id]?.updated_at) {
+        notify('Another tab changed this event. Reopen to see the new version.');
+        return false;
+      }
+      const previous = ref.current[id];
+      const base = previous?.dirty ? previous.base : previous?.updated_at || null;
+      if (!saveLocal({ ...disk, [id]: { id, data, updated_at: at, dirty: !guest, base } }))
         return false;
       setStatus(guest ? 'Saved on device' : 'Saving…');
       if (!guest) {
@@ -161,7 +213,7 @@ function useStore(owner: string) {
       }
       return true;
     },
-    [guest, saveLocal, sync],
+    [guest, saveLocal, sync, key],
   );
   const events = useMemo(
     () =>
@@ -173,14 +225,30 @@ function useStore(owner: string) {
   const prefs = { ...defaults, ...(rows.preferences?.data as Preferences) };
   const preferences = useCallback(
     (patch: Partial<Preferences>) =>
-      write('preferences', { ...defaults, ...(ref.current.preferences?.data as Preferences), ...patch }),
+      write('preferences', {
+        ...defaults,
+        ...(ref.current.preferences?.data as Preferences),
+        ...patch,
+      }),
     [write],
   );
   const save = (event: Participation) => {
-    const updated = new Date().toISOString();
+    const prior = ref.current[event.id];
+    if (prior && 'name' in prior.data && prior.data.updated !== event.updated) {
+      notify('A newer edit exists. Reopen the event.');
+      return false;
+    }
+    const updated = new Date(
+      Math.max(Date.now(), (Date.parse(event.updated) || 0) + 1),
+    ).toISOString();
     const e = { ...event, updated, created: event.created || updated };
     const old = ref.current[e.id]?.data as Participation | undefined;
-    const saved = write(e.id, { ...e, log: [changes(e, old?.name ? old : undefined), ...e.log] });
+    const record = { ...e, log: [changes(e, old?.name ? old : undefined), ...e.log] };
+    if (new Blob([JSON.stringify(record)]).size > 680000) {
+      notify('Event record is too large. Export the history before adding more.');
+      return false;
+    }
+    const saved = write(e.id, record);
     if (saved)
       notify(
         e.archived
@@ -202,6 +270,7 @@ function useStore(owner: string) {
   return {
     events,
     message,
+    dismiss: () => notify(''),
     save,
     remove: (id: string) => write(id, {}),
     prefs,
@@ -238,6 +307,10 @@ export function go(url: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 export function openEvent(id: string, target = '') {
+  if (target.startsWith('round-') || target.startsWith('item-')) {
+    go('/events/' + id + '/submissions?' + target.replace('-', '='));
+    return;
+  }
   go('/events/' + id + (target ? '?focus=' + encodeURIComponent(target) : ''));
 }
 export function EventHighlights() {
@@ -250,7 +323,12 @@ export function EventHighlights() {
         <button
           className="btn btn-ghost"
           key={a.key}
-          style={{ whiteSpace: 'normal', textAlign: 'left', overflowWrap: 'anywhere', height: 'auto' }}
+          style={{
+            whiteSpace: 'normal',
+            textAlign: 'left',
+            overflowWrap: 'anywhere',
+            height: 'auto',
+          }}
           onClick={() => openEvent(a.event.id, a.target)}
         >
           {a.event.name} · {a.title}

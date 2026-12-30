@@ -146,6 +146,11 @@ export function htmlToMarkdown(html: string): string {
 export function stripMarkdownToSummary(markdown: string): string {
   return markdown
     .replace(/```[\s\S]*?```/g, ' [code] ')
+    .replace(/^\s*\|[\s:|-]+\|\s*$/gm, ' ')
+    .replace(/\|/g, ' ')
+    .replace(/^\s*(?:[-*•]\s+)?\[([ xX])\]\s+/gm, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '$1')
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/[*_~`>]/g, '')

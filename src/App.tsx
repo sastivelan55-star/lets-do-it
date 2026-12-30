@@ -628,7 +628,7 @@ function AppContent() {
 function MainRouter() {
   const { user, isGuest, isLoading } = useAuth();
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
-  const isKnownRoute = pathname === '/' || pathname === '/index.html' || /^\/events(?:\/[a-zA-Z0-9-]+)?\/?$/.test(pathname);
+  const isKnownRoute = pathname === '/' || pathname === '/index.html' || /^\/events(?:\/[a-zA-Z0-9-]+(?:\/(?:overview|submissions|team|event-kit|outcome|edit))?)?\/?$/.test(pathname);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
