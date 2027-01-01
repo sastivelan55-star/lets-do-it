@@ -308,6 +308,7 @@ export default function ModernTaskManager({
       recurring: activeView === 'routines' ? 'daily' : 'none',
       isRoutine: activeView === 'routines' ? true : undefined,
       isRoutineActive: activeView === 'routines' ? true : undefined,
+      lastResetDate: activeView === 'routines' ? quickDate : undefined,
       isStarred: starNew,
       starred: starNew,
       listId: targetListId,

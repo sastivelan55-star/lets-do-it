@@ -158,7 +158,8 @@ export type NoteSortOption =
   | 'created_asc'
   | 'title_asc'
   | 'title_desc'
-  | 'category_asc';
+  | 'category_asc'
+  | 'manual';
 export const NOTE_SORT_OPTIONS: readonly SortOptionItem<NoteSortOption>[] = [
   { value: 'updated_desc', label: 'Recently updated', direction: 'desc' },
   { value: 'created_desc', label: 'Recently created', direction: 'desc' },
@@ -168,8 +169,14 @@ export const NOTE_SORT_OPTIONS: readonly SortOptionItem<NoteSortOption>[] = [
   { value: 'category_asc', label: 'Category', direction: 'asc' },
 ];
 
+export const MANUAL_NOTE_SORT_OPTION: SortOptionItem<NoteSortOption> = {
+  value: 'manual',
+  label: 'Manual order',
+  direction: 'asc',
+};
+
 export function sortNotes<
-  T extends { title: string; content?: string; category?: string; createdAt?: string; updatedAt?: string }
+  T extends { title: string; content?: string; category?: string; manualOrder?: number; createdAt?: string; updatedAt?: string }
 >(items: readonly T[], sortBy: NoteSortOption): T[] {
   const copy = [...items];
   const displayTitle = (item: T) =>
@@ -200,6 +207,15 @@ export function sortNotes<
       const cmp = catA.localeCompare(catB, undefined, { sensitivity: 'base' });
       if (cmp !== 0) return cmp;
       return displayTitle(a).localeCompare(displayTitle(b), undefined, { sensitivity: 'base' });
+    }
+    if (sortBy === 'manual') {
+      const oa = typeof a.manualOrder === 'number' ? a.manualOrder : Number.MAX_SAFE_INTEGER;
+      const ob = typeof b.manualOrder === 'number' ? b.manualOrder : Number.MAX_SAFE_INTEGER;
+      if (oa !== ob) return oa - ob;
+      return (
+        (parseTimestamp(b.updatedAt) ?? parseTimestamp(b.createdAt) ?? 0) -
+        (parseTimestamp(a.updatedAt) ?? parseTimestamp(a.createdAt) ?? 0)
+      );
     }
     return 0;
   });

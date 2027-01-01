@@ -20,6 +20,55 @@ import { useApp } from '../context/AppContext';
 import Modal from '../components/ui/Modal';
 import NoteForm from '../components/notes/NoteForm';
 import RichMarkdownRenderer from '../components/notes/RichMarkdownRenderer';
+import NoteMediaRenderer from '../components/notes/media/NoteMediaRenderer';
+import MediaLightboxModal from '../components/notes/media/MediaLightboxModal';
+import {
+  NoteMediaProvider,
+  type MediaLightboxRequest,
+} from '../components/notes/media/NoteMediaContext';
+import {
+  getExternalLinkPreviewsEnabled,
+  setExternalLinkPreviewsEnabled,
+} from '../utils/mediaPreviewResolver';
+import {
+  DEFAULT_NOTES_ACCOUNT_PREFS,
+  type NoteFolder,
+  type NoteSmartRule,
+  type NoteTemplate,
+  type NotesAccountPreferences,
+  type NotesDevicePreferences,
+} from '../types/notesOrganization';
+import {
+  applyTagRenameOrMergeToNotes,
+  computeReorderedManualOrderPatch,
+  deduplicateTagsCaseInsensitive,
+  getDescendantFolderIds,
+  loadNotesDevicePrefs,
+  matchesBuiltinSmartCollection,
+  matchesSmartRule,
+  normalizeTagName,
+  resolveEffectiveNotePrivacy,
+  saveNotesDevicePrefs,
+} from '../utils/noteOrganization';
+import {
+  BUILTIN_NOTE_TEMPLATES,
+  createNotePayloadFromTemplate,
+  createTemplateFromNote,
+} from '../utils/noteTemplates';
+import {
+  clearAllUnlockedNoteSessions,
+  getUnlockedCount,
+  markNoteUnlockedInMemory,
+} from '../services/noteLockService';
+import { getSupabase } from '../services/supabaseClient';
+import NotesPersonalizationDrawer from '../components/notes/personalization/NotesPersonalizationDrawer';
+import NoteAppearanceModal from '../components/notes/personalization/NoteAppearanceModal';
+import NoteTemplateModal from '../components/notes/personalization/NoteTemplateModal';
+import FolderAndCollectionBar, {
+  type ActiveCollectionFilter,
+} from '../components/notes/organization/FolderAndCollectionBar';
+import BulkSelectionBar from '../components/notes/organization/BulkSelectionBar';
+import NoteUnlockModal from '../components/notes/organization/NoteUnlockModal';
 import NoteGrid from '../components/notes/NoteGrid';
 import NoteList from '../components/notes/NoteList';
 import NotesToolbar from '../components/notes/NotesToolbar';
@@ -39,6 +88,7 @@ import {
   buildDuplicatedNotePayload,
   getNoteDisplayTitle,
   matchesNoteSearch,
+  resolveNotePreview,
 } from '../utils/notePreview';
 import { formatSafeErrorMessage } from '../utils/errorUtils';
 import { notifyErrorToast, notifySuccessToast } from '../utils/errorToast';
@@ -124,13 +174,16 @@ export default function NotesPage({
     emptyNotesRecycleBin,
     addTask,
     settings,
+    updateSettings = async () => {},
+    uploads = [],
+    getDownloadUrl,
     error,
   } = useApp();
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [sortBy, setSortBy] = useState<NoteSortOption>(() =>
-    loadSortPreference('notes', 'updated_desc', NOTE_SORT_OPTIONS.map((o) => o.value))
+    loadSortPreference('notes', 'updated_desc', [...NOTE_SORT_OPTIONS.map((o) => o.value), 'manual'])
   );
   const [viewMode, setViewMode] = useState<NotesViewMode>(loadSavedViewMode);
   const [selectedCategory, setSelectedCategory] = useState<string>(loadSavedCategoryFilter);
@@ -144,6 +197,47 @@ export default function NotesPage({
   const [isRetrying, setIsRetrying] = useState(false);
   const [confirmEmptyBin, setConfirmEmptyBin] = useState(false);
   const [recentDeletedUndo, setRecentDeletedUndo] = useState<{ id: string; title: string } | null>(null);
+  const [externalLinkPreviewsEnabled, setExternalLinkPreviewsState] = useState<boolean>(
+    getExternalLinkPreviewsEnabled
+  );
+  const [lightboxRequest, setLightboxRequest] = useState<MediaLightboxRequest | null>(null);
+
+  // Phase 4: Device & Account Personalization, Folders, Smart Collections, Selection, Lock & Templates
+  const [devicePrefs, setDevicePrefs] = useState<NotesDevicePreferences>(loadNotesDevicePrefs);
+  const accountPrefs: NotesAccountPreferences = useMemo(
+    () => ({ ...DEFAULT_NOTES_ACCOUNT_PREFS, ...(settings.notesOrganization || {}) }),
+    [settings.notesOrganization]
+  );
+  const activeFolders = useMemo(
+    () => accountPrefs.folders.filter((f) => !f.isDeleted),
+    [accountPrefs.folders]
+  );
+  const deletedFolders = useMemo(
+    () => accountPrefs.folders.filter((f) => Boolean(f.isDeleted)),
+    [accountPrefs.folders]
+  );
+
+  const [showPersonalization, setShowPersonalization] = useState(false);
+  const [appearanceTargetNote, setAppearanceTargetNote] = useState<Note | null>(null);
+  const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [newNoteInitialDraft, setNewNoteInitialDraft] = useState<Partial<Note> | null>(null);
+
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [activeCollection, setActiveCollection] = useState<ActiveCollectionFilter>({ kind: 'all' });
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
+  const lastSelectedIdRef = useRef<string | null>(null);
+  const draggingIndexRef = useRef<number | null>(null);
+
+  const [unlockedNoteIds, setUnlockedNoteIds] = useState<Set<string>>(new Set());
+  const [lockModalState, setLockModalState] = useState<{
+    mode: 'unlock' | 'configure';
+    note: Note;
+  } | null>(null);
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | undefined>(undefined);
+  const [isAuthenticatedUser, setIsAuthenticatedUser] = useState(false);
 
   // Internal AI Note Reader state (preserved from existing implementation)
   const [aiNoteLoading, setAiNoteLoading] = useState<'summary' | 'tasks' | null>(null);
@@ -164,6 +258,51 @@ export default function NotesPage({
       setShowAddModal(true);
     }
   }, [newNoteTrigger]);
+
+  // Phase 4: Check active Supabase email session for lock capabilities & auto-relock on background
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const u = data?.session?.user;
+      setIsAuthenticatedUser(Boolean(u));
+      setCurrentUserEmail(u?.email ?? undefined);
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!accountPrefs.relockOnBackground) return;
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') {
+        clearAllUnlockedNoteSessions();
+        setUnlockedNoteIds(new Set());
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, [accountPrefs.relockOnBackground]);
+
+  useEffect(() => {
+    if (!accountPrefs.autoRelockMinutes || unlockedNoteIds.size === 0) return;
+    const timer = window.setInterval(() => {
+      if (getUnlockedCount() === 0) {
+        setUnlockedNoteIds(new Set());
+      }
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [accountPrefs.autoRelockMinutes, unlockedNoteIds.size]);
+
+  const saveAccountNotesPrefs = useCallback(
+    async (next: NotesAccountPreferences) => {
+      await updateSettings({ notesOrganization: next });
+    },
+    [updateSettings]
+  );
 
   // Debounced search query (prevents stale updates & heavy parsing per keystroke)
   useEffect(() => {
@@ -341,9 +480,48 @@ export default function NotesPage({
       ? selectedCategory
       : 'All';
 
-  // Filter & sort notes cleanly
+  // Filter & sort notes cleanly (incorporating folders, smart collections, multi-tag filters & privacy protection)
   const { pinnedNotes, recentNotes, totalMatchingCount } = useMemo(() => {
-    const filtered = currentScopeNotes.filter((note) => {
+    const folderFilterSet = selectedFolderId
+      ? getDescendantFolderIds(accountPrefs.folders, selectedFolderId)
+      : null;
+
+    const customRule =
+      activeCollection.kind === 'custom'
+        ? accountPrefs.customSmartCollections.find((r) => r.id === activeCollection.id)
+        : undefined;
+
+    const basePool =
+      activeCollection.kind === 'builtin' && activeCollection.id === 'archived'
+        ? archivedNotesPool
+        : currentScopeNotes;
+
+    const filtered = basePool.filter((note) => {
+      const privacy = resolveEffectiveNotePrivacy(note, accountPrefs.folders);
+      const isSessionUnlocked = unlockedNoteIds.has(note.id);
+
+      if (folderFilterSet && (!note.folderId || !folderFilterSet.has(note.folderId))) {
+        return false;
+      }
+
+      if (activeCollection.kind === 'builtin') {
+        if (!matchesBuiltinSmartCollection(note, activeCollection.id, accountPrefs.folders)) {
+          return false;
+        }
+      } else if (activeCollection.kind === 'custom' && customRule) {
+        if (!matchesSmartRule(note, customRule, accountPrefs.folders)) {
+          return false;
+        }
+      }
+
+      if (selectedTags.length > 0) {
+        if (privacy.isProtected && !isSessionUnlocked) return false;
+        const noteTagKeys = new Set((note.tags || []).map((t) => normalizeTagName(t).toLowerCase()));
+        if (!selectedTags.every((t) => noteTagKeys.has(normalizeTagName(t).toLowerCase()))) {
+          return false;
+        }
+      }
+
       const noteCat = (note.category || '').trim();
       const matchesCategory =
         effectiveSelectedCategory === 'All' ||
@@ -351,11 +529,15 @@ export default function NotesPage({
           ? !noteCat
           : noteCat === effectiveSelectedCategory);
       if (!matchesCategory) return false;
-      return matchesNoteSearch(note, effectiveQuery);
+
+      return matchesNoteSearch(note, effectiveQuery, {
+        isProtectedFolder: privacy.inheritedFromPrivateFolder,
+        showTitleOnLockedNotes: accountPrefs.showTitleOnLockedNotes,
+      });
     });
 
     const sorted = sortNotes(filtered, sortBy);
-    if (collectionScope !== 'active') {
+    if (collectionScope !== 'active' && !(activeCollection.kind === 'builtin' && activeCollection.id === 'archived')) {
       return {
         pinnedNotes: [] as Note[],
         recentNotes: sorted,
@@ -370,7 +552,21 @@ export default function NotesPage({
       recentNotes: regular,
       totalMatchingCount: sorted.length,
     };
-  }, [currentScopeNotes, effectiveSelectedCategory, effectiveQuery, sortBy, collectionScope]);
+  }, [
+    currentScopeNotes,
+    archivedNotesPool,
+    selectedFolderId,
+    activeCollection,
+    selectedTags,
+    accountPrefs.folders,
+    accountPrefs.customSmartCollections,
+    accountPrefs.showTitleOnLockedNotes,
+    unlockedNoteIds,
+    effectiveSelectedCategory,
+    effectiveQuery,
+    sortBy,
+    collectionScope,
+  ]);
 
   const paginatedRecentNotes = useMemo(
     () => recentNotes.slice(0, visibleLimit),
@@ -385,10 +581,15 @@ export default function NotesPage({
 
   const handleOpenView = useCallback(
     (note: Note) => {
+      const privacy = resolveEffectiveNotePrivacy(note, accountPrefs.folders);
+      if (privacy.isLocked && !unlockedNoteIds.has(note.id)) {
+        setLockModalState({ mode: 'unlock', note });
+        return;
+      }
       captureScrollPosition();
       setViewingNote(note);
     },
-    [captureScrollPosition]
+    [captureScrollPosition, accountPrefs.folders, unlockedNoteIds]
   );
 
   const handleCloseView = useCallback(() => {
@@ -399,15 +600,148 @@ export default function NotesPage({
 
   const handleOpenEdit = useCallback(
     (note: Note) => {
+      const privacy = resolveEffectiveNotePrivacy(note, accountPrefs.folders);
+      if (privacy.isLocked && !unlockedNoteIds.has(note.id)) {
+        setLockModalState({ mode: 'unlock', note });
+        return;
+      }
       captureScrollPosition();
       setEditingNote(note);
     },
-    [captureScrollPosition]
+    [captureScrollPosition, accountPrefs.folders, unlockedNoteIds]
+  );
+
+  const handleToggleFavourite = useCallback(
+    async (note: Note) => {
+      const nextFav = !note.isFavourite;
+      await updateNote({ ...note, isFavourite: nextFav });
+      notifySuccessToast(nextFav ? 'Added to favourites' : 'Removed from favourites');
+    },
+    [updateNote]
+  );
+
+  const handleMoveToFolder = useCallback(
+    async (note: Note, folderId?: string) => {
+      const privacy = resolveEffectiveNotePrivacy(note, accountPrefs.folders);
+      const targetFolder = folderId ? accountPrefs.folders.find((f) => f.id === folderId) : undefined;
+      await updateNote({ ...note, folderId });
+      if (privacy.inheritedFromPrivateFolder && (!targetFolder || !targetFolder.isPrivate) && !note.isLocked && !note.isPrivate) {
+        notifySuccessToast('Moved out of protected folder — note now uses its own privacy setting');
+      } else {
+        notifySuccessToast(targetFolder ? `Moved to ${targetFolder.name}` : 'Removed from folder');
+      }
+    },
+    [updateNote, accountPrefs.folders]
+  );
+
+  const handleToggleHidePreview = useCallback(
+    async (note: Note) => {
+      const nextHidden = !note.isHiddenPreview;
+      await updateNote({
+        ...note,
+        isHiddenPreview: nextHidden,
+        appearance: {
+          ...note.appearance,
+          previewStyle: nextHidden ? 'hidden' : 'automatic',
+        },
+      });
+      notifySuccessToast(nextHidden ? 'Preview hidden on dashboard' : 'Preview visible');
+    },
+    [updateNote]
+  );
+
+  const handleSaveAsTemplate = useCallback(
+    async (note: Note) => {
+      if (note.isPrivate || note.isLocked) return;
+      const tpl = createTemplateFromNote(note);
+      await saveAccountNotesPrefs({
+        ...accountPrefs,
+        customTemplates: [...accountPrefs.customTemplates, tpl],
+      });
+      notifySuccessToast(`Saved "${tpl.name}" template`);
+    },
+    [accountPrefs, saveAccountNotesPrefs]
+  );
+
+  const handleToggleSelectNote = useCallback(
+    (note: Note, event?: React.MouseEvent | React.ChangeEvent) => {
+      if (!selectionMode) setSelectionMode(true);
+      const visibleOrdered = [...pinnedNotes, ...recentNotes];
+      const shift = Boolean((event as React.MouseEvent | undefined)?.shiftKey);
+
+      setSelectedNoteIds((prev) => {
+        const next = new Set(prev);
+        if (shift && lastSelectedIdRef.current) {
+          const idxA = visibleOrdered.findIndex((x) => x.id === lastSelectedIdRef.current);
+          const idxB = visibleOrdered.findIndex((x) => x.id === note.id);
+          if (idxA !== -1 && idxB !== -1) {
+            const [start, end] = idxA < idxB ? [idxA, idxB] : [idxB, idxA];
+            for (let i = start; i <= end; i++) {
+              next.add(visibleOrdered[i].id);
+            }
+            return next;
+          }
+        }
+        if (next.has(note.id)) next.delete(note.id);
+        else next.add(note.id);
+        lastSelectedIdRef.current = note.id;
+        return next;
+      });
+    },
+    [selectionMode, pinnedNotes, recentNotes]
+  );
+
+  const executeBulkAction = useCallback(
+    async (
+      label: string,
+      mutator: (note: Note) => Promise<void>
+    ) => {
+      const ids = Array.from(selectedNoteIds);
+      if (ids.length === 0) return;
+      const targetNotes = notes.filter((n) => ids.includes(n.id));
+      let failed = 0;
+      for (const n of targetNotes) {
+        try {
+          await mutator(n);
+        } catch {
+          failed++;
+        }
+      }
+      if (failed > 0) {
+        notifyErrorToast(`${targetNotes.length - failed} updated, ${failed} failed to ${label}.`);
+      } else {
+        notifySuccessToast(`Updated ${targetNotes.length} note${targetNotes.length === 1 ? '' : 's'}`);
+      }
+      setSelectedNoteIds(new Set());
+      setSelectionMode(false);
+    },
+    [selectedNoteIds, notes]
+  );
+
+  const persistReorderPatch = useCallback(
+    async (list: Note[], fromIdx: number, toIdx: number) => {
+      const patched = computeReorderedManualOrderPatch(list, fromIdx, toIdx);
+      if (patched.length === 0) return;
+      try {
+        for (const item of patched) {
+          await updateNote(item);
+        }
+      } catch {
+        notifyErrorToast('Unable to persist manual note order.');
+      }
+    },
+    [updateNote]
   );
 
   const handleAddSubmit = async (data: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => {
-    await addNote(data);
+    await addNote({
+      ...data,
+      folderId: data.folderId ?? (selectedFolderId || accountPrefs.defaultFolderId || undefined),
+      appearance: data.appearance ?? accountPrefs.defaultAppearance,
+      isPrivate: data.isPrivate ?? (accountPrefs.defaultPrivacy === 'private'),
+    });
     setShowAddModal(false);
+    setNewNoteInitialDraft(null);
     if (collectionScope !== 'active') {
       setCollectionScope('active');
     }
@@ -502,10 +836,15 @@ export default function NotesPage({
     }
   };
 
-  const defaultCategoryForMode = mode === 'knowledge' ? 'Technical & DSA' : 'General';
-  const hasActiveFilters = Boolean(searchInput.trim()) || effectiveSelectedCategory !== 'All';
+  const defaultCategoryForMode = mode === 'knowledge' ? 'Technical & DSA' : (accountPrefs.defaultCategory || 'General');
+  const hasActiveFilters =
+    Boolean(searchInput.trim()) ||
+    effectiveSelectedCategory !== 'All' ||
+    Boolean(selectedFolderId) ||
+    activeCollection.kind !== 'all' ||
+    selectedTags.length > 0;
   const recentSectionHeading =
-    collectionScope === 'archived'
+    collectionScope === 'archived' || (activeCollection.kind === 'builtin' && activeCollection.id === 'archived')
       ? 'Archived notes'
       : collectionScope === 'bin'
         ? 'Recycle bin'
@@ -513,11 +852,28 @@ export default function NotesPage({
           ? 'Recent notes'
           : 'All notes';
 
+  const manualReorderEnabled = sortBy === 'manual' && !selectionMode && !effectiveQuery;
+
   const cardGridProps = {
     categories,
+    folders: activeFolders,
+    devicePrefs,
+    accountPrefs,
+    selectionMode,
+    selectedNoteIds,
+    unlockedNoteIds,
+    manualReorderEnabled,
+    onToggleSelect: handleToggleSelectNote,
     onView: handleOpenView,
     onEdit: handleOpenEdit,
     onTogglePin: handleTogglePin,
+    onToggleFavourite: handleToggleFavourite,
+    onCustomizeAppearance: (n: Note) => setAppearanceTargetNote(n),
+    onMoveToFolder: handleMoveToFolder,
+    onToggleHidePreview: handleToggleHidePreview,
+    onConfigureLock: (n: Note) => setLockModalState({ mode: 'configure', note: n }),
+    onSaveAsTemplate: handleSaveAsTemplate,
+    onUnlockRequested: (n: Note) => setLockModalState({ mode: 'unlock', note: n }),
     onDuplicate: handleDuplicate,
     onChangeCategory: handleChangeCategory,
     onCopyContent: handleCopyContent,
@@ -527,8 +883,41 @@ export default function NotesPage({
     onPermanentDelete: handlePermanentDelete,
   };
 
+  const mediaContextValue = useMemo(
+    () => ({
+      getDownloadUrl,
+      externalLinkPreviewsEnabled:
+        externalLinkPreviewsEnabled &&
+        !devicePrefs.lowDataMode &&
+        devicePrefs.externalLoadMode !== 'off' &&
+        devicePrefs.showWebsitePreviews,
+      onOpenMediaLightbox: (req: MediaLightboxRequest) => setLightboxRequest(req),
+    }),
+    [getDownloadUrl, externalLinkPreviewsEnabled, devicePrefs.lowDataMode, devicePrefs.externalLoadMode, devicePrefs.showWebsitePreviews]
+  );
+
+  const handleToggleExternalLinkPreviews = useCallback(() => {
+    setExternalLinkPreviewsState((prev) => {
+      const next = !prev;
+      setExternalLinkPreviewsEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const shellClassName = [
+    'notes-shell',
+    `density-${devicePrefs.density}`,
+    `notes-font-${devicePrefs.fontSize}`,
+    `notes-leading-${devicePrefs.lineSpacing}`,
+    devicePrefs.reduceAnimations ? 'notes-reduced-motion' : '',
+    devicePrefs.lowDataMode ? 'notes-low-data' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div ref={shellRef} className="notes-shell">
+    <NoteMediaProvider value={mediaContextValue}>
+    <div ref={shellRef} className={shellClassName}>
       {/* Standalone header (used only when NotesPage is rendered outside KnowledgePage) */}
       {!hideHeader && (
         <header className="notes-header">
@@ -664,6 +1053,17 @@ export default function NotesPage({
         onSortChange={handleSortChange}
         viewMode={viewMode}
         onViewModeChange={handleViewModeChange}
+        externalLinkPreviewsEnabled={externalLinkPreviewsEnabled}
+        onToggleExternalLinkPreviews={handleToggleExternalLinkPreviews}
+        selectionMode={selectionMode}
+        onToggleSelectionMode={() => {
+          setSelectionMode((prev) => {
+            if (prev) setSelectedNoteIds(new Set());
+            return !prev;
+          });
+        }}
+        onOpenTemplates={() => setShowTemplateModal(true)}
+        onOpenPersonalization={() => setShowPersonalization(true)}
         categories={categories}
         hasUncategorized={hasUncategorized}
         selectedCategory={effectiveSelectedCategory}
@@ -683,7 +1083,165 @@ export default function NotesPage({
           setSearchInput('');
           setDebouncedQuery('');
           handleCategoryChange('All');
+          setSelectedFolderId(null);
+          setActiveCollection({ kind: 'all' });
+          setSelectedTags([]);
         }}
+      />
+
+      {/* Compact Folder, Smart Collection & Tag Organization Controls */}
+      <FolderAndCollectionBar
+        notes={notes}
+        folders={activeFolders}
+        deletedFolders={deletedFolders}
+        selectedFolderId={selectedFolderId}
+        onSelectFolder={(fid) => {
+          setSelectedFolderId(fid);
+          setVisibleLimit(NOTES_PAGE_BATCH_SIZE);
+        }}
+        activeCollection={activeCollection}
+        onSelectCollection={(col) => {
+          setActiveCollection(col);
+          setVisibleLimit(NOTES_PAGE_BATCH_SIZE);
+        }}
+        customCollections={accountPrefs.customSmartCollections}
+        devicePrefs={devicePrefs}
+        userTags={accountPrefs.userTags}
+        selectedTags={selectedTags}
+        onToggleTagFilter={(tag) => {
+          setSelectedTags((prev) =>
+            prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
+          );
+        }}
+        onCreateFolder={(folder) => {
+          const now = new Date().toISOString();
+          const newFolder: NoteFolder = {
+            ...folder,
+            id: `fld_${crypto.randomUUID()}`,
+            createdAt: now,
+            updatedAt: now,
+          };
+          void saveAccountNotesPrefs({
+            ...accountPrefs,
+            folders: [...accountPrefs.folders, newFolder],
+          });
+          notifySuccessToast(`Created folder "${newFolder.name}"`);
+        }}
+        onUpdateFolder={(updated) => {
+          void saveAccountNotesPrefs({
+            ...accountPrefs,
+            folders: accountPrefs.folders.map((f) => (f.id === updated.id ? updated : f)),
+          });
+          notifySuccessToast(`Updated folder "${updated.name}"`);
+        }}
+        onDeleteFolder={async (folderId, strategy, targetFolderId) => {
+          const affected = notes.filter((n) => n.folderId === folderId);
+          for (const n of affected) {
+            await updateNote({
+              ...n,
+              folderId: strategy === 'move_to_folder' ? targetFolderId : undefined,
+            });
+          }
+          const now = new Date().toISOString();
+          await saveAccountNotesPrefs({
+            ...accountPrefs,
+            folders: accountPrefs.folders.map((f) =>
+              f.id === folderId ? { ...f, isDeleted: true, deletedAt: now } : f
+            ),
+          });
+          if (selectedFolderId === folderId) setSelectedFolderId(null);
+          notifySuccessToast('Folder deleted; notes preserved cleanly');
+        }}
+        onRestoreFolder={(folderId) => {
+          void saveAccountNotesPrefs({
+            ...accountPrefs,
+            folders: accountPrefs.folders.map((f) =>
+              f.id === folderId ? { ...f, isDeleted: false, deletedAt: undefined } : f
+            ),
+          });
+          notifySuccessToast('Folder restored');
+        }}
+        onSaveSmartRule={(rule: NoteSmartRule) => {
+          const exists = accountPrefs.customSmartCollections.some((r) => r.id === rule.id);
+          const nextRules = exists
+            ? accountPrefs.customSmartCollections.map((r) => (r.id === rule.id ? rule : r))
+            : [...accountPrefs.customSmartCollections, rule];
+          void saveAccountNotesPrefs({
+            ...accountPrefs,
+            customSmartCollections: nextRules,
+          });
+          notifySuccessToast(`Saved collection "${rule.name}"`);
+        }}
+        onDeleteSmartRule={(ruleId) => {
+          if (activeCollection.kind === 'custom' && activeCollection.id === ruleId) {
+            setActiveCollection({ kind: 'all' });
+          }
+          void saveAccountNotesPrefs({
+            ...accountPrefs,
+            customSmartCollections: accountPrefs.customSmartCollections.filter((r) => r.id !== ruleId),
+          });
+          notifySuccessToast('Smart collection removed (notes untouched)');
+        }}
+        onCreateUserTag={(tag) => {
+          void saveAccountNotesPrefs({
+            ...accountPrefs,
+            userTags: deduplicateTagsCaseInsensitive([...accountPrefs.userTags, tag]),
+          });
+          notifySuccessToast(`Created tag #${tag}`);
+        }}
+        onRenameOrMergeTag={async (fromTag, toTag) => {
+          const updatedNotes = applyTagRenameOrMergeToNotes(notes, fromTag, toTag);
+          for (const n of updatedNotes) {
+            await updateNote(n);
+          }
+          const cleanedUserTags = deduplicateTagsCaseInsensitive(
+            accountPrefs.userTags
+              .map((t) => (normalizeTagName(t).toLowerCase() === normalizeTagName(fromTag).toLowerCase() ? (toTag || '') : t))
+              .filter(Boolean)
+          );
+          await saveAccountNotesPrefs({ ...accountPrefs, userTags: cleanedUserTags });
+          notifySuccessToast(toTag ? `Merged #${fromTag} -> #${toTag}` : `Removed tag #${fromTag}`);
+        }}
+      />
+
+      {/* Contextual Bulk Actions Bar */}
+      <BulkSelectionBar
+        selectedCount={selectedNoteIds.size}
+        visibleCount={pinnedNotes.length + recentNotes.length}
+        folders={activeFolders}
+        categories={categories}
+        isArchivedScope={collectionScope === 'archived'}
+        onSelectAllVisible={() => {
+          setSelectedNoteIds(new Set([...pinnedNotes, ...recentNotes].map((n) => n.id)));
+        }}
+        onClearSelection={() => {
+          setSelectedNoteIds(new Set());
+          setSelectionMode(false);
+        }}
+        onBulkMoveFolder={(folderId) =>
+          executeBulkAction('move', (n) => updateNote({ ...n, folderId }))
+        }
+        onBulkApplyTag={(rawTag) => {
+          const clean = normalizeTagName(rawTag);
+          return executeBulkAction('tag', (n) =>
+            updateNote({ ...n, tags: deduplicateTagsCaseInsensitive([...(n.tags || []), clean]) })
+          );
+        }}
+        onBulkChangeCategory={(cat) =>
+          executeBulkAction('recategorize', (n) => updateNote({ ...n, category: cat }))
+        }
+        onBulkPin={(pinned) =>
+          executeBulkAction('pin', (n) => updateNote({ ...n, isPinned: pinned }))
+        }
+        onBulkFavourite={(fav) =>
+          executeBulkAction('favourite', (n) => updateNote({ ...n, isFavourite: fav }))
+        }
+        onBulkArchive={(archived) =>
+          executeBulkAction('archive', (n) => archiveNote(n.id, archived))
+        }
+        onBulkRecycle={() =>
+          executeBulkAction('trash', (n) => moveNoteToRecycleBin(n.id))
+        }
       />
 
       {/* Main Content Area: Loading -> Empty -> Pinned + Recent */}
@@ -717,6 +1275,9 @@ export default function NotesPage({
             setSearchInput('');
             setDebouncedQuery('');
             handleCategoryChange('All');
+            setSelectedFolderId(null);
+            setActiveCollection({ kind: 'all' });
+            setSelectedTags([]);
           }}
         />
       ) : (
@@ -745,9 +1306,37 @@ export default function NotesPage({
 
               {!pinnedCollapsed && (
                 viewMode === 'list' ? (
-                  <NoteList notes={pinnedNotes} {...cardGridProps} />
+                  <NoteList
+                    notes={pinnedNotes}
+                    {...cardGridProps}
+                    onReorderStep={(idx, dir) => {
+                      const target = dir === 'up' ? idx - 1 : idx + 1;
+                      void persistReorderPatch(pinnedNotes, idx, target);
+                    }}
+                    onDragStartNote={(idx) => { draggingIndexRef.current = idx; }}
+                    onDropOnNote={(targetIdx) => {
+                      if (draggingIndexRef.current !== null) {
+                        void persistReorderPatch(pinnedNotes, draggingIndexRef.current, targetIdx);
+                        draggingIndexRef.current = null;
+                      }
+                    }}
+                  />
                 ) : (
-                  <NoteGrid notes={pinnedNotes} {...cardGridProps} />
+                  <NoteGrid
+                    notes={pinnedNotes}
+                    {...cardGridProps}
+                    onReorderStep={(idx, dir) => {
+                      const target = dir === 'up' ? idx - 1 : idx + 1;
+                      void persistReorderPatch(pinnedNotes, idx, target);
+                    }}
+                    onDragStartNote={(idx) => { draggingIndexRef.current = idx; }}
+                    onDropOnNote={(targetIdx) => {
+                      if (draggingIndexRef.current !== null) {
+                        void persistReorderPatch(pinnedNotes, draggingIndexRef.current, targetIdx);
+                        draggingIndexRef.current = null;
+                      }
+                    }}
+                  />
                 )
               )}
             </section>
@@ -816,9 +1405,37 @@ export default function NotesPage({
               </div>
 
               {viewMode === 'list' ? (
-                <NoteList notes={paginatedRecentNotes} {...cardGridProps} />
+                <NoteList
+                  notes={paginatedRecentNotes}
+                  {...cardGridProps}
+                  onReorderStep={(idx, dir) => {
+                    const target = dir === 'up' ? idx - 1 : idx + 1;
+                    void persistReorderPatch(recentNotes, idx, target);
+                  }}
+                  onDragStartNote={(idx) => { draggingIndexRef.current = idx; }}
+                  onDropOnNote={(targetIdx) => {
+                    if (draggingIndexRef.current !== null) {
+                      void persistReorderPatch(recentNotes, draggingIndexRef.current, targetIdx);
+                      draggingIndexRef.current = null;
+                    }
+                  }}
+                />
               ) : (
-                <NoteGrid notes={paginatedRecentNotes} {...cardGridProps} />
+                <NoteGrid
+                  notes={paginatedRecentNotes}
+                  {...cardGridProps}
+                  onReorderStep={(idx, dir) => {
+                    const target = dir === 'up' ? idx - 1 : idx + 1;
+                    void persistReorderPatch(recentNotes, idx, target);
+                  }}
+                  onDragStartNote={(idx) => { draggingIndexRef.current = idx; }}
+                  onDropOnNote={(targetIdx) => {
+                    if (draggingIndexRef.current !== null) {
+                      void persistReorderPatch(recentNotes, draggingIndexRef.current, targetIdx);
+                      draggingIndexRef.current = null;
+                    }
+                  }}
+                />
               )}
 
               {recentNotes.length > paginatedRecentNotes.length && (
@@ -849,10 +1466,21 @@ export default function NotesPage({
           maxWidth="640px"
         >
           <NoteForm
-            initial={{ category: effectiveSelectedCategory !== 'All' && effectiveSelectedCategory !== 'Uncategorized' ? effectiveSelectedCategory : defaultCategoryForMode }}
+            initial={
+              newNoteInitialDraft || {
+                category:
+                  effectiveSelectedCategory !== 'All' && effectiveSelectedCategory !== 'Uncategorized'
+                    ? effectiveSelectedCategory
+                    : defaultCategoryForMode,
+                folderId: selectedFolderId || accountPrefs.defaultFolderId || undefined,
+              }
+            }
+            vaultUploads={uploads}
+            folders={activeFolders}
             onSubmit={handleAddSubmit}
             onCancel={() => {
               setShowAddModal(false);
+              setNewNoteInitialDraft(null);
               restoreScrollPosition();
             }}
           />
@@ -872,6 +1500,8 @@ export default function NotesPage({
         >
           <NoteForm
             initial={editingNote}
+            vaultUploads={uploads}
+            folders={activeFolders}
             onSubmit={handleEditSubmit}
             onCancel={() => {
               setEditingNote(null);
@@ -964,6 +1594,19 @@ export default function NotesPage({
                 }}
               >
                 <RichMarkdownRenderer content={resolvedViewingNote.content || ''} />
+                {!resolvedViewingNote.isPrivate &&
+                  (() => {
+                    const viewingPreview = resolveNotePreview(resolvedViewingNote);
+                    return viewingPreview.media && viewingPreview.media.totalMediaCount > 0 ? (
+                      <div style={{ marginTop: '1rem' }}>
+                        <NoteMediaRenderer
+                          note={resolvedViewingNote}
+                          media={viewingPreview.media}
+                          extraLinksCount={viewingPreview.extraLinksCount}
+                        />
+                      </div>
+                    ) : null;
+                  })()}
               </div>
 
               {(aiNoteSummary || aiExtractedTasks.length > 0 || aiNoteError) && (
@@ -1098,6 +1741,102 @@ export default function NotesPage({
           )}
         </Modal>
       )}
+      <MediaLightboxModal
+        request={lightboxRequest}
+        getDownloadUrl={getDownloadUrl}
+        onClose={() => setLightboxRequest(null)}
+      />
+
+      {/* Phase 4 Personalization, Appearance, Templates & Privacy Lock Modals */}
+      <NotesPersonalizationDrawer
+        isOpen={showPersonalization}
+        devicePrefs={devicePrefs}
+        accountPrefs={accountPrefs}
+        unlockedCount={unlockedNoteIds.size}
+        categories={categories}
+        onPreviewDevicePrefs={setDevicePrefs}
+        onSavePreferences={async (nextDev, nextAcc) => {
+          setDevicePrefs(nextDev);
+          saveNotesDevicePrefs(nextDev);
+          await saveAccountNotesPrefs(nextAcc);
+          notifySuccessToast('Notes preferences saved');
+        }}
+        onLockAllUnlocked={() => {
+          clearAllUnlockedNoteSessions();
+          setUnlockedNoteIds(new Set());
+          notifySuccessToast('All unlocked notes locked');
+        }}
+        onClose={() => setShowPersonalization(false)}
+      />
+
+      <NoteAppearanceModal
+        note={appearanceTargetNote}
+        vaultUploads={uploads}
+        onSave={async (targetNote, updates) => {
+          await updateNote({ ...targetNote, ...updates });
+          notifySuccessToast('Note appearance updated');
+        }}
+        onClose={() => setAppearanceTargetNote(null)}
+      />
+
+      <NoteTemplateModal
+        isOpen={showTemplateModal}
+        customTemplates={accountPrefs.customTemplates}
+        onUseTemplate={(tpl: NoteTemplate) => {
+          const fallbackTpl = BUILTIN_NOTE_TEMPLATES[0];
+          const payload = createNotePayloadFromTemplate(tpl || fallbackTpl, {
+            folderId: selectedFolderId || accountPrefs.defaultFolderId || undefined,
+          });
+          setNewNoteInitialDraft(payload);
+          captureScrollPosition();
+          setShowAddModal(true);
+        }}
+        onSaveCustomTemplate={(tpl) => {
+          const exists = accountPrefs.customTemplates.some((t) => t.id === tpl.id);
+          const nextTpls = exists
+            ? accountPrefs.customTemplates.map((t) => (t.id === tpl.id ? tpl : t))
+            : [...accountPrefs.customTemplates, tpl];
+          void saveAccountNotesPrefs({ ...accountPrefs, customTemplates: nextTpls });
+          notifySuccessToast(`Saved template "${tpl.name}"`);
+        }}
+        onDeleteCustomTemplate={(tplId) => {
+          void saveAccountNotesPrefs({
+            ...accountPrefs,
+            customTemplates: accountPrefs.customTemplates.filter((t) => t.id !== tplId),
+          });
+          notifySuccessToast('Template deleted');
+        }}
+        onClose={() => setShowTemplateModal(false)}
+      />
+
+      <NoteUnlockModal
+        mode={lockModalState?.mode || 'unlock'}
+        note={lockModalState?.note || null}
+        isAuthenticated={isAuthenticatedUser}
+        userEmail={currentUserEmail}
+        existingCredentialId={accountPrefs.webAuthnCredentialId}
+        onUnlockSuccess={(unlockedNote, newCredId) => {
+          markNoteUnlockedInMemory(unlockedNote.id, accountPrefs.autoRelockMinutes);
+          setUnlockedNoteIds((prev) => new Set(prev).add(unlockedNote.id));
+          if (newCredId && newCredId !== accountPrefs.webAuthnCredentialId) {
+            void saveAccountNotesPrefs({ ...accountPrefs, webAuthnCredentialId: newCredId });
+          }
+          captureScrollPosition();
+          setViewingNote(unlockedNote);
+        }}
+        onUpdateLockState={async (targetNote, locked, newCredId) => {
+          await updateNote({ ...targetNote, isLocked: locked });
+          if (newCredId && newCredId !== accountPrefs.webAuthnCredentialId) {
+            await saveAccountNotesPrefs({ ...accountPrefs, webAuthnCredentialId: newCredId });
+          }
+          notifySuccessToast(locked ? 'Note authentication lock enabled' : 'Note lock removed');
+        }}
+        onFallbackHidePreview={async (targetNote) => {
+          await handleToggleHidePreview(targetNote);
+        }}
+        onClose={() => setLockModalState(null)}
+      />
     </div>
+    </NoteMediaProvider>
   );
 }

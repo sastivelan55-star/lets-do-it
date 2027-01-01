@@ -367,8 +367,129 @@ export function getEffectiveListTaskSubtasks(
 }
 
 /**
- * Explicitly resets completed tasks and subtasks belonging to any `isRoutineList: true` list
- * whenever the recorded completion/subtask date is from a previous calendar day.
+ * Checks whether a task behaves as a repeating Daily Routine (in-place rollover).
+ */
+export function isDailyRoutineRecord(
+  task: Pick<Task, 'listId' | 'isRoutine' | 'recurring'>,
+  taskLists: readonly TaskList[] = []
+): boolean {
+  if (task.isRoutine) return true;
+  if (task.recurring === 'daily') return true;
+  if (task.listId && taskLists.some((l) => l.id === task.listId && l.isRoutineList)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Safely deduplicates legacy duplicate Daily Routines sharing the same normalized title.
+ * - Keeps exactly 1 canonical record per unique routine title (preferring today's entry,
+ *   then most recently updated, preserving its subtasks and order).
+ * - Never touches regular non-routine tasks (`!isRoutine && recurring !== 'daily'`).
+ * - Re-parents any orphaned child tasks if they pointed to a discarded duplicate ID.
+ */
+export function deduplicateRoutineTasks(
+  tasks: Task[],
+  taskLists: readonly TaskList[],
+  targetDate: string = today(),
+  nowIso: string = new Date().toISOString()
+): { tasks: Task[]; removedIds: string[]; updatedCanonicalIds: string[] } {
+  const routineListIds = new Set(taskLists.filter((l) => l.isRoutineList).map((l) => l.id));
+  const groups = new Map<string, Task[]>();
+
+  for (const task of tasks) {
+    if (task.isDeleted) continue;
+    const isCandidate =
+      Boolean(task.isRoutine) ||
+      task.recurring === 'daily' ||
+      Boolean(task.listId && routineListIds.has(task.listId));
+    if (!isCandidate) continue;
+
+    const key = (task.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+    if (!key) continue;
+    const arr = groups.get(key);
+    if (arr) arr.push(task);
+    else groups.set(key, [task]);
+  }
+
+  const removedToCanonical = new Map<string, string>();
+  const canonicalReplacements = new Map<string, Task>();
+
+  for (const [, group] of groups.entries()) {
+    if (group.length <= 1) continue;
+
+    const sorted = [...group].sort((a, b) => {
+      const aDate = (a.scheduledDate || a.targetDate || a.dueDate || '').slice(0, 10);
+      const bDate = (b.scheduledDate || b.targetDate || b.dueDate || '').slice(0, 10);
+      const aIsToday = aDate === targetDate ? 1 : 0;
+      const bIsToday = bDate === targetDate ? 1 : 0;
+      if (aIsToday !== bIsToday) return bIsToday - aIsToday;
+
+      const dateCmp = bDate.localeCompare(aDate);
+      if (dateCmp !== 0) return dateCmp;
+
+      const updatedCmp = (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      if (updatedCmp !== 0) return updatedCmp;
+
+      const subDiff = normalizeSubtasks(b).length - normalizeSubtasks(a).length;
+      if (subDiff !== 0) return subDiff;
+
+      const aIsRoot = a.parentRecurringId ? 0 : 1;
+      const bIsRoot = b.parentRecurringId ? 0 : 1;
+      if (aIsRoot !== bIsRoot) return bIsRoot - aIsRoot;
+
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+
+    const winner = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+      removedToCanonical.set(sorted[i].id, winner.id);
+    }
+
+    // Ensure the surviving canonical record is a clean first-class in-place routine
+    if (winner.parentRecurringId || !winner.isRoutine || !winner.recurring || winner.recurring === 'none') {
+      canonicalReplacements.set(winner.id, {
+        ...winner,
+        parentRecurringId: undefined,
+        isRoutine: true,
+        recurring: winner.recurring && winner.recurring !== 'none' ? winner.recurring : 'daily',
+        updatedAt: nowIso,
+      });
+    }
+  }
+
+  if (removedToCanonical.size === 0) {
+    return { tasks, removedIds: [], updatedCanonicalIds: [] };
+  }
+
+  const nextTasks: Task[] = [];
+  for (const task of tasks) {
+    if (removedToCanonical.has(task.id)) continue;
+    let current = canonicalReplacements.get(task.id) ?? task;
+    if (current.parentId && removedToCanonical.has(current.parentId)) {
+      current = {
+        ...current,
+        parentId: removedToCanonical.get(current.parentId),
+        updatedAt: nowIso,
+      };
+    }
+    nextTasks.push(current);
+  }
+
+  return {
+    tasks: nextTasks,
+    removedIds: Array.from(removedToCanonical.keys()),
+    updatedCanonicalIds: Array.from(canonicalReplacements.keys()),
+  };
+}
+
+/**
+ * Explicitly resets routines in-place whenever the local calendar date (`targetDate`)
+ * advances past a routine's `lastResetDate`, `lastCompletedDate`, or `dueDate`.
+ * - Preserves the exact same `id` (never clones).
+ * - Resets `status` to `'not-started'`, clears `completedAt` and `lastCompletedDate`.
+ * - Updates `dueDate`, `targetDate`, `scheduledDate`, and `lastResetDate` to `targetDate`.
+ * - Resets all nested `subtasks` and `inlineSubtasks` to `completed: false`.
  */
 export function autoResetRoutineListsForDate(
   tasks: Task[],
@@ -381,40 +502,100 @@ export function autoResetRoutineListsForDate(
 
   const nextTasks = tasks.map((task) => {
     if (task.isDeleted) return task;
-    const belongsToRoutineList =
-      (task.listId && routineListIds.has(task.listId)) || isRoutineOrRecurringTask(task);
-    if (!belongsToRoutineList) return task;
+    const isInRoutineList = Boolean(task.listId && routineListIds.has(task.listId));
+    const isDailyRoutine = Boolean(task.isRoutine || task.recurring === 'daily' || isInRoutineList);
+    const belongsToRoutineEngine = isDailyRoutine || isRoutineOrRecurringTask(task);
+    if (!belongsToRoutineEngine) return task;
 
+    const effectiveDueDate = (task.dueDate || task.targetDate || task.scheduledDate || '').slice(0, 10);
     const doneDate =
       task.lastCompletedDate ||
       (task.status === 'completed' && task.completedAt ? task.completedAt.slice(0, 10) : undefined);
     const subs = normalizeSubtasks(task);
     const hasCompletedSubtasks = subs.some((s) => s.completed);
-    const trackedSubDate = task.subtasksDate || doneDate;
+    const trackedSubDate = task.subtasksDate || doneDate || task.lastResetDate || effectiveDueDate;
 
-    const needsTaskReset = Boolean(task.status === 'completed' && doneDate !== targetDate);
-    const needsSubReset = Boolean(hasCompletedSubtasks && trackedSubDate && trackedSubDate !== targetDate);
+    const isFutureScheduled =
+      Boolean(task.recurrenceStartDate && task.recurrenceStartDate > targetDate) ||
+      Boolean(effectiveDueDate && effectiveDueDate > targetDate);
 
-    if (!needsTaskReset && !needsSubReset) return task;
+    const needsCompletionReset = Boolean(
+      task.status === 'completed' && doneDate !== targetDate
+    );
+    const needsSubReset = Boolean(
+      hasCompletedSubtasks && trackedSubDate && trackedSubDate !== targetDate
+    );
+    const needsDateRollover = Boolean(
+      isDailyRoutine &&
+        !isFutureScheduled &&
+        (effectiveDueDate < targetDate ||
+          !effectiveDueDate ||
+          (task.lastResetDate ? task.lastResetDate < targetDate : effectiveDueDate !== targetDate))
+    );
+
+    if (!needsCompletionReset && !needsSubReset && !needsDateRollover) {
+      return task;
+    }
 
     resetCount++;
-    const resetSubs = needsSubReset
+    const shouldResetSubtasks = needsSubReset || (needsDateRollover && doneDate !== targetDate);
+    const resetSubs = shouldResetSubtasks
       ? subs.map((s) => (s.completed ? { ...s, completed: false } : s))
       : subs;
 
+    const rollDates = isDailyRoutine && !isFutureScheduled && (needsDateRollover || needsCompletionReset);
+
     return {
       ...task,
-      status: needsTaskReset ? ('not-started' as const) : task.status,
-      completedAt: needsTaskReset ? undefined : task.completedAt,
-      lastCompletedDate: needsTaskReset && task.lastCompletedDate !== targetDate ? undefined : task.lastCompletedDate,
+      status: needsCompletionReset ? ('not-started' as const) : task.status,
+      completedAt: needsCompletionReset ? undefined : task.completedAt,
+      lastCompletedDate: needsCompletionReset ? undefined : task.lastCompletedDate,
+      dueDate: rollDates ? targetDate : task.dueDate,
+      targetDate: rollDates ? targetDate : task.targetDate,
+      scheduledDate: rollDates ? targetDate : task.scheduledDate,
+      lastResetDate: rollDates ? targetDate : task.lastResetDate,
       subtasks: resetSubs,
       inlineSubtasks: resetSubs.map(({ id, title, completed }) => ({ id, title, completed })),
-      subtasksDate: needsSubReset ? targetDate : task.subtasksDate,
+      subtasksDate: shouldResetSubtasks || rollDates ? targetDate : task.subtasksDate,
       updatedAt: nowIso,
     };
   });
 
   return { tasks: nextTasks, resetCount };
+}
+
+/**
+ * Combined idempotent daily routine reconciliation for boot, cloud sync, and midnight rollover:
+ * 1. Collapses duplicate daily routine copies into 1 canonical record per title.
+ * 2. Resets & rolls forward stale routines in-place to `targetDate` without cloning.
+ */
+export function reconcileDailyRoutinesForDate(
+  tasks: Task[],
+  taskLists: readonly TaskList[],
+  targetDate: string = today(),
+  nowIso: string = new Date().toISOString()
+): {
+  tasks: Task[];
+  removedIds: string[];
+  changedTasks: Task[];
+  resetCount: number;
+} {
+  const beforeById = new Map(tasks.map((t) => [t.id, t]));
+  const dedup = deduplicateRoutineTasks(tasks, taskLists, targetDate, nowIso);
+  const reset = autoResetRoutineListsForDate(dedup.tasks, taskLists, targetDate, nowIso);
+
+  const updatedCanonicalSet = new Set(dedup.updatedCanonicalIds);
+  const changedTasks = reset.tasks.filter((t) => {
+    const prev = beforeById.get(t.id);
+    return !prev || prev !== t || updatedCanonicalSet.has(t.id);
+  });
+
+  return {
+    tasks: reset.tasks,
+    removedIds: dedup.removedIds,
+    changedTasks,
+    resetCount: reset.resetCount,
+  };
 }
 
 export function loadCachedTaskLists(userId?: string): TaskList[] | null {

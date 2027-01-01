@@ -13,6 +13,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { handleHttpAiRequest } from './api/ai.ts'
 import { handleHttpNewsRequest } from './api/news.ts'
 import { handleHttpHealthRequest } from './api/health.ts'
+import { handleHttpLinkPreviewRequest } from './api/link-preview.ts'
 
 const SERVER_ENV_KEYS = [
   'GEMINI_API_KEY',
@@ -117,6 +118,30 @@ function attachAiMiddleware(
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ error: 'Unable to fetch news feeds at this time.' }));
+    }
+  });
+
+  middlewares.use('/api/link-preview', async (req, res) => {
+    try {
+      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+      const query = Object.fromEntries(reqUrl.searchParams.entries());
+      const response = await handleHttpLinkPreviewRequest(
+        req.method,
+        query,
+        req.headers,
+        req.socket?.remoteAddress
+      );
+      for (const [k, v] of Object.entries(response.headers)) res.setHeader(k, v);
+      res.statusCode = response.status;
+      if (response.body === null) {
+        res.end();
+        return;
+      }
+      res.end(JSON.stringify(response.body));
+    } catch {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ ok: false, fallback: true, error: 'Unable to fetch link preview.' }));
     }
   });
 

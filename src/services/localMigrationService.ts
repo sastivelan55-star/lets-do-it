@@ -183,10 +183,11 @@ export async function migrateLocalDataToCloud(
       }
     }
 
-    // 5. Migrate Local Notes in a single batch
-    const notesToMigrate = localNotes.filter(
-      (ln) => !cloudNoteIdSet.has(ln.id) && ln.title && ln.title.trim().length > 0
-    );
+    // 5. Migrate Local Notes in a single batch (skip notes queued for deletion)
+    const { getSyncQueueRecords } = await import('../db/storage');
+    const { filterNotesForCloudMigration } = await import('../utils/noteSyncMerge');
+    const pendingQueue = await getSyncQueueRecords().catch(() => []);
+    const notesToMigrate = filterNotesForCloudMigration(localNotes, cloudNoteIdSet, pendingQueue);
     if (notesToMigrate.length === 1) {
       try {
         await createCloudNote(notesToMigrate[0], userId);

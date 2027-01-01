@@ -45,6 +45,7 @@ export interface Task {
   isRoutine?: boolean;
   isRoutineActive?: boolean;
   lastCompletedDate?: string; // Local YYYY-MM-DD of latest completion (resets next day)
+  lastResetDate?: string;     // Local YYYY-MM-DD of latest daily rollover reset
   status: TaskStatus;
   estimatedMinutes?: number;
   actualMinutes?: number;
@@ -295,6 +296,8 @@ export interface ScheduleEntry {
   updatedAt: string; // ISO datetime
 }
 
+export type NoteAttachmentSource = 'local' | 'vault' | 'cloud' | 'external';
+
 export interface NoteAttachmentMeta {
   id?: string;
   name: string;
@@ -302,6 +305,16 @@ export interface NoteAttachmentMeta {
   size?: number;
   url?: string;
   thumbnailUrl?: string;
+  source?: NoteAttachmentSource;
+  vaultId?: string;
+  filePath?: string;
+  localKey?: string;
+  durationSec?: number;
+  pageCount?: number;
+  slideCount?: number;
+  sheetCount?: number;
+  width?: number;
+  height?: number;
 }
 
 export interface Note {
@@ -310,7 +323,10 @@ export interface Note {
   title: string;
   content: string;
   category?: string;
+  folderId?: string;
   isPinned?: boolean;
+  isFavourite?: boolean;
+  manualOrder?: number;
   isArchived?: boolean;
   archivedAt?: string;
   isDeleted?: boolean;
@@ -318,6 +334,9 @@ export interface Note {
   tags?: string[];
   attachments?: NoteAttachmentMeta[];
   isPrivate?: boolean;
+  isHiddenPreview?: boolean;
+  isLocked?: boolean;
+  appearance?: import('./notesOrganization.js').NoteAppearanceMeta;
   createdAt: string; // ISO datetime
   updatedAt: string; // ISO datetime
 }
@@ -584,6 +603,7 @@ export interface AppSettings {
   dataVersion: number;
   taskLists?: TaskList[];
   focusSettings?: FocusTimerSettings;
+  notesOrganization?: import('./notesOrganization.js').NotesAccountPreferences;
 }
 
 export interface AppData {
@@ -615,7 +635,7 @@ export interface AppData {
   };
 }
 
-export * from './vault.js';
+export * from './notesOrganization.js';
 import type { GroceryList, GroceryItem } from './grocery.js';
 
 

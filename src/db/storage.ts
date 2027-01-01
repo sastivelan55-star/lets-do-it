@@ -9,6 +9,7 @@ import { getSupabase, ensureActiveSupabaseSession } from '../services/supabaseCl
 import { disconnectGoogleTasks } from '../services/googleTasksService';
 import { normalizeTaskSubtasks } from '../utils/subtaskUtils';
 import { createDefaultTaskLists, normalizeTaskStarAndSubtasks } from '../utils/taskListUtils';
+import { clearAllNoteMediaStorage } from '../services/noteMediaStorage';
 
 const STORE_TO_TABLE_MAP: Record<string, string> = {
   careerItems: 'career_items',
@@ -178,7 +179,7 @@ function getDB(): Promise<IDBPDatabase> {
   return dbPromise;
 }
 
-export type SyncQueueEntityType = 'tasks' | 'daily_routines' | 'notes' | 'groceries' | 'projects' | 'roadmap' | 'focus_sessions' | 'vault_items';
+export type SyncQueueEntityType = 'tasks' | 'daily_routines' | 'notes' | 'settings' | 'groceries' | 'projects' | 'roadmap' | 'focus_sessions' | 'vault_items';
 export interface SyncQueueRecord {
   key: string;
   entityType: SyncQueueEntityType;
@@ -294,6 +295,17 @@ export async function saveNote(note: Note): Promise<void> {
 
 export async function saveNotesBatch(notes: Note[]): Promise<void> {
   await saveManyLocalOnly(STORES.notes, notes);
+}
+
+export async function replaceAllNotes(notes: Note[]): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await getDB();
+  const tx = db.transaction(STORES.notes, 'readwrite');
+  await tx.store.clear();
+  for (const item of notes) {
+    void tx.store.put(item);
+  }
+  await tx.done;
 }
 
 export async function deleteNote(id: string): Promise<void> {
@@ -838,6 +850,8 @@ export async function clearAllUserLocalData(options?: { preserveAuthTokens?: boo
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem('lifeos_migrated_users');
     }
+    void clearAllNoteMediaStorage();
+    window.dispatchEvent(new CustomEvent('lifeos:clear-note-cache'));
   } catch {
     // Ignore storage cleanup errors
   }

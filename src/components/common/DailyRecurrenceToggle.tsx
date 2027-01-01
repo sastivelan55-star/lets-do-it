@@ -34,8 +34,10 @@ export default function DailyRecurrenceToggle({
       const updated: Task = {
         ...task,
         recurring: nextRecurring,
-        // When enabling daily recurrence, default recurrence start date to current local date
+        isRoutine: nextRecurring === 'daily' ? true : undefined,
+        // When enabling daily recurrence, track today as initial start/reset date for in-place rollover
         recurrenceStartDate: nextRecurring === 'daily' ? (task.recurrenceStartDate || today()) : undefined,
+        lastResetDate: nextRecurring === 'daily' ? (task.lastResetDate || today()) : task.lastResetDate,
         updatedAt: new Date().toISOString(),
       };
       const callback = onToggle || onUpdate;

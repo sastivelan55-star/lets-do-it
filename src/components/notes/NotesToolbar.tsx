@@ -1,4 +1,4 @@
-import { LayoutGrid, List, Search, X } from 'lucide-react';
+import { CheckSquare, Globe, LayoutGrid, LayoutTemplate, List, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { NoteSortOption } from '../../utils/sortUtils';
 import type { NotesViewMode } from './NoteCard';
 import NotesSortMenu from './NotesSortMenu';
@@ -11,6 +11,12 @@ interface NotesToolbarProps {
   onSortChange: (next: NoteSortOption) => void;
   viewMode: NotesViewMode;
   onViewModeChange: (next: NotesViewMode) => void;
+  externalLinkPreviewsEnabled?: boolean;
+  onToggleExternalLinkPreviews?: () => void;
+  selectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
+  onOpenTemplates?: () => void;
+  onOpenPersonalization?: () => void;
   categories: string[];
   hasUncategorized: boolean;
   selectedCategory: string;
@@ -32,6 +38,12 @@ export default function NotesToolbar({
   onSortChange,
   viewMode,
   onViewModeChange,
+  externalLinkPreviewsEnabled = true,
+  onToggleExternalLinkPreviews,
+  selectionMode = false,
+  onToggleSelectionMode,
+  onOpenTemplates,
+  onOpenPersonalization,
   categories,
   hasUncategorized,
   selectedCategory,
@@ -80,6 +92,61 @@ export default function NotesToolbar({
           </span>
 
           <NotesSortMenu value={sortBy} onChange={onSortChange} />
+
+          {onToggleSelectionMode && (
+            <button
+              type="button"
+              className={`btn btn-xs ${selectionMode ? 'btn-primary' : 'btn-secondary'}`}
+              aria-pressed={selectionMode}
+              title="Select multiple notes"
+              onClick={onToggleSelectionMode}
+            >
+              <CheckSquare size={13} aria-hidden="true" />
+              <span className="notes-hide-xs">Select</span>
+            </button>
+          )}
+
+          {onOpenTemplates && (
+            <button
+              type="button"
+              className="btn btn-xs btn-secondary"
+              title="Create note from template or manage templates"
+              onClick={onOpenTemplates}
+            >
+              <LayoutTemplate size={13} aria-hidden="true" />
+              <span className="notes-hide-xs">Templates</span>
+            </button>
+          )}
+
+          {onToggleExternalLinkPreviews && (
+            <button
+              type="button"
+              className={`btn btn-xs ${externalLinkPreviewsEnabled ? 'btn-secondary' : 'btn-ghost'}`}
+              aria-pressed={externalLinkPreviewsEnabled}
+              title={
+                externalLinkPreviewsEnabled
+                  ? 'External website link previews enabled'
+                  : 'External website link previews paused'
+              }
+              onClick={onToggleExternalLinkPreviews}
+            >
+              <Globe size={13} aria-hidden="true" />
+              <span className="notes-hide-xs">Link Previews</span>
+            </button>
+          )}
+
+          {onOpenPersonalization && (
+            <button
+              type="button"
+              className="btn btn-xs btn-secondary"
+              aria-label="Customize notes"
+              title="Customize Notes dashboard, density, privacy & media"
+              onClick={onOpenPersonalization}
+            >
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              <span className="notes-hide-xs">Customize</span>
+            </button>
+          )}
 
           <div className="notes-view-toggle" role="group" aria-label="Notes layout view">
             <button

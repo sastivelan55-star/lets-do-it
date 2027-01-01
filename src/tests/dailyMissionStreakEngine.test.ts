@@ -163,20 +163,22 @@ describe('Intelligent Recurrence & Daily Mission Generation Engine', () => {
   });
 
   it('does not clone daily routines that reset in place', () => {
-    const routine = createMockTask({ isRoutine: true, recurring: 'daily', scheduledDate: '2026-11-16' });
-    expect(getMissingRecurringOccurrences([routine], '2026-11-16')).toEqual([]);
-    expect(getMissingRecurringOccurrences([routine], '2026-11-17')).toEqual([]);
+    const explicitRoutine = createMockTask({ isRoutine: true, recurring: 'daily', scheduledDate: '2026-11-16' });
+    const toggledDaily = createMockTask({ recurring: 'daily', scheduledDate: '2026-11-16' });
+    expect(getMissingRecurringOccurrences([explicitRoutine, toggledDaily], '2026-11-16')).toEqual([]);
+    expect(getMissingRecurringOccurrences([explicitRoutine, toggledDaily], '2026-11-17')).toEqual([]);
   });
 
-  it('generates new task instances idempotently from templates without duplicating existing ones', () => {
+  it('generates new task instances idempotently from non-daily recurring templates without duplicating existing ones', () => {
     const templates: Task[] = [
       createMockTask({
         id: 'tmpl-1',
-        title: 'LeetCode Daily Practice',
-        recurring: 'daily',
+        title: 'Weekly Sync Review',
+        recurring: 'weekly',
         priority: 'high',
         startTime: '09:00',
         estimatedMinutes: 45,
+        scheduledDate: '2026-11-09',
       }),
       createMockTask({
         id: 'tmpl-2',
@@ -190,7 +192,7 @@ describe('Intelligent Recurrence & Daily Mission Generation Engine', () => {
     // First run on Monday 2026-11-16
     const newTasks = getMissingRecurringOccurrences(templates, '2026-11-16');
     expect(newTasks).toHaveLength(2);
-    expect(newTasks[0].title).toBe('LeetCode Daily Practice');
+    expect(newTasks[0].title).toBe('Weekly Sync Review');
     expect(newTasks[0].parentRecurringId).toBe('tmpl-1');
     expect(newTasks[0].scheduledDate).toBe('2026-11-16');
     expect(newTasks[0].startTime).toBe('09:00');

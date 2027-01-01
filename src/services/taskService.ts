@@ -64,6 +64,7 @@ export function dbRowToTask(row: DbTaskRow): Task {
   let isRoutine: boolean | undefined = undefined;
   let isRoutineActive: boolean | undefined = undefined;
   let lastCompletedDate: string | undefined = undefined;
+  let lastResetDate: string | undefined = undefined;
   let subtasksDate: string | undefined = undefined;
 
   if (row.notes) {
@@ -114,6 +115,13 @@ export function dbRowToTask(row: DbTaskRow): Task {
       if (match) {
         lastCompletedDate = match[1];
         cleanNotes = cleanNotes?.replace(/\[last_done:[^\]]+\]\s?/, '');
+      }
+    }
+    if (row.notes.includes('[last_reset:')) {
+      const match = row.notes.match(/\[last_reset:([^\]]+)\]/);
+      if (match) {
+        lastResetDate = match[1];
+        cleanNotes = cleanNotes?.replace(/\[last_reset:[^\]]+\]\s?/, '');
       }
     }
     if (row.notes.includes('[subtasks_date:')) {
@@ -170,6 +178,7 @@ export function dbRowToTask(row: DbTaskRow): Task {
     isRoutine,
     isRoutineActive,
     lastCompletedDate,
+    lastResetDate,
   };
 }
 
@@ -244,6 +253,9 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
   }
   if (task.lastCompletedDate && !finalNotes.includes(`[last_done:${task.lastCompletedDate}]`)) {
     finalNotes = `[last_done:${task.lastCompletedDate}] ${finalNotes}`.trim();
+  }
+  if (task.lastResetDate && !finalNotes.includes(`[last_reset:${task.lastResetDate}]`)) {
+    finalNotes = `[last_reset:${task.lastResetDate}] ${finalNotes}`.trim();
   }
   if (task.subtasksDate && !finalNotes.includes(`[subtasks_date:${task.subtasksDate}]`)) {
     finalNotes = `[subtasks_date:${task.subtasksDate}] ${finalNotes}`.trim();

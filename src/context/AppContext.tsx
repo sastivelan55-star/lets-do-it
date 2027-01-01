@@ -42,13 +42,13 @@ import { nextTopOrderIndex } from '../utils/taskSections';
 import { normalizeSubtasks, normalizeTaskSubtasks } from '../utils/subtaskUtils';
 import {
   DEFAULT_MY_TASKS_LIST_ID,
-  autoResetRoutineListsForDate,
   createDefaultTaskLists,
   isTaskCompletedForDate,
   isTaskStarred,
   loadCachedTaskLists,
   migrateTasksAndLists,
   normalizeTaskStarAndSubtasks,
+  reconcileDailyRoutinesForDate,
   resolveDefaultListIdForTask,
   sanitizeListTitle,
   saveCachedTaskLists,
@@ -63,6 +63,7 @@ import {
   fetchUserNotes,
   createCloudNote,
   updateCloudNote,
+  upsertCloudNote,
   deleteCloudNote,
 } from '../services/noteService';
 import {
@@ -114,7 +115,9 @@ import { logger } from '../utils/logger';
 import { notifyErrorToast } from '../utils/errorToast';
 import { nanoid } from '../utils/nanoid';
 import { enqueueSyncMutation } from '../db/syncQueue';
-import { flushSyncQueue, startOfflineSyncEngine } from '../services/offlineSyncEngine';
+import { flushSyncQueue, isTransientSyncError, startOfflineSyncEngine } from '../services/offlineSyncEngine';
+import { clearAllUnlockedNoteSessions } from '../services/noteLockService';
+import { mergeCloudNotesWithLocalPending } from '../utils/noteSyncMerge';
 import {
   getSettings,
   saveSettings,
@@ -129,7 +132,10 @@ import {
   getAllNotes,
   saveNote,
   saveNotesBatch,
+  replaceAllNotes,
   deleteNote,
+  getSyncQueueRecords,
+  deleteSyncQueueRecord,
   getAllMilestones,
   saveMilestone,
   saveMilestonesBatch,
@@ -155,6 +161,7 @@ import {
 } from '../db/storage';
 import { INITIAL_MILESTONES, INITIAL_PROJECTS } from '../db/seedData';
 import { today, nowISO } from '../utils/dates';
+import { clearNotePreviewCache } from '../utils/notePreview';
 import { calculateStreak, DEFAULT_DAILY_MISSION_GOAL } from '../utils/streakEngine';
 import type { StreakData } from '../utils/streakEngine';
 import { getMissingRecurringOccurrences, getOverdueTasks } from '../utils/recurringEngine';
@@ -860,14 +867,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Queue delivery is deliberately independent from UI state. The normal
   // optimistic writes below remain instant; queued records survive reloads.
   useEffect(() => startOfflineSyncEngine(async (record) => {
-    const data = record.payload as { value?: any; userId?: string };
-    if (!data?.userId || !data.value) throw new Error('Offline mutation is waiting for sign-in');
+    const data = record.payload as { value?: any; userId?: string; deletedAt?: string; permanent?: boolean };
+    if (!data?.userId) throw new Error('Offline mutation is waiting for sign-in');
     if (record.entityType === 'tasks' || record.entityType === 'daily_routines') {
-      if (record.operation === 'upsert') await updateCloudTask(data.value, data.userId);
-      else await softDeleteCloudTasks([record.entityId], data.userId, data.value.deletedAt || record.updatedAt);
-    } else if (record.entityType === 'notes' && record.operation === 'upsert') {
-      await updateCloudNote(data.value, data.userId);
+      if (record.operation === 'upsert') {
+        if (!data.value) return;
+        await updateCloudTask(data.value, data.userId);
+      } else if (data.permanent) {
+        await permanentDeleteCloudTasks([record.entityId], data.userId);
+      } else {
+        await softDeleteCloudTasks([record.entityId], data.userId, data.value?.deletedAt || data.deletedAt || record.updatedAt);
+      }
+    } else if (record.entityType === 'notes') {
+      if (record.operation === 'upsert') {
+        if (!data.value) return;
+        await upsertCloudNote(data.value, data.userId);
+      } else {
+        await deleteCloudNote(record.entityId, data.userId);
+      }
+    } else if (record.entityType === 'settings' && record.operation === 'upsert') {
+      if (!data.value) return;
+      await saveCloudSettings(data.value, data.userId);
     } else if (record.entityType === 'projects' && record.operation === 'upsert') {
+      if (!data.value) return;
       await updateCloudProject(data.value, data.userId);
     }
   }), [user?.id]);
@@ -1101,11 +1123,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSchedules([]);
         }
 
-        // 3. Process Notes (preserve cached notes on transient network error)
+        // 3. Process Notes (merge with pending offline queue so edits/deletes never revert or resurrect)
         if (notesRes.status === 'fulfilled') {
-          setAllNotes(notesRes.value);
+          const [pendingQueue, cachedNotes] = await Promise.all([
+            getSyncQueueRecords().catch(() => []),
+            getAllNotes().catch(() => []),
+          ]);
+          const scopedLocal = cachedNotes.filter((n) => !n.userId || n.userId === user.id);
+          const { merged } = mergeCloudNotesWithLocalPending(notesRes.value, scopedLocal, pendingQueue);
+          setAllNotes(merged);
           setNotesError(null);
-          saveNotesBatch(notesRes.value).catch(() => { });
+          replaceAllNotes(merged).catch(() => saveNotesBatch(merged).catch(() => { }));
         } else {
           logSafeError('Load User Notes', notesRes.reason);
           const cachedNotes = await getAllNotes().catch(() => []);
@@ -1168,23 +1196,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ? cloudLists
               : loadCachedTaskLists(user.id) || undefined;
           const migrated = migrateTasksAndLists(loadedTasks, seedLists, legacyCustom);
-          const resetRes = autoResetRoutineListsForDate(
+          const reconcileRes = reconcileDailyRoutinesForDate(
             migrated.tasks,
             migrated.taskLists,
             today()
           );
-          if (migrated.tasksChanged || resetRes.resetCount > 0) {
-            allTasksRef.current = resetRes.tasks;
-            setAllTasks(resetRes.tasks);
-            saveTasksBatch(resetRes.tasks).catch(() => { });
+          if (migrated.tasksChanged || reconcileRes.resetCount > 0 || reconcileRes.removedIds.length > 0) {
+            allTasksRef.current = reconcileRes.tasks;
+            setAllTasks(reconcileRes.tasks);
+            if (reconcileRes.removedIds.length > 0) {
+              deleteTasksBatch(reconcileRes.removedIds).catch(() => { });
+              permanentDeleteCloudTasks(reconcileRes.removedIds, user.id).catch((err) => {
+                logSafeError('Deduplicate cloud routines', err);
+                const nowStr = nowISO();
+                for (const dupId of reconcileRes.removedIds) {
+                  void enqueueSyncMutation({
+                    entityType: 'tasks',
+                    entityId: dupId,
+                    operation: 'delete',
+                    payload: { userId: user.id, permanent: true },
+                    updatedAt: nowStr,
+                  });
+                }
+              });
+            }
+            saveTasksBatch(reconcileRes.tasks).catch(() => { });
             const origMap = new Map(loadedTasks.map((t) => [t.id, t]));
-            const changedSubset = resetRes.tasks.filter((t) => {
+            const changedSubset = reconcileRes.tasks.filter((t) => {
               const prev = origMap.get(t.id);
               return (
                 !prev ||
                 prev.listId !== t.listId ||
                 prev.status !== t.status ||
-                prev.lastCompletedDate !== t.lastCompletedDate
+                prev.lastCompletedDate !== t.lastCompletedDate ||
+                prev.lastResetDate !== t.lastResetDate ||
+                prev.dueDate !== t.dueDate ||
+                prev.parentRecurringId !== t.parentRecurringId
               );
             });
             if (changedSubset.length > 0) {
@@ -1281,15 +1328,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           effectiveLocalSettings.taskLists ?? loadCachedTaskLists(user?.id) ?? undefined,
           legacyLocalLists
         );
-        const resetLocal = autoResetRoutineListsForDate(
+        const reconcileLocal = reconcileDailyRoutinesForDate(
           migratedLocal.tasks,
           migratedLocal.taskLists,
           today()
         );
-        if (migratedLocal.tasksChanged || resetLocal.resetCount > 0) {
-          allTasksRef.current = resetLocal.tasks;
-          setAllTasks(resetLocal.tasks);
-          saveTasksBatch(resetLocal.tasks).catch(() => { });
+        if (migratedLocal.tasksChanged || reconcileLocal.resetCount > 0 || reconcileLocal.removedIds.length > 0) {
+          allTasksRef.current = reconcileLocal.tasks;
+          setAllTasks(reconcileLocal.tasks);
+          if (reconcileLocal.removedIds.length > 0) {
+            deleteTasksBatch(reconcileLocal.removedIds).catch(() => { });
+            if (user?.id) {
+              const nowStr = nowISO();
+              for (const dupId of reconcileLocal.removedIds) {
+                void enqueueSyncMutation({
+                  entityType: 'tasks',
+                  entityId: dupId,
+                  operation: 'delete',
+                  payload: { userId: user.id, permanent: true },
+                  updatedAt: nowStr,
+                });
+              }
+            }
+          }
+          saveTasksBatch(reconcileLocal.tasks).catch(() => { });
         }
         if (migratedLocal.listsChanged || !effectiveLocalSettings.taskLists) {
           const nextSettings = { ...effectiveLocalSettings, taskLists: migratedLocal.taskLists };
@@ -1317,6 +1379,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (authIsLoading || isResyncingRef.current) return;
     isResyncingRef.current = true;
     try {
+      // Flush offline mutations first so pending note edits, deletes & settings reach cloud before snapshot fetch
+      await flushSyncQueue().catch(() => { });
       await loadUserData({ silent: true, forceMigration: true });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('orbit:online-resync'));
@@ -1367,14 +1431,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshNotesFromRemoteOrLocal = useCallback(async () => {
     try {
-      const freshNotes =
-        user && isConfigured && isOnlineRef.current
-          ? await fetchUserNotes(user.id)
-          : await getAllNotes();
-      setAllNotes(freshNotes);
-      setNotesError(null);
       if (user && isConfigured && isOnlineRef.current) {
-        saveNotesBatch(freshNotes).catch(() => { });
+        const [freshNotes, pendingQueue, cachedLocal] = await Promise.all([
+          fetchUserNotes(user.id),
+          getSyncQueueRecords().catch(() => []),
+          getAllNotes().catch(() => []),
+        ]);
+        const scopedLocal = cachedLocal.filter((n) => !n.userId || n.userId === user.id);
+        const { merged } = mergeCloudNotesWithLocalPending(freshNotes, scopedLocal, pendingQueue);
+        setAllNotes(merged);
+        setNotesError(null);
+        replaceAllNotes(merged).catch(() => saveNotesBatch(merged).catch(() => { }));
+      } else {
+        const localNotes = await getAllNotes();
+        setAllNotes(user?.id ? localNotes.filter((n) => !n.userId || n.userId === user.id) : localNotes);
+        setNotesError(null);
       }
     } catch (err: unknown) {
       logSafeError('Refresh Notes', err);
@@ -1537,6 +1608,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const currentId = user?.id ?? null;
 
     if (prevId !== undefined && prevId !== currentId) {
+      clearNotePreviewCache();
+      clearAllUnlockedNoteSessions();
       if (prevId && currentId) {
         // Switching accounts: clear prior user's local IndexedDB/cache data immediately
         void clearAllUserLocalData({ preserveAuthTokens: true });
@@ -1575,7 +1648,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       subscribeToUserTasks(user.id, () => {
         fetchUserTasks(user.id)
           .then((fresh) => {
-            setAllTasks(fresh);
+            const reconciled = reconcileDailyRoutinesForDate(fresh, taskListsRef.current, today());
+            allTasksRef.current = reconciled.tasks;
+            setAllTasks(reconciled.tasks);
             setSyncStatus('synced');
           })
           .catch((err) => logSafeError('Realtime refresh tasks', err));
@@ -1597,11 +1672,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // 3. Notes Realtime
     unsubs.push(
       subscribeToUserNotes(user.id, () => {
-        fetchUserNotes(user.id)
-          .then((fresh) => {
-            setAllNotes(fresh);
+        Promise.all([
+          fetchUserNotes(user.id),
+          getSyncQueueRecords().catch(() => []),
+          getAllNotes().catch(() => []),
+        ])
+          .then(([fresh, pendingQueue, cachedLocal]) => {
+            const scopedLocal = cachedLocal.filter((n) => !n.userId || n.userId === user.id);
+            const { merged } = mergeCloudNotesWithLocalPending(fresh, scopedLocal, pendingQueue);
+            setAllNotes(merged);
             setNotesError(null);
-            setSyncStatus('synced');
+            replaceAllNotes(merged).catch(() => saveNotesBatch(merged).catch(() => { }));
+            setSyncStatus(pendingQueue.some((r) => r.entityType === 'notes') ? 'offline' : 'synced');
           })
           .catch((err) => logSafeError('Realtime refresh notes', err));
       })
@@ -1690,10 +1772,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         saveCachedTaskLists(partial.taskLists, user?.id);
       }
       applyTheme(next.theme, next.appearance);
+      // Always persist locally first so offline changes (folders, collections, templates, views) survive reloads
+      await saveSettings(next).catch(() => { });
       if (user && isConfigured) {
-        saveCloudSettings(next, user.id).catch((err) => logSafeError('saveCloudSettings', err));
-      } else {
-        await saveSettings(next);
+        const canPushOnline =
+          isOnlineRef.current && (typeof navigator === 'undefined' || navigator.onLine);
+        if (canPushOnline) {
+          saveCloudSettings(next, user.id)
+            .then(() => {
+              void deleteSyncQueueRecord(`settings:${user.id}`).catch(() => { });
+            })
+            .catch((err) => {
+              logSafeError('saveCloudSettings', err);
+              void enqueueSyncMutation({
+                entityType: 'settings',
+                entityId: user.id,
+                operation: 'upsert',
+                payload: { value: next, userId: user.id },
+                updatedAt: nowISO(),
+              });
+            });
+        } else {
+          void enqueueSyncMutation({
+            entityType: 'settings',
+            entityId: user.id,
+            operation: 'upsert',
+            payload: { value: next, userId: user.id },
+            updatedAt: nowISO(),
+          });
+        }
       }
       broadcastSync('settings', { settings: next });
     },
@@ -1762,6 +1869,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dueDate: assigned,
         targetDate: assigned,
         scheduledDate: assigned,
+        lastResetDate:
+          taskData.isRoutine || taskData.recurring === 'daily'
+            ? taskData.lastResetDate || assigned
+            : taskData.lastResetDate,
         startTime: startTime,
         plannedStartTime: startTime,
       };
@@ -2618,24 +2729,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [allTasks, currentDate, addTask]
   );
 
-  // Auto-generate on boot / when tasks finish loading or date rolls over
+  // Auto-reconcile routines in-place on boot / when tasks finish loading or local date rolls over
   const lastGeneratedDateRef = useRef<string | null>(null);
   useEffect(() => {
     if (!isLoading && allTasks.length > 0 && lastGeneratedDateRef.current !== currentDate) {
       lastGeneratedDateRef.current = currentDate;
-      generateRecurringTasksForDate(currentDate);
-      const resetRes = autoResetRoutineListsForDate(
+      void generateRecurringTasksForDate(currentDate);
+      const reconcileRes = reconcileDailyRoutinesForDate(
         allTasksRef.current,
         taskListsRef.current,
         currentDate
       );
-      if (resetRes.resetCount > 0) {
-        allTasksRef.current = resetRes.tasks;
-        setAllTasks(resetRes.tasks);
-        saveTasksBatch(resetRes.tasks).catch(() => { });
+      if (reconcileRes.resetCount > 0 || reconcileRes.removedIds.length > 0) {
+        allTasksRef.current = reconcileRes.tasks;
+        setAllTasks(reconcileRes.tasks);
+        if (reconcileRes.removedIds.length > 0) {
+          deleteTasksBatch(reconcileRes.removedIds).catch(() => { });
+          if (user && isConfigured) {
+            permanentDeleteCloudTasks(reconcileRes.removedIds, user.id).catch((err) => {
+              logSafeError('Midnight dedupe cloud routines', err);
+              const nowStr = nowISO();
+              for (const dupId of reconcileRes.removedIds) {
+                void enqueueSyncMutation({
+                  entityType: 'tasks',
+                  entityId: dupId,
+                  operation: 'delete',
+                  payload: { userId: user.id, permanent: true },
+                  updatedAt: nowStr,
+                });
+              }
+            });
+          }
+        }
+        if (reconcileRes.changedTasks.length > 0) {
+          saveTasksBatch(reconcileRes.changedTasks).catch(() => { });
+          if (user && isConfigured && isOnlineRef.current) {
+            batchUpsertCloudTasks(reconcileRes.changedTasks, user.id).catch((err) => {
+              logSafeError('Midnight rollover sync', err);
+            });
+          }
+        }
       }
     }
-  }, [currentDate, isLoading, allTasks.length, generateRecurringTasksForDate]);
+  }, [currentDate, isLoading, allTasks.length, generateRecurringTasksForDate, user, isConfigured]);
 
   // ── Carry Forward Overdue Tasks ───────────────────────────────────────────
   const carryForwardOverdueTasks = useCallback(
@@ -2953,7 +3089,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [user, isConfigured, broadcastSync]
   );
 
-  // ── Notes Operations (with Optimistic UI + Server Rollback) ──────────────
+  // ── Notes Operations (with Offline-First IndexedDB + Resilient Cloud Sync) ─
   const addNote = useCallback(
     async (noteData: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>): Promise<Note> => {
       setError(null);
@@ -2961,6 +3097,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const timestamp = nowISO();
       const note: Note = {
         ...noteData,
+        userId: noteData.userId ?? user?.id,
         id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : `note-${Date.now()}-${nanoid(8)}`,
@@ -2968,12 +3105,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updatedAt: timestamp,
       };
 
+      const onlineNow =
+        isOnlineRef.current && (typeof navigator === 'undefined' || navigator.onLine);
+
       setAllNotes((prev) => [note, ...prev]);
-      setSyncStatus(user && isConfigured ? 'syncing' : 'offline');
-      if (user?.id) {
-        void enqueueSyncMutation({ entityType: 'notes', entityId: note.id, operation: 'upsert', payload: { value: note, userId: user.id }, updatedAt: note.updatedAt })
-          .then(() => { if (navigator.onLine) return flushSyncQueue(); });
-      }
+      setSyncStatus(user && isConfigured ? (onlineNow ? 'syncing' : 'offline') : 'offline');
 
       try {
         await saveNote(note);
@@ -2986,57 +3122,129 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         throw err;
       }
 
+      let persistedNote = note;
       if (user && isConfigured) {
-        try {
-          const savedNote = await createCloudNote(note, user.id);
-          setAllNotes((prev) => prev.map((item) => (item.id === note.id ? savedNote : item)));
-          await saveNote(savedNote).catch(() => {});
-          setSyncStatus('synced');
-        } catch (err) {
-          logSafeError('Create Note (queued for resync)', err);
+        if (onlineNow) {
+          try {
+            const savedNote = await createCloudNote(note, user.id);
+            persistedNote = savedNote;
+            setAllNotes((prev) => prev.map((item) => (item.id === note.id ? savedNote : item)));
+            await saveNote(savedNote).catch(() => {});
+            await deleteSyncQueueRecord(`notes:${note.id}`).catch(() => {});
+            if (savedNote.id !== note.id) {
+              await deleteNote(note.id).catch(() => {});
+              await deleteSyncQueueRecord(`notes:${savedNote.id}`).catch(() => {});
+            }
+            setSyncStatus('synced');
+          } catch (err) {
+            logSafeError('Create Note (queued for resync)', err);
+            await enqueueSyncMutation({
+              entityType: 'notes',
+              entityId: note.id,
+              operation: 'upsert',
+              payload: { value: note, userId: user.id },
+              updatedAt: note.updatedAt,
+            });
+            setSyncStatus('offline');
+          }
+        } else {
+          await enqueueSyncMutation({
+            entityType: 'notes',
+            entityId: note.id,
+            operation: 'upsert',
+            payload: { value: note, userId: user.id },
+            updatedAt: note.updatedAt,
+          });
           setSyncStatus('offline');
         }
       }
       broadcastSync('notes');
 
-      return note;
+      return persistedNote;
     },
     [user, isConfigured, broadcastSync]
   );
 
   const updateNote = useCallback(
     async (note: Note) => {
-      const updated: Note = { ...note, updatedAt: nowISO() };
+      const updated: Note = {
+        ...note,
+        userId: note.userId ?? user?.id,
+        updatedAt: nowISO(),
+      };
       let originalNote: Note | undefined;
       setAllNotes((prev) => {
         originalNote = prev.find((n) => n.id === note.id);
         return prev.map((n) => (n.id === note.id ? updated : n));
       });
-      setSyncStatus('syncing');
-      if (user?.id) {
-        void enqueueSyncMutation({ entityType: 'notes', entityId: updated.id, operation: 'upsert', payload: { value: updated, userId: user.id }, updatedAt: updated.updatedAt })
-          .then(() => { if (navigator.onLine) return flushSyncQueue(); });
+
+      const onlineNow =
+        isOnlineRef.current && (typeof navigator === 'undefined' || navigator.onLine);
+
+      // Persist to local IndexedDB BEFORE attempting cloud sync so offline/network failures never drop edits
+      try {
+        await saveNote(updated);
+      } catch (err) {
+        if (originalNote) {
+          setAllNotes((prev) => prev.map((n) => (n.id === note.id ? originalNote! : n)));
+        }
+        setSyncStatus('error');
+        const msg = formatSafeErrorMessage(err, 'Failed to save note locally');
+        setError(msg);
+        throw err;
       }
 
       if (user && isConfigured) {
-        try {
-          const saved = await updateCloudNote(updated, user.id);
-          setAllNotes((prev) => prev.map((n) => (n.id === note.id ? saved : n)));
-          await saveNote(saved).catch(() => { });
-          setSyncStatus('synced');
-          broadcastSync('notes');
-        } catch (err: unknown) {
-          if (originalNote) {
-            setAllNotes((prev) => prev.map((n) => (n.id === note.id ? originalNote! : n)));
+        if (onlineNow) {
+          setSyncStatus('syncing');
+          try {
+            const saved = await updateCloudNote(updated, user.id);
+            setAllNotes((prev) => prev.map((n) => (n.id === note.id ? saved : n)));
+            await saveNote(saved).catch(() => { });
+            await deleteSyncQueueRecord(`notes:${saved.id}`).catch(() => { });
+            setSyncStatus('synced');
+            broadcastSync('notes');
+          } catch (err: unknown) {
+            const offlineFallback =
+              (typeof navigator !== 'undefined' && !navigator.onLine) ||
+              isTransientSyncError(err) ||
+              String((err as Error)?.message || '').toLowerCase().includes('0 rows');
+
+            if (offlineFallback) {
+              logSafeError('Update Note (queued for resync)', err);
+              await enqueueSyncMutation({
+                entityType: 'notes',
+                entityId: updated.id,
+                operation: 'upsert',
+                payload: { value: updated, userId: user.id },
+                updatedAt: updated.updatedAt,
+              });
+              setSyncStatus('offline');
+              broadcastSync('notes');
+            } else {
+              if (originalNote) {
+                setAllNotes((prev) => prev.map((n) => (n.id === note.id ? originalNote! : n)));
+                await saveNote(originalNote).catch(() => { });
+              }
+              setSyncStatus('error');
+              logSafeError('Update Note', err);
+              const msg = formatSafeErrorMessage(err, 'Failed to update cloud note');
+              setError(msg);
+              throw err;
+            }
           }
-          setSyncStatus('error');
-          logSafeError('Update Note', err);
-          const msg = formatSafeErrorMessage(err, 'Failed to update cloud note');
-          setError(msg);
-          throw err;
+        } else {
+          await enqueueSyncMutation({
+            entityType: 'notes',
+            entityId: updated.id,
+            operation: 'upsert',
+            payload: { value: updated, userId: user.id },
+            updatedAt: updated.updatedAt,
+          });
+          setSyncStatus('offline');
+          broadcastSync('notes');
         }
       } else {
-        await saveNote(updated);
         setSyncStatus('offline');
         broadcastSync('notes');
       }
@@ -3094,26 +3302,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         originalNote = prev.find((n) => n.id === id);
         return prev.filter((n) => n.id !== id);
       });
-      setSyncStatus('syncing');
+
+      await deleteNote(id).catch(() => { });
+
+      const onlineNow =
+        isOnlineRef.current && (typeof navigator === 'undefined' || navigator.onLine);
 
       if (user && isConfigured) {
-        try {
-          await deleteCloudNote(id, user.id);
-          await deleteNote(id).catch(() => { });
-          setSyncStatus('synced');
-          broadcastSync('notes');
-        } catch (err: unknown) {
-          if (originalNote) {
-            setAllNotes((prev) => (prev.some((n) => n.id === id) ? prev : [originalNote!, ...prev]));
+        if (onlineNow) {
+          setSyncStatus('syncing');
+          try {
+            await deleteCloudNote(id, user.id);
+            await deleteSyncQueueRecord(`notes:${id}`).catch(() => { });
+            setSyncStatus('synced');
+            broadcastSync('notes');
+          } catch (err: unknown) {
+            if ((typeof navigator !== 'undefined' && !navigator.onLine) || isTransientSyncError(err)) {
+              logSafeError('Delete Note (queued for resync)', err);
+              await enqueueSyncMutation({
+                entityType: 'notes',
+                entityId: id,
+                operation: 'delete',
+                payload: { userId: user.id, deletedAt: nowISO() },
+                updatedAt: nowISO(),
+              });
+              setSyncStatus('offline');
+              broadcastSync('notes');
+            } else {
+              if (originalNote) {
+                setAllNotes((prev) => (prev.some((n) => n.id === id) ? prev : [originalNote!, ...prev]));
+                await saveNote(originalNote).catch(() => { });
+              }
+              setSyncStatus('error');
+              logSafeError('Delete Note', err);
+              const msg = formatSafeErrorMessage(err, 'Failed to delete note from cloud');
+              setError(msg);
+              throw err;
+            }
           }
-          setSyncStatus('error');
-          logSafeError('Delete Note', err);
-          const msg = formatSafeErrorMessage(err, 'Failed to delete note from cloud');
-          setError(msg);
-          throw err;
+        } else {
+          await enqueueSyncMutation({
+            entityType: 'notes',
+            entityId: id,
+            operation: 'delete',
+            payload: { userId: user.id, deletedAt: nowISO() },
+            updatedAt: nowISO(),
+          });
+          setSyncStatus('offline');
+          broadcastSync('notes');
         }
       } else {
-        await deleteNote(id);
         setSyncStatus('offline');
         broadcastSync('notes');
       }

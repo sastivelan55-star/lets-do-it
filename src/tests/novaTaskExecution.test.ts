@@ -334,12 +334,12 @@ describe('Nova AI Task Creation & Intelligence Execution Suite', () => {
   });
 
   // ── TEST 12: Fix "add poy to the date of 23rd december" (Module 3.1) ───────
-  it('TEST 12: correctly extracts title "Poy" and dueDate "2026-12-23" without date text in title', () => {
+  it('TEST 12: correctly extracts title "Poy" and dueDate Dec 23 without date text in title', () => {
     const prompt = 'add poy to the date of 23rd december';
     const taskData = extractTaskData(prompt);
 
     expect(taskData.title).toBe('Poy');
-    expect(taskData.dueDate).toBe('2026-12-23');
+    expect(taskData.dueDate).toBe(`${new Date().getFullYear()}-12-23`);
     expect(taskData.plannedStartTime).toBeUndefined();
     expect(taskData.notes).toBeUndefined();
     expect(taskData.target).toBe('lifeos');

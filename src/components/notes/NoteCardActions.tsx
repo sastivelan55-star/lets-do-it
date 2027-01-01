@@ -8,22 +8,36 @@ import {
   CopyPlus,
   Edit3,
   Eye,
+  EyeOff,
+  FolderInput,
   FolderOpen,
+  LayoutTemplate,
+  Lock,
   MoreVertical,
+  Palette,
   Pin,
   PinOff,
   RotateCcw,
+  Star,
   Trash2,
 } from 'lucide-react';
 import type { Note } from '../../types';
+import type { NoteFolder } from '../../types/notesOrganization';
 import { getCategoryAccent } from '../../utils/notePreview';
 
 interface NoteCardActionsProps {
   note: Note;
   categories: string[];
+  folders?: NoteFolder[];
   onOpen: (note: Note) => void;
   onEdit: (note: Note) => void;
   onTogglePin: (note: Note) => void;
+  onToggleFavourite?: (note: Note) => void;
+  onCustomizeAppearance?: (note: Note) => void;
+  onMoveToFolder?: (note: Note, folderId?: string) => void;
+  onToggleHidePreview?: (note: Note) => void;
+  onConfigureLock?: (note: Note) => void;
+  onSaveAsTemplate?: (note: Note) => void;
   onDuplicate: (note: Note) => void;
   onChangeCategory: (note: Note, category?: string) => void;
   onCopyContent: (note: Note) => void;
@@ -37,9 +51,16 @@ interface NoteCardActionsProps {
 export default function NoteCardActions({
   note,
   categories,
+  folders = [],
   onOpen,
   onEdit,
   onTogglePin,
+  onToggleFavourite,
+  onCustomizeAppearance,
+  onMoveToFolder,
+  onToggleHidePreview,
+  onConfigureLock,
+  onSaveAsTemplate,
   onDuplicate,
   onChangeCategory,
   onCopyContent,
@@ -52,6 +73,7 @@ export default function NoteCardActions({
   const [open, setOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
   const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [confirmPermanent, setConfirmPermanent] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -62,6 +84,7 @@ export default function NoteCardActions({
       setOpen(next);
       if (!next) {
         setShowCategoryPicker(false);
+        setShowFolderPicker(false);
         setConfirmPermanent(false);
       }
       onMenuOpenChange?.(next);
@@ -229,6 +252,46 @@ export default function NoteCardActions({
                 )
               )}
             </>
+          ) : showFolderPicker && onMoveToFolder ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <button
+                type="button"
+                role="menuitem"
+                className="notes-dropdown-item"
+                style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowFolderPicker(false);
+                }}
+              >
+                ← Back to actions
+              </button>
+              <div style={{ maxHeight: '220px', overflowY: 'auto' }}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`notes-dropdown-item${!note.folderId ? ' is-selected' : ''}`}
+                  onClick={(e) => runAction(e, () => onMoveToFolder(note, undefined))}
+                >
+                  <span>No folder</span>
+                  {!note.folderId && <Check size={13} aria-hidden="true" />}
+                </button>
+                {folders.filter((f) => !f.isDeleted).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="menuitem"
+                    className={`notes-dropdown-item${note.folderId === f.id ? ' is-selected' : ''}`}
+                    onClick={(e) => runAction(e, () => onMoveToFolder(note, f.id))}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {f.name}{f.isPrivate ? ' 🔒' : ''}
+                    </span>
+                    {note.folderId === f.id && <Check size={13} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : showCategoryPicker ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
               <button
@@ -311,6 +374,91 @@ export default function NoteCardActions({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                     {note.isPinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
                     {note.isPinned ? 'Unpin' : 'Pin note'}
+                  </span>
+                </button>
+              )}
+
+              {onToggleFavourite && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="notes-dropdown-item"
+                  onClick={(e) => runAction(e, () => onToggleFavourite(note))}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <Star size={14} aria-hidden="true" />
+                    {note.isFavourite ? 'Remove favourite' : 'Add favourite'}
+                  </span>
+                </button>
+              )}
+
+              {onCustomizeAppearance && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="notes-dropdown-item"
+                  onClick={(e) => runAction(e, () => onCustomizeAppearance(note))}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <Palette size={14} aria-hidden="true" /> Customize appearance
+                  </span>
+                </button>
+              )}
+
+              {onMoveToFolder && folders.some((f) => !f.isDeleted) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="notes-dropdown-item"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowFolderPicker(true);
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <FolderInput size={14} aria-hidden="true" /> Move to folder
+                  </span>
+                  <ChevronRight size={13} aria-hidden="true" />
+                </button>
+              )}
+
+              {onSaveAsTemplate && !note.isPrivate && !note.isLocked && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="notes-dropdown-item"
+                  onClick={(e) => runAction(e, () => onSaveAsTemplate(note))}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <LayoutTemplate size={14} aria-hidden="true" /> Save as template
+                  </span>
+                </button>
+              )}
+
+              {onToggleHidePreview && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="notes-dropdown-item"
+                  onClick={(e) => runAction(e, () => onToggleHidePreview(note))}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    {note.isHiddenPreview ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
+                    {note.isHiddenPreview ? 'Show preview' : 'Hide preview (visual)'}
+                  </span>
+                </button>
+              )}
+
+              {onConfigureLock && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="notes-dropdown-item"
+                  onClick={(e) => runAction(e, () => onConfigureLock(note))}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <Lock size={14} aria-hidden="true" />
+                    {note.isLocked ? 'Manage / remove lock' : 'Lock note'}
                   </span>
                 </button>
               )}

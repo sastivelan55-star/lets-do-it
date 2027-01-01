@@ -24,6 +24,8 @@ import { matchingSlashHints, parseSlashCommand } from '../../utils/commandPalett
 import { today } from '../../utils/dates';
 import { loadGroceryData, saveGroceryData, syncGroceryDataToCloud } from '../../services/groceryService';
 import { nanoid } from '../../utils/nanoid';
+import { resolveEffectiveNotePrivacy } from '../../utils/noteOrganization';
+import { matchesNoteSearch } from '../../utils/notePreview';
 
 export interface SearchResultItem {
   id: string;
@@ -336,26 +338,36 @@ export default function UniversalSearchModal({
         action: () => { onNavigate('tasks'); onClose(); },
       }));
 
+    const noteFolders = settings.notesOrganization?.folders || [];
     const matchedNotes: SearchResultItem[] = notes
-      .filter((n) => !n.isDeleted && (
-        n.title.toLowerCase().includes(q) ||
-        (!n.isPrivate && n.content.toLowerCase().includes(q)) ||
-        (n.category && n.category.toLowerCase().includes(q))
-      ))
+      .filter((n) => {
+        if (n.isDeleted) return false;
+        const privacy = resolveEffectiveNotePrivacy(n, noteFolders);
+        return matchesNoteSearch(n, q, {
+          isProtectedFolder: privacy.inheritedFromPrivateFolder,
+          showTitleOnLockedNotes: settings.notesOrganization?.showTitleOnLockedNotes,
+        });
+      })
       .slice(0, 6)
-      .map((n) => ({
-        id: `note-${n.id}`,
-        type: 'note',
-        title: n.title || 'Untitled note',
-        subtitle: n.isPrivate
-          ? `Category: ${n.category || 'General'} · Private note`
-          : `Category: ${n.category || 'General'} · ${n.content.slice(0, 60)}…`,
-        icon: <FileText size={15} color="#c084fc" />,
-        color: '#c084fc',
-        destination: 'knowledge',
-        badge: 'Note',
-        action: () => { onNavigate('knowledge'); onClose(); },
-      }));
+      .map((n) => {
+        const privacy = resolveEffectiveNotePrivacy(n, noteFolders);
+        const hideTitle = privacy.isLocked && !settings.notesOrganization?.showTitleOnLockedNotes;
+        return {
+          id: `note-${n.id}`,
+          type: 'note',
+          title: hideTitle ? 'Locked note' : (n.title || 'Untitled note'),
+          subtitle: privacy.isProtected
+            ? `Category: ${n.category || 'General'} · Protected note`
+            : privacy.isHiddenPreview
+              ? `Category: ${n.category || 'General'} · Preview hidden`
+              : `Category: ${n.category || 'General'} · ${n.content.slice(0, 60)}…`,
+          icon: <FileText size={15} color="#c084fc" />,
+          color: '#c084fc',
+          destination: 'knowledge',
+          badge: 'Note',
+          action: () => { onNavigate('knowledge'); onClose(); },
+        };
+      });
 
     const matchedProjects: SearchResultItem[] = projects
       .filter((p) => p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q) || p.technologies.some((t) => t.toLowerCase().includes(q)))

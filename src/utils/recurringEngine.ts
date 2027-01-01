@@ -51,13 +51,14 @@ export function getMissingRecurringOccurrences(
   tasks: Task[],
   targetDate: string
 ): Omit<Task, 'id' | 'createdAt' | 'updatedAt'>[] {
-  // Find recurring root templates (tasks with recurring rule, not a subtask occurrence themselves, not deleted)
+  // Find recurring root templates (non-daily recurring tasks only; daily routines reset strictly in-place)
   const templates = tasks.filter(
     (t) =>
       !t.isDeleted &&
       !t.parentRecurringId &&
-      // Daily routines reset in place and already appear in Today's Missions.
-      !(t.isRoutine && t.recurring === 'daily') &&
+      // Daily routines (whether marked isRoutine or recurring === 'daily') reset strictly in-place, never cloned.
+      !t.isRoutine &&
+      t.recurring !== 'daily' &&
       t.recurring &&
       t.recurring !== 'none'
   );

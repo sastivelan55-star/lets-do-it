@@ -1,11 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Pin, AlertCircle } from 'lucide-react';
-import type { Note } from '../../types';
+import { FolderOpen, Lock, Paperclip, Pin, AlertCircle, Tag, X } from 'lucide-react';
+import type { Note, NoteAttachmentMeta, UserUpload } from '../../types';
+import type { NoteFolder } from '../../types/notesOrganization';
+import { deduplicateTagsCaseInsensitive, normalizeTagName } from '../../utils/noteOrganization';
 import { htmlToMarkdown } from '../../utils/htmlToMarkdown';
+import { SAFE_UPLOAD_ACCEPT, formatFileSize } from '../../services/uploadService';
+import {
+  cleanupDetachedNoteAttachment,
+  storeLocalAttachmentBlob,
+} from '../../services/noteMediaStorage';
+import VoiceRecorderControl from './media/VoiceRecorderControl';
 import RichMarkdownRenderer from './RichMarkdownRenderer';
 
 interface NoteFormProps {
   initial?: Partial<Note>;
+  vaultUploads?: UserUpload[];
+  folders?: NoteFolder[];
+  availableTags?: string[];
   onSubmit: (data: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => void | Promise<void>;
   onCancel: () => void;
 }
@@ -24,12 +35,28 @@ const CATEGORY_PRESETS = [
   'Personal Reflection',
 ];
 
-export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormProps) {
+export default function NoteForm({
+  initial = {},
+  vaultUploads = [],
+  folders = [],
+  onSubmit,
+  onCancel,
+}: NoteFormProps) {
   const [title, setTitle] = useState(initial.title ?? '');
   const [content, setContent] = useState(initial.content ?? '');
   const [category, setCategory] = useState(initial.category ?? 'General');
   const [customCategory, setCustomCategory] = useState('');
+  const [folderId, setFolderId] = useState<string>(initial.folderId ?? '');
+  const [tags, setTags] = useState<string[]>(Array.isArray(initial.tags) ? initial.tags : []);
+  const [tagDraft, setTagDraft] = useState('');
   const [isPinned, setIsPinned] = useState(initial.isPinned ?? false);
+  const [isPrivate, setIsPrivate] = useState(initial.isPrivate ?? false);
+  const [attachments, setAttachments] = useState<NoteAttachmentMeta[]>(
+    Array.isArray(initial.attachments) ? initial.attachments : []
+  );
+  const [showVaultPicker, setShowVaultPicker] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const submitLockRef = useRef(false);
@@ -76,10 +103,98 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
     };
   }, []);
 
+  const handleLocalFilesSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setAttaching(true);
+    setError('');
+    try {
+      const next: NoteAttachmentMeta[] = [];
+      for (const file of Array.from(files)) {
+        const stored = await storeLocalAttachmentBlob(file, {
+          name: file.name,
+          mimeType: file.type,
+        });
+        next.push({
+          id: `att_${crypto.randomUUID()}`,
+          name: file.name,
+          type: stored.mimeType,
+          size: stored.size,
+          source: 'local',
+          localKey: stored.localKey,
+        });
+      }
+      setAttachments((prev) => [...prev, ...next]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to attach selected file.');
+    } finally {
+      setAttaching(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveVoiceRecording = async (blob: Blob, durationSec: number) => {
+    setAttaching(true);
+    setError('');
+    try {
+      const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm';
+      const fileName = `Voice Note ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.${ext}`;
+      const stored = await storeLocalAttachmentBlob(blob, {
+        name: fileName,
+        mimeType: blob.type || 'audio/webm',
+      });
+      setAttachments((prev) => [
+        ...prev,
+        {
+          id: `voice_${crypto.randomUUID()}`,
+          name: fileName,
+          type: stored.mimeType,
+          size: stored.size,
+          source: 'local',
+          localKey: stored.localKey,
+          durationSec,
+        },
+      ]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save recorded audio.');
+    } finally {
+      setAttaching(false);
+    }
+  };
+
+  const handleLinkVaultFile = (upload: UserUpload) => {
+    if (attachments.some((a) => a.vaultId === upload.id || (a.filePath && a.filePath === upload.filePath))) {
+      setShowVaultPicker(false);
+      return;
+    }
+    setAttachments((prev) => [
+      ...prev,
+      {
+        id: `vault_${upload.id}`,
+        name: upload.fileName,
+        type: upload.mimeType,
+        size: upload.fileSize,
+        source: 'vault',
+        vaultId: upload.id,
+        filePath: upload.filePath,
+      },
+    ]);
+    setShowVaultPicker(false);
+  };
+
+  const handleRemoveAttachment = async (att: NoteAttachmentMeta) => {
+    setAttachments((prev) => prev.filter((item) => (item.id || item.name) !== (att.id || att.name)));
+    // Only delete unlinked local-only blobs if not previously saved on initial note;
+    // never delete shared Vault files.
+    const existedInInitial = initial.attachments?.some((orig) => orig.localKey && orig.localKey === att.localKey);
+    if (!existedInInitial) {
+      await cleanupDetachedNoteAttachment(att);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitLockRef.current || isSaving) return;
-    if (!title.trim()) {
+    if (!title.trim() && attachments.length === 0) {
       setError('Title is required');
       return;
     }
@@ -94,10 +209,18 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
     setIsSaving(true);
     try {
       await onSubmit({
-        title: title.trim(),
+        title: title.trim() || 'Untitled note',
         content: content.trim(),
         category: finalCategory,
+        folderId: folderId || undefined,
+        tags: tags.length > 0 ? tags : undefined,
         isPinned,
+        isFavourite: initial.isFavourite,
+        isPrivate,
+        isHiddenPreview: initial.isHiddenPreview,
+        isLocked: initial.isLocked,
+        appearance: initial.appearance,
+        attachments: attachments.length > 0 ? attachments : undefined,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save note right now.');
@@ -200,6 +323,101 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
             </div>
             <span>Pin note to top</span>
           </label>
+
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 'var(--space-2)',
+              cursor: 'pointer',
+              fontSize: 'var(--text-sm)',
+              color: isPrivate ? 'var(--accent)' : 'var(--text-secondary)',
+              fontWeight: isPrivate ? 600 : 500,
+              marginBottom: 0,
+              marginLeft: '1rem',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={isPrivate}
+              onChange={(e) => setIsPrivate(e.target.checked)}
+              className="sr-only"
+            />
+            <Lock size={13} color={isPrivate ? 'var(--accent)' : 'var(--text-muted)'} />
+            <span>Private</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Optional Folder & Tags Row */}
+      <div className="form-grid-2">
+        {folders.length > 0 && (
+          <div>
+            <label htmlFor="note-folder">Folder</label>
+            <select
+              id="note-folder"
+              className="input select"
+              value={folderId}
+              onChange={(e) => setFolderId(e.target.value)}
+            >
+              <option value="">No folder</option>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}{f.isPrivate ? ' 🔒' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="note-tag-input">Tags</label>
+          <div style={{ display: 'flex', gap: '0.4rem' }}>
+            <input
+              id="note-tag-input"
+              type="text"
+              className="input"
+              placeholder="Add tag (e.g. important, தமிழ்)"
+              value={tagDraft}
+              onChange={(e) => setTagDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && tagDraft.trim()) {
+                  e.preventDefault();
+                  const clean = normalizeTagName(tagDraft);
+                  if (clean) setTags((prev) => deduplicateTagsCaseInsensitive([...prev, clean]));
+                  setTagDraft('');
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              onClick={() => {
+                const clean = normalizeTagName(tagDraft);
+                if (clean) setTags((prev) => deduplicateTagsCaseInsensitive([...prev, clean]));
+                setTagDraft('');
+              }}
+            >
+              <Tag size={12} /> Add
+            </button>
+          </div>
+          {tags.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.4rem' }}>
+              {tags.map((t) => (
+                <span key={t} className="note-preview-chip">
+                  #{t}
+                  <button
+                    type="button"
+                    aria-label={`Remove tag ${t}`}
+                    onClick={() => setTags((prev) => prev.filter((x) => x !== t))}
+                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', display: 'inline-flex' }}
+                  >
+                    <X size={10} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -269,6 +487,77 @@ export default function NoteForm({ initial = {}, onSubmit, onCancel }: NoteFormP
             </div>
           )}
         </div>
+      </div>
+
+      {/* Minimal additive attachments & voice note controls */}
+      <div className="note-form-attachments">
+        <div className="note-form-attachments-bar">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={SAFE_UPLOAD_ACCEPT}
+            style={{ display: 'none' }}
+            onChange={(e) => void handleLocalFilesSelected(e.target.files)}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary btn-xs"
+            disabled={attaching}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Paperclip size={12} aria-hidden="true" />
+            <span>{attaching ? 'Attaching…' : 'Attach Files'}</span>
+          </button>
+
+          {vaultUploads.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              onClick={() => setShowVaultPicker((v) => !v)}
+            >
+              <FolderOpen size={12} aria-hidden="true" />
+              <span>Link from Vault</span>
+            </button>
+          )}
+
+          <VoiceRecorderControl onSaveRecording={handleSaveVoiceRecording} />
+        </div>
+
+        {showVaultPicker && vaultUploads.length > 0 && (
+          <div className="note-form-vault-picker">
+            {vaultUploads.slice(0, 12).map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                className="note-form-vault-item"
+                onClick={() => handleLinkVaultFile(u)}
+              >
+                <span className="note-preview-link-domain">{u.fileName}</span>
+                <span className="note-preview-more">{formatFileSize(u.fileSize)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {attachments.length > 0 && (
+          <div className="note-form-attachment-chips">
+            {attachments.map((att, idx) => (
+              <span key={att.id || `${att.name}-${idx}`} className="note-preview-chip">
+                <span className="note-preview-link-domain">{att.name}</span>
+                {att.size ? <span className="note-preview-more">({formatFileSize(att.size)})</span> : null}
+                <button
+                  type="button"
+                  aria-label={`Remove attachment ${att.name}`}
+                  onClick={() => void handleRemoveAttachment(att)}
+                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', display: 'inline-flex' }}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>

@@ -284,6 +284,7 @@ export default function PremiumHomeDashboard({
         recurring: 'daily',
         isRoutine: true,
         isRoutineActive: routineEditor.isRoutineActive,
+        lastResetDate: selectedDate,
         status: 'not-started',
       });
       showToast('Daily routine added');
@@ -340,7 +341,7 @@ export default function PremiumHomeDashboard({
   const overdueTasks = useMemo(() => {
     return tasks.filter((t) => {
       if (t.isDeleted) return false;
-      if (t.recurring && t.recurring !== 'none') return false;
+      if (t.isRoutine || (t.recurring && t.recurring !== 'none')) return false;
       const taskDate = (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10);
       if (!taskDate || taskDate >= selectedDate) return false;
 
@@ -513,7 +514,7 @@ export default function PremiumHomeDashboard({
     return tasks
       .filter((t) => {
         if (t.isDeleted || t.status === 'completed') return false;
-        if (t.recurring && t.recurring !== 'none') return false;
+        if (t.isRoutine || (t.recurring && t.recurring !== 'none')) return false;
         const taskDate = (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10);
         return taskDate > selectedDate;
       })

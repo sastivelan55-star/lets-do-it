@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown } from 'lucide-react';
-import { NOTE_SORT_OPTIONS, type NoteSortOption } from '../../utils/sortUtils';
+import { MANUAL_NOTE_SORT_OPTION, NOTE_SORT_OPTIONS, type NoteSortOption } from '../../utils/sortUtils';
 
 interface NotesSortMenuProps {
   value: NoteSortOption;
@@ -13,7 +13,8 @@ export default function NotesSortMenu({ value, onChange }: NotesSortMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const selected = NOTE_SORT_OPTIONS.find((opt) => opt.value === value) ?? NOTE_SORT_OPTIONS[0];
+  const allSortOptions = [...NOTE_SORT_OPTIONS, MANUAL_NOTE_SORT_OPTION];
+  const selected = allSortOptions.find((opt) => opt.value === value) ?? NOTE_SORT_OPTIONS[0];
 
   useEffect(() => {
     if (!open) return;
@@ -98,7 +99,7 @@ export default function NotesSortMenu({ value, onChange }: NotesSortMenuProps) {
           className="notes-dropdown-menu"
           onKeyDown={handleMenuKeyDown}
         >
-          {NOTE_SORT_OPTIONS.map((opt) => {
+          {allSortOptions.map((opt) => {
             const isSelected = opt.value === value;
             return (
               <button
