@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FolderOpen, Lock, Paperclip, Pin, AlertCircle, Tag, X } from 'lucide-react';
+import { FolderOpen, Lock, Paperclip, Pin, AlertCircle, Tag, X, Mic, Square } from 'lucide-react';
 import type { Note, NoteAttachmentMeta, UserUpload } from '../../types';
 import type { NoteFolder } from '../../types/notesOrganization';
 import { deduplicateTagsCaseInsensitive, normalizeTagName } from '../../utils/noteOrganization';
@@ -35,6 +35,21 @@ const CATEGORY_PRESETS = [
   'Personal Reflection',
 ];
 
+type SpeechResultEvent = Event & { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> };
+type SpeechErrorEvent = Event & { error: string };
+interface SpeechRecognizer extends EventTarget {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechResultEvent) => void) | null;
+  onerror: ((event: SpeechErrorEvent) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognizer; webkitSpeechRecognition?: new () => SpeechRecognizer };
+
 export default function NoteForm({
   initial = {},
   vaultUploads = [],
@@ -64,6 +79,61 @@ export default function NoteForm({
   const [plainPaste, setPlainPaste] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const recognitionRef = useRef<SpeechRecognizer | null>(null);
+  const [dictating, setDictating] = useState(false);
+  const [dictationLanguage, setDictationLanguage] = useState('en-IN');
+  const [dictationError, setDictationError] = useState('');
+
+  useEffect(() => () => {
+    const recognition = recognitionRef.current;
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      recognition.abort();
+    }
+  }, []);
+
+  const startDictation = () => {
+    if (recognitionRef.current) return;
+    const speechWindow = window as SpeechWindow;
+    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setDictationError('Speech-to-text is unavailable in this browser. Try Chrome or Edge.');
+      return;
+    }
+    setDictationError('');
+    const recognition = new Recognition();
+    recognitionRef.current = recognition;
+    recognition.lang = dictationLanguage;
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      let text = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) text += event.results[i][0].transcript;
+      }
+      const transcript = text.trim();
+      if (transcript) setContent((previous) => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + transcript);
+    };
+    recognition.onerror = (event) => {
+      if (event.error === 'aborted') return;
+      setDictationError(event.error === 'not-allowed' || event.error === 'service-not-allowed'
+        ? 'Microphone or speech recognition permission was denied. Check browser and device permissions.'
+        : event.error === 'no-speech' ? 'No speech detected. Try again.'
+        : event.error === 'network' ? 'Speech recognition needs a network connection. Try again.'
+        : 'Speech recognition stopped. Check your microphone and try again.');
+    };
+    recognition.onend = () => { recognitionRef.current = null; setDictating(false); };
+    try {
+      recognition.start();
+      setDictating(true);
+      setEditorMode('edit');
+    } catch {
+      recognitionRef.current = null;
+      setDictationError('Could not start speech recognition. Please try again.');
+    }
+  };
 
   const availableCategories =
     initial.category && !CATEGORY_PRESETS.includes(initial.category)
@@ -491,6 +561,18 @@ export default function NoteForm({
 
       {/* Minimal additive attachments & voice note controls */}
       <div className="note-form-attachments">
+        <div className="note-form-attachments-bar">
+          <label htmlFor="dictation-language" style={{ margin: 0 }}>Dictation language</label>
+          <select id="dictation-language" value={dictationLanguage} disabled={dictating} onChange={(e) => setDictationLanguage(e.target.value)} className="input" style={{ width: 'auto', minHeight: 32 }}>
+            <option value="en-IN">English (India)</option>
+            <option value="ta-IN">தமிழ் (India)</option>
+          </select>
+          <button type="button" className={`btn btn-xs ${dictating ? 'btn-primary' : 'btn-secondary'}`} onClick={() => dictating ? recognitionRef.current?.stop() : startDictation()} aria-pressed={dictating}>
+            {dictating ? <Square size={12} /> : <Mic size={12} />} {dictating ? 'Stop dictation' : 'Dictate text'}
+          </button>
+          <span aria-live="polite">{dictating ? 'Listening…' : 'Speech may be processed by your browser provider.'}</span>
+        </div>
+        {dictationError && <p role="alert" style={{ color: 'var(--error, #fb7185)', fontSize: '0.8rem' }}>{dictationError}</p>}
         <div className="note-form-attachments-bar">
           <input
             ref={fileInputRef}

@@ -46,7 +46,7 @@ describe('Vercel Security Headers, HSTS, Permissions-Policy & CSP', () => {
       'max-age=63072000; includeSubDomains; preload'
     );
     expect(headerMap.get('permissions-policy')).toBe(
-      'camera=(), microphone=(), geolocation=(self)'
+      'camera=(), microphone=(self), geolocation=(self)'
     );
   });
 
