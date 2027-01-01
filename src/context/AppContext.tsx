@@ -2039,10 +2039,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const isCompleted = current.status === 'completed';
       const newCompleted = forcedCompleted !== undefined ? forcedCompleted : !isCompleted;
       const newStatus = newCompleted ? 'completed' : 'not-started';
-      const isRoutine = Boolean(current.isRoutine || (current.recurring && current.recurring !== 'none'));
+      const isRoutine = Boolean(current.isRoutine || (current.recurring && current.recurring !== 'none') || taskListsRef.current.some((list) => list.id === current.listId && list.isRoutineList));
       const updated: Task = {
         ...current,
         status: newStatus,
+        isDeleted: newCompleted && !isRoutine ? true : current.isDeleted,
+        deletedAt: newCompleted && !isRoutine ? nowISO() : current.deletedAt,
         completedAt: newCompleted ? nowISO() : undefined,
         lastCompletedDate: isRoutine ? (newCompleted ? today() : undefined) : current.lastCompletedDate,
         updatedAt: nowISO(),
@@ -2715,7 +2717,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ── Recurring Task Generation (Idempotent, Zero Duplicates) ────────────────
   const generateRecurringTasksForDate = useCallback(
     async (targetDateStr: string = currentDate) => {
-      const missing = getMissingRecurringOccurrences(allTasks, targetDateStr);
+      const missing = getMissingRecurringOccurrences(
+        allTasks.filter((task) => !taskListsRef.current.some((list) => list.id === task.listId && list.isRoutineList)),
+        targetDateStr
+      );
       if (missing.length === 0) return;
 
       for (const occ of missing) {

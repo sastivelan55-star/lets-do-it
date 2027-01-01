@@ -198,6 +198,8 @@ describe('Daily Routine In-Place Rollover & Deduplication', () => {
 
     // Now full reconcile rolls ig-newest forward in-place from Dec 31 to Jan 1
     const full = reconcileDailyRoutinesForDate(tasks, lists, todayStr);
+    expect(full.removedIds).toEqual([]);
+    expect(full.tasks).toHaveLength(tasks.length);
     const reconciledIg = full.tasks.find((t) => t.id === 'ig-newest');
     expect(reconciledIg?.dueDate).toBe(todayStr);
     expect(reconciledIg?.lastResetDate).toBe(todayStr);

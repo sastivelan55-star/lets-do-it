@@ -22,7 +22,7 @@ export function useDailyExecution(selectedDate: string): {
   toggleCompletion: (taskId: string, currentlyCompleted: boolean) => Promise<void>;
   refresh: () => void;
 } {
-  const { tasks, completeTask, updateTask } = useApp();
+  const { tasks, taskLists, completeTask, updateTask } = useApp();
   const { user } = useAuth();
   const effectiveUserId = user?.id || 'guest';
 
@@ -158,7 +158,7 @@ export function useDailyExecution(selectedDate: string): {
 
         // Sync task metadata: routines track lastCompletedDate for next-day auto-reset; one-time tasks sync status
         const task = tasks.find((t) => t.id === taskId);
-        const isRecurring = Boolean((task?.recurring && task.recurring !== 'none') || task?.isRoutine);
+        const isRecurring = Boolean((task?.recurring && task.recurring !== 'none') || task?.isRoutine || task?.listId && taskLists.some((list) => list.id === task.listId && list.isRoutineList));
         if (isRecurring && task) {
           await updateTask({
             ...task,
@@ -179,7 +179,7 @@ export function useDailyExecution(selectedDate: string): {
         void loadCompletions();
       }
     },
-    [effectiveUserId, selectedDate, tasks, completeTask, updateTask, loadCompletions]
+    [effectiveUserId, selectedDate, tasks, taskLists, completeTask, updateTask, loadCompletions]
   );
 
   // ── Public refresh ────────────────────────────────────────────────────────

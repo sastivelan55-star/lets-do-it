@@ -581,18 +581,18 @@ export function reconcileDailyRoutinesForDate(
   resetCount: number;
 } {
   const beforeById = new Map(tasks.map((t) => [t.id, t]));
-  const dedup = deduplicateRoutineTasks(tasks, taskLists, targetDate, nowIso);
-  const reset = autoResetRoutineListsForDate(dedup.tasks, taskLists, targetDate, nowIso);
+  // Titles alone cannot distinguish duplicate records from separate routines.
+  // Preserve existing records and reset them in place instead of deleting them.
+  const reset = autoResetRoutineListsForDate(tasks, taskLists, targetDate, nowIso);
 
-  const updatedCanonicalSet = new Set(dedup.updatedCanonicalIds);
   const changedTasks = reset.tasks.filter((t) => {
     const prev = beforeById.get(t.id);
-    return !prev || prev !== t || updatedCanonicalSet.has(t.id);
+    return !prev || prev !== t;
   });
 
   return {
     tasks: reset.tasks,
-    removedIds: dedup.removedIds,
+    removedIds: [],
     changedTasks,
     resetCount: reset.resetCount,
   };
