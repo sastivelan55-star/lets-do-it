@@ -501,7 +501,8 @@ export function autoResetRoutineListsForDate(
   const routineListIds = new Set(taskLists.filter((l) => l.isRoutineList).map((l) => l.id));
 
   const nextTasks = tasks.map((task) => {
-    if (task.isDeleted) return task;
+    const completedToBin = Boolean(task.isDeleted && task.status === 'completed' && task.completedAt && task.deletedAt === task.completedAt);
+    if (task.isDeleted && !completedToBin) return task;
     const isInRoutineList = Boolean(task.listId && routineListIds.has(task.listId));
     const isDailyRoutine = Boolean(task.isRoutine || task.recurring === 'daily' || isInRoutineList);
     const belongsToRoutineEngine = isDailyRoutine || isRoutineOrRecurringTask(task);
@@ -547,6 +548,8 @@ export function autoResetRoutineListsForDate(
 
     return {
       ...task,
+      isDeleted: needsCompletionReset && completedToBin ? false : task.isDeleted,
+      deletedAt: needsCompletionReset && completedToBin ? undefined : task.deletedAt,
       status: needsCompletionReset ? ('not-started' as const) : task.status,
       completedAt: needsCompletionReset ? undefined : task.completedAt,
       lastCompletedDate: needsCompletionReset ? undefined : task.lastCompletedDate,

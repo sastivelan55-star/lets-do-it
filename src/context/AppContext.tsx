@@ -2040,12 +2040,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const newCompleted = forcedCompleted !== undefined ? forcedCompleted : !isCompleted;
       const newStatus = newCompleted ? 'completed' : 'not-started';
       const isRoutine = Boolean(current.isRoutine || (current.recurring && current.recurring !== 'none') || taskListsRef.current.some((list) => list.id === current.listId && list.isRoutineList));
+      const completedTime = newCompleted ? nowISO() : undefined;
       const updated: Task = {
         ...current,
         status: newStatus,
-        isDeleted: newCompleted && !isRoutine ? true : current.isDeleted,
-        deletedAt: newCompleted && !isRoutine ? nowISO() : current.deletedAt,
-        completedAt: newCompleted ? nowISO() : undefined,
+        isDeleted: newCompleted ? true : current.isDeleted,
+        deletedAt: newCompleted ? completedTime : current.deletedAt,
+        completedAt: completedTime,
         lastCompletedDate: isRoutine ? (newCompleted ? today() : undefined) : current.lastCompletedDate,
         updatedAt: nowISO(),
         // Reopened work returns straight to the active section's first slot.
