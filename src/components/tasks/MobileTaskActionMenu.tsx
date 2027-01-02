@@ -37,6 +37,8 @@ export interface MobileTaskActionMenuProps {
   isOpen: boolean;
   onClose: () => void;
   onEditTask: (task: Task) => void;
+  onFocusTask?: (task: Task) => void;
+  onSubtasks?: (task: Task) => void;
 }
 
 const PRIORITY_OPTIONS: { value: TaskPriority; label: string; color: string }[] = [
@@ -51,6 +53,8 @@ interface ActionMenuSheetProps {
   anchorRect?: DOMRect | null;
   onClose: () => void;
   onEditTask: (task: Task) => void;
+  onFocusTask?: (task: Task) => void;
+  onSubtasks?: (task: Task) => void;
   onRequestDelete: (task: Task) => void;
 }
 
@@ -59,6 +63,8 @@ function ActionMenuSheet({
   anchorRect,
   onClose,
   onEditTask,
+  onFocusTask,
+  onSubtasks,
   onRequestDelete,
 }: ActionMenuSheetProps) {
   const { customLifeAreas, projects, addTask, updateTask, assignTask, settings } = useApp();
@@ -279,6 +285,8 @@ function ActionMenuSheet({
         <div style={{ overflowY: 'auto', padding: '0.5rem', boxSizing: 'border-box' }}>
           {subView === 'menu' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              {onSubtasks && <MenuRow icon={<Edit3 size={16}/>} label="Subtasks" textColor={textMain} hoverBg={rowHoverBg} onClick={() => { onClose(); onSubtasks(task); }} />}
+              {onFocusTask && <MenuRow icon={<Bell size={16}/>} label="Focus" textColor={textMain} hoverBg={rowHoverBg} onClick={() => { onClose(); onFocusTask(task); }} />}
               <MenuRow
                 icon={<Edit3 size={16} color="#a855f7" />}
                 label="Edit Task"
@@ -712,6 +720,8 @@ export default function MobileTaskActionMenu({
   isOpen,
   onClose,
   onEditTask,
+  onFocusTask,
+  onSubtasks,
 }: MobileTaskActionMenuProps) {
   const { tasks, removeTask, showRecycleUndoToast } = useApp();
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
@@ -738,6 +748,8 @@ export default function MobileTaskActionMenu({
           anchorRect={anchorRect}
           onClose={onClose}
           onEditTask={onEditTask}
+          onFocusTask={onFocusTask}
+          onSubtasks={onSubtasks}
           onRequestDelete={(t) => setDeleteTarget(t)}
         />
       )}

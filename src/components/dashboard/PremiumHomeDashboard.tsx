@@ -35,7 +35,6 @@ import {
   RotateCcw,
   Trash2,
   MoreVertical,
-  Target,
   Timer,
   X,
   GripVertical,
@@ -66,30 +65,12 @@ import type { Task, DailyTaskOccurrence, DailyTaskCompletion, TaskPriority } fro
 import FloatingTimePicker, { type TimePickerResult } from '../common/FloatingTimePicker';
 import EmptyStateCard from '../common/EmptyStateCard';
 import MobileTaskActionMenu from '../tasks/MobileTaskActionMenu';
-import { getCompactCategoryIcon } from '../tasks/taskCategoryIcon';
 import TaskEditModal from '../taskBuilder/TaskEditModal';
-import SubtaskDrawer, { SubtaskTogglePill } from '../tasks/SubtaskDrawer';
-import { getSubtaskProgress } from '../../utils/subtaskUtils';
+import SubtaskDrawer from '../tasks/SubtaskDrawer';
 
 // ─── Theme & Styling Constants ───────────────────────────────────────────────
 
 // Category Tag Colors using readable contrast across light and dark themes
-const CATEGORY_COLORS: Record<string, { bg: string; color: string; border: string }> = {
-  habit: { bg: 'var(--success-soft)', color: 'var(--success)', border: 'var(--success-border)' },
-  health: { bg: 'var(--success-soft)', color: 'var(--success)', border: 'var(--success-border)' },
-  study: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
-  work: { bg: 'var(--info-soft)', color: 'var(--info)', border: 'var(--info-border)' },
-  career: { bg: 'var(--warning-soft)', color: 'var(--warning)', border: 'var(--warning-border)' },
-  technical: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
-  personal: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
-  default: { bg: 'var(--accent-soft)', color: 'var(--accent)', border: 'var(--accent-border)' },
-};
-
-function getCategoryBadge(area?: string) {
-  const key = (area || 'default').toLowerCase();
-  return CATEGORY_COLORS[key] || CATEGORY_COLORS.default;
-}
-
 interface PremiumHomeDashboardProps {
   onNavigateSection?: (section: string) => void;
   onOpenQuickCapture?: () => void;
@@ -194,7 +175,6 @@ export default function PremiumHomeDashboard({
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
   const recycleBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
-  const [expandedMissionId, setExpandedMissionId] = useState<string | null>(null);
   const [missionsSortBy, setMissionsSortBy] = useState<TaskSortOption>(() =>
     loadSortPreference('dashboard_missions', 'created_desc', TASK_SORT_OPTIONS.map((o) => o.value))
   );
@@ -364,10 +344,6 @@ export default function PremiumHomeDashboard({
     });
   }, [tasks, selectedDate, completionMap]);
 
-  // Fast lookup set of overdue task IDs
-  const overdueTaskIdSet = useMemo(() => {
-    return new Set(overdueTasks.map((t) => t.id));
-  }, [overdueTasks]);
 
   // All missions for selected date:
   // When viewing today, automatically include any pending overdue missions from previous days
@@ -1073,7 +1049,6 @@ export default function PremiumHomeDashboard({
                   </div>
                 )}
                 {filteredMissions.map((occ) => {
-                  const cat = getCategoryBadge(occ.lifeArea);
                   const isDone = Boolean(occ.isCompleted);
                   const isCompleting = false;
                   const sourceTask = occ.originalTask || tasks.find((t) => t.id === occ.taskId);
@@ -1128,55 +1103,8 @@ export default function PremiumHomeDashboard({
                           </span>
                         </button>
 
-                        <span className="mobile-task-title">{occ.title}</span>
-
-                        <div className="mobile-task-trailing">
-                          <span
-                            className="mobile-task-cat-icon"
-                            title={occ.lifeArea}
-                            aria-label={`Category: ${occ.lifeArea}`}
-                          >
-                            {getCompactCategoryIcon(occ.lifeArea, sourceTask, 18)}
-                          </span>
-                          {sourceTask && (
-                            <SubtaskTogglePill
-                              task={sourceTask}
-                              isExpanded={isSubtaskExpanded}
-                              onToggle={() => toggleSubtaskDrawer(occ.taskId)}
-                              targetDate={selectedDate}
-                              compact
-                            />
-                          )}
-                          {!isDone && occ.originalTask && (
-                            <button
-                              type="button"
-                              className="mobile-task-menu-btn"
-                              aria-label={`Focus on ${occ.title}`}
-                              title="Deep Work Focus Mode"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setFocusTask(occ.originalTask || null);
-                              }}
-                              style={{ color: '#a855f7' }}
-                            >
-                              <Target size={16} />
-                            </button>
-                          )}
-                          {sourceTask && (
-                            <button
-                              type="button"
-                              className="mobile-task-menu-btn"
-                              aria-label={`Actions for ${occ.title}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());
-                                setMissionMenuTask(sourceTask);
-                              }}
-                            >
-                              <MoreVertical size={18} />
-                            </button>
-                          )}
-                        </div>
+                        <span className="mobile-task-title">{occ.title}{occ.startTime && <small style={{display:'block',color:'var(--text-secondary)',marginTop:4}}><Clock size={12}/> {formatTime(occ.startTime)} {Boolean(sourceTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && '↻'}</small>}</span>
+                        <div className="mobile-task-trailing">{sourceTask && <><button type="button" className="mobile-task-menu-btn" aria-label={`Actions for ${occ.title}`} onClick={(e)=>{e.stopPropagation();setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());setMissionMenuTask(sourceTask);}}><MoreVertical size={18}/></button><button type="button" className="mobile-task-menu-btn" aria-label={sourceTask.isStarred ? `Unstar ${occ.title}` : `Star ${occ.title}`} onClick={(e)=>{e.stopPropagation();void updateTask({...sourceTask,isStarred:!sourceTask.isStarred,starred:!sourceTask.isStarred});}}><Star size={17} fill={sourceTask.isStarred?'#eab308':'none'}/></button></>}</div>
                       </div>
                       {isSubtaskExpanded && sourceTask && (
                         <SubtaskDrawer
@@ -1244,195 +1172,9 @@ export default function PremiumHomeDashboard({
                           {isDone || isCompleting ? <CheckCircle2 size={20} /> : <Circle size={20} />}
                         </button>
 
-                        <button type="button" aria-expanded={expandedMissionId === occ.taskId} onClick={() => setExpandedMissionId(expandedMissionId === occ.taskId ? null : occ.taskId)}
-                          style={{
-                            background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer',
-                            fontSize: '0.88rem',
-                            fontWeight: 600,
-                            color: isDone ? 'var(--text-muted)' : 'var(--text-primary)',
-                            textDecoration: isDone ? 'line-through' : 'none',
-                            overflowWrap: 'anywhere',
-                          }}
-                        >
-                          {occ.title}
-                        </button>
+                        <div style={{minWidth:0,flex:1}}><span style={{fontWeight:600,overflowWrap:'anywhere'}}>{occ.title}</span>{occ.startTime && <div style={{fontSize:'0.75rem',color:'var(--text-secondary)',marginTop:5}}><Clock size={12}/> {formatTime(occ.startTime)} {Boolean(sourceTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && '↻'}</div>}</div>
                       </div>
-
-                      {/* Right: Badges & Actions */}
-                      {expandedMissionId !== occ.taskId && <div className="mission-actions">
-                        {occ.startTime && <span className="badge"><Clock size={11} /> {formatTime(occ.startTime)}</span>}
-                        {Boolean(occ.originalTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && <span className="badge">↻ Daily</span>}
-                        {sourceTask && getSubtaskProgress(sourceTask, selectedDate).total > 0 && <SubtaskTogglePill task={sourceTask} isExpanded={isSubtaskExpanded} onToggle={() => toggleSubtaskDrawer(occ.taskId)} targetDate={selectedDate} compact />}
-                        {(occ.priority === 'high' || occ.priority === 'critical') && <span className="badge" style={getPriorityBadgeStyle(occ.priority)}>{occ.priority}</span>}
-                        {!isDone && sourceTask && !sourceTask.isRoutine && (!sourceTask.recurring || sourceTask.recurring === 'none') && <button type="button" className="btn btn-secondary btn-xs" onClick={() => setFocusTask(sourceTask)}>Focus</button>}
-                        <button type="button" aria-label={`Actions for ${occ.title}`} onClick={(e) => {setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());setMissionMenuTask(sourceTask || null);}}>⋯</button>
-                      </div>}
-                      {expandedMissionId === occ.taskId && (
-                      <div className="mission-actions">
-                        {sourceTask && (
-                          <SubtaskTogglePill
-                            task={sourceTask}
-                            isExpanded={isSubtaskExpanded}
-                            onToggle={() => toggleSubtaskDrawer(occ.taskId)}
-                            targetDate={selectedDate}
-                          />
-                        )}
-                        {!isDone && occ.originalTask && (
-                          <button
-                            type="button"
-                            onClick={() => setFocusTask(occ.originalTask || null)}
-                            className="btn btn-secondary btn-xs"
-                            title="Launch Deep Work Focus Mode"
-                            aria-label={`Focus on ${occ.title}`}
-                            style={{ color: '#c084fc', borderColor: 'rgba(168, 85, 247, 0.3)', padding: '3px 7px' }}
-                          >
-                            <Target size={12} />
-                            <span>Focus</span>
-                          </button>
-                        )}
-                        {Boolean(occ.originalTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && (
-                          <>
-                            <span
-                              className="badge"
-                              style={{
-                                background: 'var(--accent-soft)',
-                                color: 'var(--accent)',
-                                border: '1px solid var(--accent-border)',
-                                gap: '3px',
-                              }}
-                            >
-                              <RotateCcw size={10} /> Routine
-                            </span>
-                            {occ.originalTask && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRoutineEditor({
-                                    mode: 'edit',
-                                    task: occ.originalTask,
-                                    title: occ.title,
-                                    startTime: occ.startTime || '',
-                                    lifeArea: occ.lifeArea || 'health',
-                                    notes: occ.notes || '',
-                                    isRoutineActive: occ.originalTask.isRoutineActive !== false,
-                                  })
-                                }
-                                title="Edit routine"
-                                aria-label={`Edit routine ${occ.title}`}
-                                style={{
-                                  background: 'none',
-                                  border: 'none',
-                                  padding: '3px',
-                                  color: 'var(--text-muted)',
-                                  cursor: 'pointer',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                }}
-                              >
-                                <Edit3 size={13} />
-                              </button>
-                            )}
-                          </>
-                        )}
-
-                        {overdueTaskIdSet.has(occ.taskId) && (
-                          <span className="badge badge-danger">
-                            Overdue
-                          </span>
-                        )}
-
-                        {occ.priority && (occ.priority === 'high' || occ.priority === 'critical') && (
-                          <span
-                            className="badge"
-                            style={{
-                              textTransform: 'capitalize',
-                              ...getPriorityBadgeStyle(occ.priority),
-                            }}
-                          >
-                            {occ.priority}
-                          </span>
-                        )}
-
-                        {occ.lifeArea && (
-                          <span
-                            className="badge"
-                            style={{
-                              textTransform: 'capitalize',
-                              background: cat.bg,
-                              color: cat.color,
-                              border: `1px solid ${cat.border}`,
-                            }}
-                          >
-                            {occ.lifeArea}
-                          </span>
-                        )}
-
-                        {occ.startTime && (
-                          <span
-                            className="tabular-nums"
-                            style={{
-                              fontSize: '0.72rem',
-                              fontFamily: 'var(--font-mono)',
-                              color: 'var(--text-secondary)',
-                              background: 'var(--bg-surface)',
-                              border: '1px solid var(--border)',
-                              padding: '2px 6px',
-                              borderRadius: 'var(--radius-sm)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                            }}
-                          >
-                            <Clock size={10} style={{ color: 'var(--accent)' }} />
-                            {formatTime(occ.startTime)}
-                          </span>
-                        )}
-
-                        {/* Set Time Trigger */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            setTimePickerAnchor(e.currentTarget);
-                            setTimePickerTask(occ);
-                          }}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: 'var(--text-muted)',
-                            cursor: 'pointer',
-                            padding: '4px',
-                            display: 'flex',
-                          }}
-                          title="Set Time"
-                          aria-label={`Set time for ${occ.title}`}
-                        >
-                          <Clock size={14} />
-                        </button>
-
-                        {/* Star Toggle */}
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (occ.originalTask) {
-                              await updateTask({
-                                ...occ.originalTask,
-                                isStarred: !occ.originalTask.isStarred,
-                              });
-                            }
-                          }}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            padding: '4px',
-                            color: occ.originalTask?.isStarred ? '#eab308' : 'var(--text-muted)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                          }}
-                        >
-                          <Star size={15} fill={occ.originalTask?.isStarred ? '#eab308' : 'none'} />
-                        </button>
-                      </div>
-                      )}
+                      <div className="mission-actions">{sourceTask && <><button type="button" aria-label={`Actions for ${occ.title}`} onClick={(e)=>{setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());setMissionMenuTask(sourceTask);}}><MoreVertical size={18}/></button><button type="button" aria-label={sourceTask.isStarred ? `Unstar ${occ.title}` : `Star ${occ.title}`} onClick={()=>void updateTask({...sourceTask,isStarred:!sourceTask.isStarred,starred:!sourceTask.isStarred})} style={{background:'none',border:0,color:sourceTask.isStarred?'#eab308':'var(--text-muted)',cursor:'pointer'}}><Star size={17} fill={sourceTask.isStarred?'#eab308':'none'}/></button></>}</div>
                       </div>
                       {isSubtaskExpanded && sourceTask && (
                         <SubtaskDrawer
@@ -2030,6 +1772,8 @@ export default function PremiumHomeDashboard({
           setMissionMenuTask(null);
           setMissionMenuAnchorRect(null);
         }}
+        onFocusTask={(t) => setFocusTask(t)}
+        onSubtasks={(t) => toggleSubtaskDrawer(t.id)}
         onEditTask={(t) => {
           if (t.isRoutine || (t.recurring && t.recurring !== 'none')) {
             setRoutineEditor({
