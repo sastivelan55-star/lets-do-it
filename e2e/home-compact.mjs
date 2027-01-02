@@ -25,9 +25,17 @@ try {
     await expect.poll(() => row.evaluate(el => {
       const [check, title, menu, star, time] = [...el.children].map(c => c.getBoundingClientRect());
       const icons = [...el.querySelectorAll('.mission-time svg')];
+      const panel = getComputedStyle(el.closest('.mission-panel'));
+      const available = parseFloat(panel.width) - parseFloat(panel.paddingLeft) - parseFloat(panel.paddingRight)
+        - parseFloat(panel.borderLeftWidth) - parseFloat(panel.borderRightWidth);
+      const inline = available >= 30 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      if ((innerWidth >= 1100 && !inline) || (innerWidth <= 375 && inline)) return false;
       return [title, menu, star].every(box => Math.abs(box.top - check.top) < 2)
         && menu.left >= title.right && star.left >= menu.right
-        && Math.abs(time.left - title.left) < 2 && time.top >= title.bottom
+        && (inline
+          ? time.left >= title.right && time.right <= menu.left
+            && Math.abs(time.top + time.height / 2 - menu.top - menu.height / 2) < 2
+          : Math.abs(time.left - title.left) < 2 && time.top >= title.bottom)
         && icons.length === 1 && icons.every(icon => Math.abs(icon.getBoundingClientRect().top + 7.5 - time.top - time.height / 2) < 2)
         && el.scrollWidth <= el.clientWidth + 1;
     })).toBe(true);

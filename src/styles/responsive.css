@@ -104,6 +104,18 @@
 
 .mission-row > button:hover { color: var(--accent); }
 
+@container missions (min-width: 30rem) {
+  .mission-row:has(> .mission-time) {
+    grid-template-columns: 32px minmax(0, 1fr) max-content 36px 36px;
+    align-items: center;
+  }
+
+  .mission-row > .mission-time {
+    grid-area: 1 / 3;
+    margin-inline: 8px;
+  }
+}
+
 @container missions (max-width: 22rem) {
   .mission-row > .mission-time { gap: 4px; padding-inline: 6px; font-size: 12px; }
 }
