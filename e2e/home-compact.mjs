@@ -12,6 +12,8 @@ try {
   await input.press('Enter');
   await expect(page.getByText('Home compact check', { exact: true }).first()).toBeVisible();
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Home', exact: true }).click();
+  const actions = page.getByRole('button', { name: 'Mission list actions' });
+  await actions.click();
   await page.getByText('+ Routine', { exact: true }).click();
   await page.getByPlaceholder('e.g., Morning Workout / DSA Practice').fill('wake up');
   await page.locator('input[type=time]:visible').fill('04:01');
@@ -26,9 +28,19 @@ try {
       return [title, menu, star].every(box => Math.abs(box.top - check.top) < 2)
         && menu.left >= title.right && star.left >= menu.right
         && Math.abs(time.left - title.left) < 2 && time.top >= title.bottom
-        && icons.length === 2 && icons.every(icon => Math.abs(icon.getBoundingClientRect().top + 7.5 - time.top - time.height / 2) < 2)
+        && icons.length === 1 && icons.every(icon => Math.abs(icon.getBoundingClientRect().top + 7.5 - time.top - time.height / 2) < 2)
         && el.scrollWidth <= el.clientWidth + 1;
     })).toBe(true);
+    await expect(page.locator('.mission-options')).toBeHidden();
+    await actions.click();
+    const options = page.locator('.mission-options');
+    await expect(options.getByText('AI Focus')).toBeVisible();
+    await expect(options.getByText('Recycle Bin')).toBeVisible();
+    await options.locator('select').selectOption('title_asc');
+    await expect(page.locator('.mission-name').first()).toHaveText('Home compact check');
+    await actions.click();
+    await page.keyboard.press('Escape');
+    await expect(options).toBeHidden();
     const menu = page.getByRole('button', { name: 'Actions for Home compact check' });
     await expect(menu).toBeVisible();
     await menu.click();

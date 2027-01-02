@@ -108,40 +108,54 @@
   .mission-row > .mission-time { gap: 4px; padding-inline: 6px; font-size: 12px; }
 }
 
-.mission-toolbar {
+.mission-heading {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  flex-wrap: wrap;
+  justify-content: space-between;
   position: relative;
-  max-width: 100%;
+  margin-bottom: 8px;
 }
 
-.mission-toolbar > div:has(> [aria-haspopup="menu"]) {
-  position: static;
+.mission-heading h3 { margin: 0; font-size: var(--text-base); }
+
+.mission-options {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 0;
+  width: min(100%, 17rem);
+  max-height: 48dvh;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 18%);
 }
 
-.mission-toolbar [role="menu"] {
-  max-width: 100%;
-  max-height: min(22rem, 48dvh);
-  overflow-y: auto;
+.mission-options > .btn, .mission-options label {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
 }
 
-.mission-toolbar button, .mission-panel .btn, .task-manager-controls :is(button, select) {
+.mission-options select {
+  min-width: 0;
+  color: var(--text-primary);
+  background: var(--bg-surface-2);
+  padding: 6px;
+  border-radius: 6px;
+}
+
+.mission-panel .btn, .task-manager-controls :is(button, select) {
   min-height: 32px;
   align-items: center;
   justify-content: center;
-}
-
-@container missions (max-width: 49rem) {
-  .mission-toolbar button[aria-haspopup="menu"] > .truncate { display: none; }
-}
-
-@container missions (max-width: 32rem) {
-  .mission-toolbar { width: 100%; gap: 6px; }
-  .mission-toolbar > button, .mission-toolbar > div { flex: 1 0 auto; }
-  .mission-toolbar button[aria-haspopup="menu"] { width: 100%; }
 }
 
 @container workspace (max-width: 64rem) {

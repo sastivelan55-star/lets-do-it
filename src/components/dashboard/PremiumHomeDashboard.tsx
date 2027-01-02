@@ -11,9 +11,9 @@ import {
   executeBulkComplete,
   undoBulkComplete,
 } from '../../utils/bulkCompleteUtils';
-import SortButton from '../ui/SortButton';
 import {
   TASK_SORT_OPTIONS,
+  sortTasks,
   loadSortPreference,
   saveSortPreference,
   type TaskSortOption,
@@ -37,7 +37,6 @@ import {
   MoreVertical,
   Timer,
   X,
-  Repeat,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
 import {
@@ -162,15 +161,29 @@ export default function PremiumHomeDashboard({
   const [bulkLoading, setBulkLoading] = useState(false);
   const [lastBulkCompleted, setLastBulkCompleted] = useState<typeof eligiblePendingOccurrences>([]);
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
-  const recycleBtnRef = React.useRef<HTMLButtonElement | null>(null);
+  const actionsButton = React.useRef<HTMLButtonElement>(null);
+  const actionsPanel = React.useRef<HTMLDivElement>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const dismiss = (event: Event) => {
+      if (!actionsPanel.current?.contains(event.target as Node)) setActionsOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [actionsOpen]);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
-  const [missionsSortBy, setMissionsSortBy] = useState<TaskSortOption>(() =>
-    loadSortPreference('dashboard_missions', 'created_desc', TASK_SORT_OPTIONS.map((o) => o.value))
+  const [missionsSortBy, setMissionsSortBy] = useState<TaskSortOption | 'manual'>(() =>
+    loadSortPreference('dashboard_missions', 'manual', ['manual', ...TASK_SORT_OPTIONS.map((o) => o.value)])
   );
-  const handleMissionsSortChange = (next: TaskSortOption) => {
+  const handleMissionsSortChange = useCallback((next: TaskSortOption | 'manual') => {
     setMissionsSortBy(next);
     saveSortPreference('dashboard_missions', next);
-  };
+  }, []);
 
   const handleConfirmBulkComplete = async () => {
     if (bulkLoading || eligiblePendingOccurrences.length === 0) return;
@@ -378,11 +391,13 @@ export default function PremiumHomeDashboard({
         : missionsFilter === 'pending'
           ? allMissions.filter((o) => !o.isCompleted)
           : allMissions;
-    // Active missions always lead with newest first; completed work settles
-    // beneath them in most-recently-completed order.
-    const active = matching
-      .filter((o) => !o.isCompleted)
-      .sort((a, b) => (b.originalTask?.createdAt || '').localeCompare(a.originalTask?.createdAt || ''));
+    const pending = matching.filter((o) => !o.isCompleted);
+    const active = missionsSortBy === 'manual'
+      ? pending.sort((a, b) =>
+          (a.originalTask?.order ?? Infinity) - (b.originalTask?.order ?? Infinity) ||
+          (b.originalTask?.createdAt || '').localeCompare(a.originalTask?.createdAt || ''))
+      : sortTasks(pending.map(occ => ({ ...occ.originalTask, title: occ.title, occ })), missionsSortBy)
+          .map(item => item.occ);
     const completed = matching
       .filter((o) => o.isCompleted)
       .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
@@ -420,8 +435,9 @@ export default function PremiumHomeDashboard({
     const next = [...active];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
+    handleMissionsSortChange('manual');
     await reorderTasks(next.map((mission, index) => ({ id: mission.taskId, orderIndex: index, order: index })));
-  }, [filteredMissions, reorderTasks]);
+  }, [filteredMissions, reorderTasks, handleMissionsSortChange]);
 
   const moveMissionByKeyboard = (missionId: string, direction: -1 | 1) => {
     const active = filteredMissions.filter((mission) => !mission.isCompleted && mission.originalTask);
@@ -776,221 +792,171 @@ export default function PremiumHomeDashboard({
         {/* ─── LEFT COLUMN: ONLY TODAY'S MISSIONS ───────────────────────────── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <div className="mission-panel" style={glassCardStyle}>
-            {/* Header */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 'var(--space-2)',
-                marginBottom: 'var(--space-4)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2-5)' }}>
-                <div
-                  style={{
-                    width: '32px',
-                    height: '32px',
-                    flexShrink: 0,
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--success-soft)',
-                    border: '1px solid var(--success-border)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--success)',
-                  }}
-                >
-                  <CheckCircle2 size={17} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                    <span>Today&apos;s Missions</span>
-                    {allMissions.length > 0 && (
-                      <span className="badge tabular-nums">
-                        {allMissions.filter((m) => m.isCompleted).length}/{allMissions.length} done
-                      </span>
-                    )}
-                    {onOpenQuickCapture && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-xs"
-                        onClick={onOpenQuickCapture}
-                        style={{ color: 'var(--accent)', borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}
-                        title="Quick Capture New Task (Ctrl + K)"
-                      >
-                        <Plus size={13} />
-                        <span>Add Task</span>
-                      </button>
-                    )}
+            <div className="mission-heading" ref={actionsPanel} onKeyDown={event => {
+              if (actionsOpen && event.key === 'Escape') {
+                setActionsOpen(false);
+                actionsButton.current?.focus();
+              }
+            }}>
+              <h3>Today&apos;s Missions</h3>
+              <button type="button" ref={actionsButton} aria-label="Mission list actions"
+                aria-expanded={actionsOpen} className="btn btn-ghost btn-icon"
+                onClick={() => setActionsOpen(open => !open)}>
+                <MoreVertical size={20} />
+              </button>
+              {actionsOpen && (
+                <div className="mission-options" role="group" aria-label="Mission options"
+                  onClick={event => {
+                    if ((event.target as Element).closest('button')) setActionsOpen(false);
+                  }}>
+                  {onOpenQuickCapture && (
                     <button
                       type="button"
-                      className="btn btn-secondary btn-xs"
-                      onClick={() =>
-                        setRoutineEditor({
-                          mode: 'add',
-                          title: '',
-                          startTime: '',
-                          lifeArea: 'health',
-                          notes: '',
-                          isRoutineActive: true,
-                        })
-                      }
-                      title="Add Daily Routine (Resets automatically each day)"
+                      className="btn btn-ghost btn-sm"
+                      onClick={onOpenQuickCapture}
+                      title="Quick Capture New Task (Ctrl + K)"
                     >
-                      <RotateCcw size={12} />
-                      <span>+ Routine</span>
+                      <Plus size={13} />
+                      <span>Add Task</span>
                     </button>
-                  </h3>
-                </div>
-              </div>
-
-              <div className="mission-toolbar">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  disabled={aiFocusLoading}
-                  onClick={async () => {
-                    setAiFocusLoading(true);
-                    setAiFocusError(null);
-                    const pendingList = filteredMissions
-                      .filter((m) => !m.isCompleted)
-                      .map((m, i) => {
-                        const rawTask = tasks.find((t) => t.id === m.taskId);
-                        const isRoutine = Boolean(rawTask?.isRoutine || (rawTask?.recurring && rawTask.recurring !== 'none'));
-                        return `${i + 1}. ${m.title} [priority: ${m.priority || 'medium'}, area: ${m.lifeArea}${m.startTime ? `, at ${m.startTime}` : ''}${isRoutine ? ', routine' : ''}]`;
-                      });
-                    if (pendingList.length === 0) {
-                      setAiFocusText('All of today’s missions are completed. Use the free block to review tomorrow’s roadmap or unwind.');
-                      setAiFocusLoading(false);
-                      return;
-                    }
-                    const res = await runAiPrompt(
-                      `Here are my pending missions and routines for today (${selectedDate}):\n${pendingList.join('\n')}\n\nPick the TOP 3 priorities to tackle first, recommend the best execution order with a quick reason for each, and keep the reply concise (bullet list, under 120 words).`,
-                      'You are an executive productivity coach inside Life OS. Be direct, practical, and reference the user’s actual task titles.',
-                      {
-                        provider: settings.aiSettings?.provider || 'gemini',
-                        model: settings.aiSettings?.model,
-                      }
-                    );
-                    setAiFocusLoading(false);
-                    if (res.success && res.text) {
-                      setAiFocusText(res.text);
-                    } else {
-                      setAiFocusError(res.error || 'Unable to generate AI Focus.');
-                    }
-                  }}
-                  title="Analyze today's tasks & routines with AI to highlight top 3 priorities"
-                  style={{
-                    color: 'var(--accent)',
-                    borderColor: 'var(--accent-border)',
-                    background: 'var(--accent-soft)',
-                    cursor: aiFocusLoading ? 'wait' : 'pointer',
-                  }}
-                >
-                  <Sparkles size={12} className={aiFocusLoading ? 'animate-spin' : ''} />
-                  <span>{aiFocusLoading ? 'Analyzing…' : 'AI Focus'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  disabled={eligiblePendingOccurrences.length === 0 || bulkLoading}
-                  onClick={() => setBulkConfirmOpen(true)}
-                  title={
-                    eligiblePendingOccurrences.length === 0
-                      ? 'No pending tasks to complete'
-                      : `Complete all ${eligiblePendingOccurrences.length} pending tasks`
-                  }
-                  style={{
-                    color: eligiblePendingOccurrences.length > 0 ? '#34d399' : 'var(--text-muted)',
-                    borderColor:
-                      eligiblePendingOccurrences.length > 0
-                        ? 'rgba(16, 185, 129, 0.35)'
-                        : 'var(--border)',
-                    background:
-                      eligiblePendingOccurrences.length > 0
-                        ? 'rgba(16, 185, 129, 0.12)'
-                        : 'transparent',
-                    opacity: eligiblePendingOccurrences.length === 0 ? 0.5 : 1,
-                    cursor:
-                      eligiblePendingOccurrences.length === 0 || bulkLoading
-                        ? 'not-allowed'
-                        : 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <CheckCheck size={12} />
-                  <span>
-                    {bulkLoading
-                      ? 'Completing…'
-                      : `Complete All (${eligiblePendingOccurrences.length})`}
-                  </span>
-                </button>
-                {lastBulkCompleted.length > 0 && (
+                  )}
                   <button
                     type="button"
-                    className="btn btn-secondary btn-xs"
-                    disabled={bulkLoading}
-                    onClick={handleUndoBulkComplete}
-                    title="Undo last bulk completion"
-                    style={{
-                      color: '#fbbf24',
-                      borderColor: 'rgba(251, 191, 36, 0.35)',
-                      background: 'rgba(251, 191, 36, 0.12)',
-                    }}
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      setRoutineEditor({
+                        mode: 'add',
+                        title: '',
+                        startTime: '',
+                        lifeArea: 'health',
+                        notes: '',
+                        isRoutineActive: true,
+                      })
+                    }
+                    title="Add Daily Routine (Resets automatically each day)"
                   >
                     <RotateCcw size={12} />
-                    <span>Undo ({lastBulkCompleted.length})</span>
+                    <span>+ Routine</span>
                   </button>
-                )}
-                <SortButton
-                  value={missionsSortBy}
-                  options={TASK_SORT_OPTIONS}
-                  onChange={handleMissionsSortChange}
-                />
-                <button
-                  ref={recycleBtnRef}
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  aria-haspopup="dialog"
-                  aria-expanded={isRecycleBinOpen}
-                  onClick={() => setIsRecycleBinOpen((prev) => !prev)}
-                  title="Inspect or restore completed/deleted tasks"
-                >
-                  <Trash2 size={12} style={{ color: 'var(--danger)' }} />
-                  <span>Recycle Bin</span>
-                  <span
-                    className="tabular-nums"
-                    style={{
-                      fontSize: '0.68rem',
-                      padding: '0 6px',
-                      borderRadius: 'var(--radius-full)',
-                      background: 'var(--danger-soft)',
-                      color: 'var(--danger)',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {deletedTasks.length}
-                  </span>
-                </button>
-                {onNavigateSection && (
                   <button
                     type="button"
-                    className="btn btn-secondary btn-xs"
-                    onClick={() => onNavigateSection('focus')}
-                    title="Open Focus Timer & Yearly Streak Calendar"
-                    style={{
-                      color: '#22d3ee',
-                      borderColor: 'rgba(34, 211, 238, 0.35)',
-                      background: 'rgba(34, 211, 238, 0.1)',
+                    className="btn btn-ghost btn-sm"
+                    disabled={aiFocusLoading}
+                    onClick={async () => {
+                      setAiFocusLoading(true);
+                      setAiFocusError(null);
+                      const pendingList = filteredMissions
+                        .filter((m) => !m.isCompleted)
+                        .map((m, i) => {
+                          const rawTask = tasks.find((t) => t.id === m.taskId);
+                          const isRoutine = Boolean(rawTask?.isRoutine || (rawTask?.recurring && rawTask.recurring !== 'none'));
+                          return `${i + 1}. ${m.title} [priority: ${m.priority || 'medium'}, area: ${m.lifeArea}${m.startTime ? `, at ${m.startTime}` : ''}${isRoutine ? ', routine' : ''}]`;
+                        });
+                      if (pendingList.length === 0) {
+                        setAiFocusText('All of today’s missions are completed. Use the free block to review tomorrow’s roadmap or unwind.');
+                        setAiFocusLoading(false);
+                        return;
+                      }
+                      const res = await runAiPrompt(
+                        `Here are my pending missions and routines for today (${selectedDate}):\n${pendingList.join('\n')}\n\nPick the TOP 3 priorities to tackle first, recommend the best execution order with a quick reason for each, and keep the reply concise (bullet list, under 120 words).`,
+                        'You are an executive productivity coach inside Life OS. Be direct, practical, and reference the user’s actual task titles.',
+                        {
+                          provider: settings.aiSettings?.provider || 'gemini',
+                          model: settings.aiSettings?.model,
+                        }
+                      );
+                      setAiFocusLoading(false);
+                      if (res.success && res.text) {
+                        setAiFocusText(res.text);
+                      } else {
+                        setAiFocusError(res.error || 'Unable to generate AI Focus.');
+                      }
                     }}
+                    title="Analyze today's tasks & routines with AI to highlight top 3 priorities"
                   >
-                    <Timer size={12} />
-                    <span>Focus Timer</span>
+                    <Sparkles size={12} className={aiFocusLoading ? 'animate-spin' : ''} />
+                    <span>{aiFocusLoading ? 'Analyzing…' : 'AI Focus'}</span>
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={eligiblePendingOccurrences.length === 0 || bulkLoading}
+                    onClick={() => setBulkConfirmOpen(true)}
+                    title={
+                      eligiblePendingOccurrences.length === 0
+                        ? 'No pending tasks to complete'
+                        : `Complete all ${eligiblePendingOccurrences.length} pending tasks`
+                    }
+                  >
+                    <CheckCheck size={12} />
+                    <span>
+                      {bulkLoading
+                        ? 'Completing…'
+                        : `Complete All (${eligiblePendingOccurrences.length})`}
+                    </span>
+                  </button>
+                  {lastBulkCompleted.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={bulkLoading}
+                      onClick={handleUndoBulkComplete}
+                      title="Undo last bulk completion"
+                    >
+                      <RotateCcw size={12} />
+                      <span>Undo ({lastBulkCompleted.length})</span>
+                    </button>
+                  )}
+                  <label>
+                    Sort
+                    <select value={missionsSortBy} onChange={event => {
+                      handleMissionsSortChange(event.target.value as TaskSortOption | 'manual');
+                      setActionsOpen(false);
+                      actionsButton.current?.focus();
+                    }}>
+                      <option value="manual">Manual</option>
+                      {TASK_SORT_OPTIONS.map(option => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-haspopup="dialog"
+                    aria-expanded={isRecycleBinOpen}
+                    onClick={() => setIsRecycleBinOpen((prev) => !prev)}
+                    title="Inspect or restore completed/deleted tasks"
+                  >
+                    <Trash2 size={12} style={{ color: 'var(--danger)' }} />
+                    <span>Recycle Bin</span>
+                    <span
+                      className="tabular-nums"
+                      style={{
+                        fontSize: '0.68rem',
+                        padding: '0 6px',
+                        borderRadius: 'var(--radius-full)',
+                        background: 'var(--danger-soft)',
+                        color: 'var(--danger)',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {deletedTasks.length}
+                    </span>
+                  </button>
+                  {onNavigateSection && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onNavigateSection('focus')}
+                      title="Open Focus Timer & Yearly Streak Calendar"
+                    >
+                      <Timer size={12} />
+                      <span>Focus Timer</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* AI Focus Top-3 Priority Panel */}
@@ -1150,7 +1116,6 @@ export default function PremiumHomeDashboard({
                           <button type="button" className="mission-time" onClick={() => setTimePickerTask(occ)}>
                             <Clock size={15} />
                             {day === today() ? 'Today' : format(parseISO(day), 'MMM d')}, {formatTime(occ.startTime)}
-                            {repeats && <Repeat size={15} aria-label="Recurring" />}
                           </button>
                         )}
                       </div>
@@ -1797,7 +1762,7 @@ export default function PremiumHomeDashboard({
       />
       <RecycleBinPopover
         isOpen={isRecycleBinOpen}
-        anchorRef={recycleBtnRef}
+        anchorRef={actionsButton}
         deletedTasks={deletedTasks}
         onClose={() => setIsRecycleBinOpen(false)}
         onRestore={(id) => restoreTask(id, { revertCompletion: true })}
