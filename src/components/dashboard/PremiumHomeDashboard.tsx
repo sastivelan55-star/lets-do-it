@@ -37,7 +37,7 @@ import {
   MoreVertical,
   Timer,
   X,
-  GripVertical,
+  Repeat,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
 import {
@@ -98,7 +98,6 @@ export default function PremiumHomeDashboard({
     emptyRecycleBin,
   } = useApp();
 
-  const isLight = settings.theme === 'light' || settings.appearance?.theme === 'light';
 
   const glassCardStyle: React.CSSProperties = useMemo(() => ({
     background: 'var(--bg-surface)',
@@ -137,9 +136,6 @@ export default function PremiumHomeDashboard({
   } | null>(null);
 
   useEscapeKey(Boolean(routineEditor), () => setRoutineEditor(null));
-  const [isMobileView, setIsMobileView] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
-  );
   const [missionMenuTask, setMissionMenuTask] = useState<Task | null>(null);
   const [missionMenuAnchorRect, setMissionMenuAnchorRect] = useState<DOMRect | null>(null);
   const [editingMissionTask, setEditingMissionTask] = useState<Task | null>(null);
@@ -155,13 +151,6 @@ export default function PremiumHomeDashboard({
     });
   }, []);
 
-  useEffect(() => {
-    const mobileMedia = window.matchMedia('(max-width: 767px)');
-    const apply = () => setIsMobileView(mobileMedia.matches);
-    apply();
-    mobileMedia.addEventListener('change', apply);
-    return () => mobileMedia.removeEventListener('change', apply);
-  }, []);
 
   // Daily Execution engine hook for the selected date
   const { occurrences, toggleCompletion, completions } = useDailyExecution(selectedDate);
@@ -1054,69 +1043,22 @@ export default function PremiumHomeDashboard({
                   const sourceTask = occ.originalTask || tasks.find((t) => t.id === occ.taskId);
                   const isSubtaskExpanded = expandedSubtaskIds.has(occ.taskId);
 
-                  if (isMobileView) {
-                    return (
-                      <div key={occ.taskId} style={{ display: 'flex', flexDirection: 'column', gap: '4px', order: isDone ? 2 : 0, borderTop: dropBeforeMissionId === occ.taskId ? '2px solid #22d3ee' : undefined, opacity: draggedMissionId === occ.taskId ? 0.45 : 1 }}
-                        onDragOver={(event) => { if (!isDone) { event.preventDefault(); setDropBeforeMissionId(occ.taskId); } }}
-                        onDrop={(event) => { event.preventDefault(); if (draggedMissionId) void moveMission(draggedMissionId, occ.taskId); setDraggedMissionId(null); setDropBeforeMissionId(null); }}>
-                      <div
-                        className={`mobile-task-card${isDone ? ' is-completed' : ''}${isLight ? ' is-light' : ''}`}
-                        style={{
-                          opacity: isCompleting ? 0 : 1,
-                          transform: isCompleting ? 'translateX(16px) scale(0.98)' : 'translateX(0) scale(1)',
-                          transition: 'all 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
-                        }}
-                        onClick={() => {
-                          if (!sourceTask) return;
-                          if (sourceTask.isRoutine || (sourceTask.recurring && sourceTask.recurring !== 'none')) {
-                            setRoutineEditor({
-                              mode: 'edit',
-                              task: sourceTask,
-                              title: sourceTask.title,
-                              startTime: sourceTask.startTime || '',
-                              lifeArea: sourceTask.lifeArea || 'health',
-                              notes: sourceTask.notes || '',
-                              isRoutineActive: sourceTask.isRoutineActive !== false,
-                            });
-                          } else {
-                            setEditingMissionTask(sourceTask);
-                          }
-                        }}
-                      >
-                        {!isDone && (
-                          <button type="button" draggable aria-label={`Reorder ${occ.title}`} title="Drag to reorder. Alt + Arrow keys also work."
-                            onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; setDraggedMissionId(occ.taskId); }} onDragEnd={() => { setDraggedMissionId(null); setDropBeforeMissionId(null); }}
-                            onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, -1); } if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, 1); } }}
-                            style={{ border: 0, background: 'transparent', color: 'var(--text-muted)', cursor: 'grab', padding: 2, display: 'flex' }}><GripVertical size={15} /></button>
-                        )}
-                        <button
-                          type="button"
-                          className="mobile-task-check-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleCompleteMission(occ.taskId, isDone);
-                          }}
-                          aria-label={isDone ? `Mark "${occ.title}" incomplete` : `Mark "${occ.title}" complete`}
-                        >
-                          <span className={`mobile-task-checkbox${isDone || isCompleting ? ' checked' : ''}`}>
-                            {(isDone || isCompleting) && <Check size={12} strokeWidth={3} color="#ffffff" />}
-                          </span>
-                        </button>
-
-                        <span className="mobile-task-title">{occ.title}{occ.startTime && <small style={{display:'block',color:'var(--text-secondary)',marginTop:4}}><Clock size={12}/> {formatTime(occ.startTime)} {Boolean(sourceTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && '↻'}</small>}</span>
-                        <div className="mobile-task-trailing">{sourceTask && <><button type="button" className="mobile-task-menu-btn" aria-label={`Actions for ${occ.title}`} onClick={(e)=>{e.stopPropagation();setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());setMissionMenuTask(sourceTask);}}><MoreVertical size={18}/></button><button type="button" className="mobile-task-menu-btn" aria-label={sourceTask.isStarred ? `Unstar ${occ.title}` : `Star ${occ.title}`} onClick={(e)=>{e.stopPropagation();void updateTask({...sourceTask,isStarred:!sourceTask.isStarred,starred:!sourceTask.isStarred});}}><Star size={17} fill={sourceTask.isStarred?'#eab308':'none'}/></button></>}</div>
-                      </div>
-                      {isSubtaskExpanded && sourceTask && (
-                        <SubtaskDrawer
-                          task={sourceTask}
-                          onUpdateTask={updateTask}
-                          targetDate={selectedDate}
-                          flush
-                        />
-                      )}
-                      </div>
-                    );
-                  }
+                  const repeats = Boolean(sourceTask?.isRoutine || (occ.recurring && occ.recurring !== 'none'));
+                  const day = repeats ? selectedDate :
+                    (sourceTask?.scheduledDate || sourceTask?.targetDate || sourceTask?.dueDate || selectedDate).slice(0, 10);
+                  const editMission = () => {
+                    if (!sourceTask) return;
+                    if (!repeats) return setEditingMissionTask(sourceTask);
+                    setRoutineEditor({
+                      mode: 'edit',
+                      task: sourceTask,
+                      title: sourceTask.title,
+                      startTime: sourceTask.startTime || '',
+                      lifeArea: sourceTask.lifeArea || 'health',
+                      notes: sourceTask.notes || '',
+                      isRoutineActive: sourceTask.isRoutineActive !== false,
+                    });
+                  };
 
                   return (
                     <div
@@ -1144,14 +1086,6 @@ export default function PremiumHomeDashboard({
                       onDrop={(event) => { event.preventDefault(); if (draggedMissionId) void moveMission(draggedMissionId, occ.taskId); setDraggedMissionId(null); setDropBeforeMissionId(null); }}
                     >
                       <div className="mission-row">
-                      {/* Left: Checkbox + Title */}
-                      <div className="mission-summary">
-                        {!isDone && (
-                          <button type="button" draggable aria-label={`Reorder ${occ.title}`} title="Drag to reorder. Alt + Arrow keys also work."
-                            onClick={(event) => event.stopPropagation()} onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = 'move'; setDraggedMissionId(occ.taskId); }} onDragEnd={() => { setDraggedMissionId(null); setDropBeforeMissionId(null); }}
-                            onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, -1); } if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); moveMissionByKeyboard(occ.taskId, 1); } }}
-                            style={{ border: 0, background: 'transparent', color: 'var(--text-muted)', cursor: 'grab', padding: 2, display: 'flex', flexShrink: 0 }}><GripVertical size={16} /></button>
-                        )}
                         <button
                           type="button"
                           onClick={() => handleCompleteMission(occ.taskId, isDone)}
@@ -1172,9 +1106,53 @@ export default function PremiumHomeDashboard({
                           {isDone || isCompleting ? <CheckCircle2 size={20} /> : <Circle size={20} />}
                         </button>
 
-                        <div style={{minWidth:0,flex:1}}><span style={{fontWeight:600,overflowWrap:'anywhere'}}>{occ.title}</span>{occ.startTime && <div style={{fontSize:'0.75rem',color:'var(--text-secondary)',marginTop:5}}><Clock size={12}/> {formatTime(occ.startTime)} {Boolean(sourceTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && '↻'}</div>}</div>
-                      </div>
-                      <div className="mission-actions">{sourceTask && <><button type="button" aria-label={`Actions for ${occ.title}`} onClick={(e)=>{setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());setMissionMenuTask(sourceTask);}}><MoreVertical size={18}/></button><button type="button" aria-label={sourceTask.isStarred ? `Unstar ${occ.title}` : `Star ${occ.title}`} onClick={()=>void updateTask({...sourceTask,isStarred:!sourceTask.isStarred,starred:!sourceTask.isStarred})} style={{background:'none',border:0,color:sourceTask.isStarred?'#eab308':'var(--text-muted)',cursor:'pointer'}}><Star size={17} fill={sourceTask.isStarred?'#eab308':'none'}/></button></>}</div>
+                        <button
+                          type="button"
+                          className="mission-name"
+                          onClick={editMission}
+                          draggable={!isDone}
+                          title={isDone ? 'Edit task' : 'Click to edit, drag or use Alt + Arrow keys to reorder'}
+                          onDragStart={(event) => {
+                            event.dataTransfer.effectAllowed = 'move';
+                            setDraggedMissionId(occ.taskId);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedMissionId(null);
+                            setDropBeforeMissionId(null);
+                          }}
+                          onKeyDown={(event) => {
+                            if (isDone || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                            event.preventDefault();
+                            moveMissionByKeyboard(occ.taskId, event.key === 'ArrowUp' ? -1 : 1);
+                          }}
+                        >
+                          {occ.title}
+                        </button>
+                        {sourceTask && (
+                          <>
+                            <button type="button" aria-label={`Actions for ${occ.title}`}
+                              onClick={(event) => {
+                                setMissionMenuAnchorRect(event.currentTarget.getBoundingClientRect());
+                                setMissionMenuTask(sourceTask);
+                              }}>
+                              <MoreVertical size={20} />
+                            </button>
+                            <button type="button" aria-label={`${sourceTask.isStarred ? 'Unstar' : 'Star'} ${occ.title}`}
+                              onClick={() => void updateTask({
+                                ...sourceTask, isStarred: !sourceTask.isStarred, starred: !sourceTask.isStarred,
+                              })}>
+                              <Star size={19} color={sourceTask.isStarred ? '#eab308' : 'currentColor'}
+                                fill={sourceTask.isStarred ? '#eab308' : 'none'} />
+                            </button>
+                          </>
+                        )}
+                        {occ.startTime && (
+                          <button type="button" className="mission-time" onClick={() => setTimePickerTask(occ)}>
+                            <Clock size={15} />
+                            {day === today() ? 'Today' : format(parseISO(day), 'MMM d')}, {formatTime(occ.startTime)}
+                            {repeats && <Repeat size={15} aria-label="Recurring" />}
+                          </button>
+                        )}
                       </div>
                       {isSubtaskExpanded && sourceTask && (
                         <SubtaskDrawer

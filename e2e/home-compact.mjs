@@ -12,8 +12,23 @@ try {
   await input.press('Enter');
   await expect(page.getByText('Home compact check', { exact: true }).first()).toBeVisible();
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Home', exact: true }).click();
-  for (const width of [1366, 375, 320]) {
+  await page.getByText('+ Routine', { exact: true }).click();
+  await page.getByPlaceholder('e.g., Morning Workout / DSA Practice').fill('wake up');
+  await page.locator('input[type=time]:visible').fill('04:01');
+  await page.getByRole('button', { name: 'Add Routine', exact: true }).click();
+  const row = page.locator('.mission-row').filter({ hasText: 'wake up' });
+  await expect(row.locator('.mission-time')).toHaveText(/Today, 4:01 AM/);
+  for (const width of [1366, 1100, 768, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => row.evaluate(el => {
+      const [check, title, menu, star, time] = [...el.children].map(c => c.getBoundingClientRect());
+      const icons = [...el.querySelectorAll('.mission-time svg')];
+      return [title, menu, star].every(box => Math.abs(box.top - check.top) < 2)
+        && menu.left >= title.right && star.left >= menu.right
+        && Math.abs(time.left - title.left) < 2 && time.top >= title.bottom
+        && icons.length === 2 && icons.every(icon => Math.abs(icon.getBoundingClientRect().top + 7.5 - time.top - time.height / 2) < 2)
+        && el.scrollWidth <= el.clientWidth + 1;
+    })).toBe(true);
     const menu = page.getByRole('button', { name: 'Actions for Home compact check' });
     await expect(menu).toBeVisible();
     await menu.click();
