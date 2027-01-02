@@ -69,6 +69,7 @@ import MobileTaskActionMenu from '../tasks/MobileTaskActionMenu';
 import { getCompactCategoryIcon } from '../tasks/taskCategoryIcon';
 import TaskEditModal from '../taskBuilder/TaskEditModal';
 import SubtaskDrawer, { SubtaskTogglePill } from '../tasks/SubtaskDrawer';
+import { getSubtaskProgress } from '../../utils/subtaskUtils';
 
 // ─── Theme & Styling Constants ───────────────────────────────────────────────
 
@@ -193,6 +194,7 @@ export default function PremiumHomeDashboard({
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
   const recycleBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
+  const [expandedMissionId, setExpandedMissionId] = useState<string | null>(null);
   const [missionsSortBy, setMissionsSortBy] = useState<TaskSortOption>(() =>
     loadSortPreference('dashboard_missions', 'created_desc', TASK_SORT_OPTIONS.map((o) => o.value))
   );
@@ -1242,8 +1244,9 @@ export default function PremiumHomeDashboard({
                           {isDone || isCompleting ? <CheckCircle2 size={20} /> : <Circle size={20} />}
                         </button>
 
-                        <span
+                        <button type="button" aria-expanded={expandedMissionId === occ.taskId} onClick={() => setExpandedMissionId(expandedMissionId === occ.taskId ? null : occ.taskId)}
                           style={{
+                            background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer',
                             fontSize: '0.88rem',
                             fontWeight: 600,
                             color: isDone ? 'var(--text-muted)' : 'var(--text-primary)',
@@ -1252,10 +1255,19 @@ export default function PremiumHomeDashboard({
                           }}
                         >
                           {occ.title}
-                        </span>
+                        </button>
                       </div>
 
                       {/* Right: Badges & Actions */}
+                      {expandedMissionId !== occ.taskId && <div className="mission-actions">
+                        {occ.startTime && <span className="badge"><Clock size={11} /> {formatTime(occ.startTime)}</span>}
+                        {Boolean(occ.originalTask?.isRoutine || (occ.recurring && occ.recurring !== 'none')) && <span className="badge">↻ Daily</span>}
+                        {sourceTask && getSubtaskProgress(sourceTask, selectedDate).total > 0 && <SubtaskTogglePill task={sourceTask} isExpanded={isSubtaskExpanded} onToggle={() => toggleSubtaskDrawer(occ.taskId)} targetDate={selectedDate} compact />}
+                        {(occ.priority === 'high' || occ.priority === 'critical') && <span className="badge" style={getPriorityBadgeStyle(occ.priority)}>{occ.priority}</span>}
+                        {!isDone && sourceTask && !sourceTask.isRoutine && (!sourceTask.recurring || sourceTask.recurring === 'none') && <button type="button" className="btn btn-secondary btn-xs" onClick={() => setFocusTask(sourceTask)}>Focus</button>}
+                        <button type="button" aria-label={`Actions for ${occ.title}`} onClick={(e) => {setMissionMenuAnchorRect(e.currentTarget.getBoundingClientRect());setMissionMenuTask(sourceTask || null);}}>⋯</button>
+                      </div>}
+                      {expandedMissionId === occ.taskId && (
                       <div className="mission-actions">
                         {sourceTask && (
                           <SubtaskTogglePill
@@ -1420,6 +1432,7 @@ export default function PremiumHomeDashboard({
                           <Star size={15} fill={occ.originalTask?.isStarred ? '#eab308' : 'none'} />
                         </button>
                       </div>
+                      )}
                       </div>
                       {isSubtaskExpanded && sourceTask && (
                         <SubtaskDrawer

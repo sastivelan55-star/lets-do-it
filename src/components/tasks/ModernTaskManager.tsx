@@ -33,6 +33,7 @@ import DailyRecurrenceToggle from '../common/DailyRecurrenceToggle';
 import MobileTaskActionMenu from './MobileTaskActionMenu';
 import { getCompactCategoryIcon } from './taskCategoryIcon';
 import SubtaskDrawer, { SubtaskTogglePill } from './SubtaskDrawer';
+import { getSubtaskProgress } from '../../utils/subtaskUtils';
 import { isTaskStarred } from '../../utils/taskListUtils';
 import { splitTasksIntoSections } from '../../utils/taskSections';
 
@@ -122,6 +123,7 @@ export default function ModernTaskManager({
 
   // Detailed Task Panel / Modal State
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
   const toggleSubtaskDrawer = (taskId: string) => {
@@ -1302,7 +1304,7 @@ export default function ModernTaskManager({
                   </div>
                 )}
                 <div
-                  onClick={() => setSelectedTask(task)}
+                  onClick={() => setExpandedCardId(expandedCardId === task.id ? null : task.id)}
                   style={{
                     borderTop: dropBeforeTaskId === task.id ? '2px solid #22d3ee' : undefined,
                     opacity: draggedTaskId === task.id ? 0.45 : 1,
@@ -1352,7 +1354,7 @@ export default function ModernTaskManager({
                           onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); moveActiveTaskByKeyboard(task, -1); } if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); moveActiveTaskByKeyboard(task, 1); } }}
                           style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'grab', padding: 2, display: 'flex', flexShrink: 0 }}><GripVertical size={16} /></button>
                       )}
-                      {isRoutineOrRecurring && (
+                      {isRoutineOrRecurring && expandedCardId === task.id && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1421,6 +1423,8 @@ export default function ModernTaskManager({
 
                     {/* Star & Delete Actions */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <button type="button" aria-label={`Actions for ${task.title}`} title="Task actions" onClick={(e) => { e.stopPropagation(); setActionMenuAnchorRect(e.currentTarget.getBoundingClientRect()); setActionMenuTask(task); }} style={{border: 0, background: 'transparent', color: textSub, cursor: 'pointer', fontSize: '20px'}}>⋯</button>
+                      {expandedCardId === task.id && <>
                       <button
                         type="button"
                         onClick={(e) => handleToggleStar(task, e)}
@@ -1455,13 +1459,14 @@ export default function ModernTaskManager({
                       >
                         <Trash2 size={15} />
                       </button>
+                      </>}
                     </div>
                   </div>
 
                   {/* Bottom Row: Metadata & Controls */}
                   <div
                     style={{
-                      display: 'flex',
+                      display: expandedCardId === task.id ? 'flex' : 'none',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: '8px',
@@ -1575,6 +1580,17 @@ export default function ModernTaskManager({
                       </button>
                     </div>
                   </div>
+
+                  {expandedCardId !== task.id && <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',paddingLeft:30,fontSize:'0.72rem',color:'var(--text-secondary)'}}>
+                    {task.dueDate && <span><Calendar size={12}/> {formatDate(task.dueDate)}</span>}
+                    {task.startTime && <span><Clock size={12}/> {formatTime(task.startTime)}</span>}
+                    {isRoutineOrRecurring && <span>↻ {isPausedRoutine ? 'Paused' : 'Daily'}</span>}
+                    {getSubtaskProgress(task, todayStr).total > 0 && <SubtaskTogglePill task={task} isExpanded={isSubtaskExpanded} onToggle={() => toggleSubtaskDrawer(task.id)} targetDate={todayStr} compact />}
+                    {(task.priority === 'high' || task.priority === 'critical') && <span style={{color:pColor}}>{task.priority}</span>}
+                    {task.status !== 'completed' && !isRoutineOrRecurring && <button type="button" className="btn btn-secondary btn-xs" onClick={(e) => {e.stopPropagation();setFocusTask(task);}}>Focus</button>}
+                    <button type="button" aria-expanded="false" onClick={(e) => {e.stopPropagation();setExpandedCardId(task.id);}}>Details</button>
+                  </div>}
+                  {expandedCardId === task.id && <button type="button" className="btn btn-ghost btn-xs" onClick={(e) => {e.stopPropagation();setSelectedTask(task);}}>Edit task</button>}
 
                   {/* Expandable Inline Subtasks Drawer */}
                   {isSubtaskExpanded && (
