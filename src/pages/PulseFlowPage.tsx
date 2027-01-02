@@ -1,4 +1,5 @@
 import {NewsImage} from '../components/news/NewsImage';
+import { shareText } from '../utils/share';
 import {useNewsReader} from '../hooks/useNewsReader';
 import {ReaderPanel,ReaderActions} from '../components/news/ReaderPanel';
 import {feed,localScore,filters,toggle,rank,type Point} from '../services/newsReader';
@@ -322,13 +323,12 @@ export default function PulseFlowPage() {
  showToast(adding?'Saved for later':'Removed from saved');
  };
  const toggleFollowTopic=(topic:string)=>update({follows:toggle(reader.follows,topic)});
-  const handleShare = (art: NewsArticleItem) => {
+  const handleShare = async (art: NewsArticleItem) => {
     const safeUrl = sanitizeExternalUrl(art.url);
-    const text = `${art.title} — ${safeUrl || window.location.href}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text);
-      showToast('Story link copied to clipboard!');
-    }
+    try {
+      const result = await shareText(art.title, art.title, safeUrl || undefined);
+      if (result === 'copied') showToast('Story copied to clipboard!');
+    } catch { showToast('Unable to share. Please try again.'); }
   };
 
   const handleLoadBriefing = async () => {

@@ -203,6 +203,7 @@ const NoteCard = memo(function NoteCard({
   const actionsMenu = (
     <NoteCardActions
       note={note}
+      canShare={!effectivePrivacy.isLocked || isSessionUnlocked}
       categories={categories}
       folders={folders}
       onOpen={onView}

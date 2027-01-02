@@ -24,6 +24,7 @@ import {
 import type { Note } from '../../types';
 import type { NoteFolder } from '../../types/notesOrganization';
 import { getCategoryAccent } from '../../utils/notePreview';
+import { shareText } from '../../utils/share';
 
 interface NoteCardActionsProps {
   note: Note;
@@ -46,6 +47,7 @@ interface NoteCardActionsProps {
   onRestoreFromBin?: (note: Note) => void;
   onPermanentDelete?: (note: Note) => void;
   onMenuOpenChange?: (open: boolean) => void;
+  canShare?: boolean;
 }
 
 export default function NoteCardActions({
@@ -69,6 +71,7 @@ export default function NoteCardActions({
   onRestoreFromBin,
   onPermanentDelete,
   onMenuOpenChange,
+  canShare = false,
 }: NoteCardActionsProps) {
   const [open, setOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
@@ -489,6 +492,7 @@ export default function NoteCardActions({
                 <ChevronRight size={13} aria-hidden="true" />
               </button>
 
+              {canShare && <button type="button" role="menuitem" className="notes-dropdown-item" onClick={(e) => runAction(e, () => { void shareText(note.title, [note.title, note.content].filter(Boolean).join('\n\n')).then((result) => { if (result === 'copied') alert('Note copied to clipboard.'); }).catch(() => alert('Unable to share note.')); })}>Share note</button>}
               {!note.isPrivate && (
                 <button
                   type="button"

@@ -10,6 +10,7 @@ import {
   Edit2,
   Eye,
   Loader2,
+  Share2,
 } from 'lucide-react';
 import type { UserUpload, UploadCategory } from '../../types';
 import { formatFileSize } from '../../services/uploadService';
@@ -49,6 +50,27 @@ export default function UploadCard({
   const [signedUrl, setSignedUrl] = useState<string | undefined>(upload.signedUrl);
   const [isLoadingUrl, setIsLoadingUrl] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [shareFile, setShareFile] = useState<File>();
+  const [sharing, setSharing] = useState(false);
+  const [shareMessage, setShareMessage] = useState('');
+
+  const handleShare = async () => {
+    if (sharing) return;
+    if (shareFile && navigator.share && navigator.canShare?.({ files: [shareFile] })) {
+      try { await navigator.share({ files: [shareFile], title: upload.fileName }); setShareMessage(''); }
+      catch (error) { if (!(error instanceof Error && error.name === 'AbortError')) setShareMessage('Sharing failed. Please try again.'); }
+      return;
+    }
+    setSharing(true); setShareMessage('Preparing file…');
+    try {
+      const response = await fetch(await getDownloadUrl(upload.filePath));
+      if (!response.ok) throw new Error('File unavailable');
+      const file = new window.File([await response.blob()], upload.fileName, { type: upload.mimeType });
+      if (!navigator.share || !navigator.canShare?.({ files: [file] })) { setShareMessage('File sharing is unavailable here. Use Download instead.'); return; }
+      setShareFile(file); setShareMessage('File ready. Tap Share again.');
+    } catch { setShareMessage('Could not prepare file. Please retry.'); }
+    finally { setSharing(false); }
+  };
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [isSavingNote, setIsSavingNote] = useState(false);
@@ -305,6 +327,7 @@ export default function UploadCard({
         )}
       </div>
 
+      {shareMessage && <small role="status">{shareMessage}</small>}
       {/* Action Bar */}
       <div
         style={{
@@ -327,6 +350,17 @@ export default function UploadCard({
           <span>Preview</span>
         </button>
 
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          onClick={handleShare}
+          disabled={sharing}
+          title="Share file"
+          aria-label="Share file"
+          style={{ width: '30px', height: '30px', minHeight: '30px' }}
+        >
+          <Share2 size={14} />
+        </button>
         <button
           type="button"
           className="btn btn-ghost btn-icon"
