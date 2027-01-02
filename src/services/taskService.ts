@@ -3,6 +3,7 @@ import { getSupabase, ensureActiveSupabaseSession, requireValidCloudSession } fr
 import type { Task, LifeArea, TaskPriority, TaskStatus, TaskList } from '../types';
 import { formatSafeErrorMessage, logSafeError } from '../utils/errorUtils';
 import { executeServiceCall, type ServiceResult } from './serviceResult';
+import { validSchedule } from '../utils/repeatSchedule';
 import { normalizeSubtaskList } from '../utils/subtaskUtils';
 
 export interface DbTaskRow {
@@ -60,6 +61,17 @@ export function dbRowToTask(row: DbTaskRow): Task {
   }
 
   let cleanNotes = row.notes ?? undefined;
+  let repeatSchedule: Task['repeatSchedule'];
+  const scheduleTag = cleanNotes?.match(/^\[orbit_repeat_v1:([^\]]+)\]\s?/);
+  if (scheduleTag) {
+    try {
+      const parsed: unknown = JSON.parse(scheduleTag[1]);
+      if (validSchedule(parsed)) {
+        repeatSchedule = parsed;
+        cleanNotes = cleanNotes?.slice(scheduleTag[0].length);
+      }
+    } catch { /* Preserve user text that resembles a metadata tag. */ }
+  }
 
   let isRoutine: boolean | undefined = undefined;
   let isRoutineActive: boolean | undefined = undefined;
@@ -169,6 +181,7 @@ export function dbRowToTask(row: DbTaskRow): Task {
     starred: isStarred,
     listId,
     recurrenceStartDate,
+    repeatSchedule,
     reminderDate,
     reminderTime,
     reminderEnabled,
@@ -259,6 +272,9 @@ export function taskToDbRow(task: Partial<Task>, userId: string): Partial<DbTask
   }
   if (task.subtasksDate && !finalNotes.includes(`[subtasks_date:${task.subtasksDate}]`)) {
     finalNotes = `[subtasks_date:${task.subtasksDate}] ${finalNotes}`.trim();
+  }
+  if (task.repeatSchedule && task.recurring !== 'none') {
+    finalNotes = `[orbit_repeat_v1:${JSON.stringify(task.repeatSchedule)}] ${finalNotes}`.trim();
   }
   row.notes = finalNotes || null;
 

@@ -1,3 +1,4 @@
+import { Repeat } from 'lucide-react';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -37,6 +38,7 @@ export interface MobileTaskActionMenuProps {
   isOpen: boolean;
   onClose: () => void;
   onEditTask: (task: Task) => void;
+  onRepeat?: (task: Task) => void;
   onFocusTask?: (task: Task) => void;
   onSubtasks?: (task: Task) => void;
 }
@@ -53,6 +55,7 @@ interface ActionMenuSheetProps {
   anchorRect?: DOMRect | null;
   onClose: () => void;
   onEditTask: (task: Task) => void;
+  onRepeat?: (task: Task) => void;
   onFocusTask?: (task: Task) => void;
   onSubtasks?: (task: Task) => void;
   onRequestDelete: (task: Task) => void;
@@ -63,6 +66,7 @@ function ActionMenuSheet({
   anchorRect,
   onClose,
   onEditTask,
+  onRepeat,
   onFocusTask,
   onSubtasks,
   onRequestDelete,
@@ -286,6 +290,7 @@ function ActionMenuSheet({
           {subView === 'menu' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
               {onSubtasks && <MenuRow icon={<Edit3 size={16}/>} label="Subtasks" textColor={textMain} hoverBg={rowHoverBg} onClick={() => { onClose(); onSubtasks(task); }} />}
+              {onRepeat && <MenuRow icon={<Repeat size={16}/>} label="Repeat" textColor={textMain} hoverBg={rowHoverBg} onClick={() => { onClose(); onRepeat(task); }} />}
               {onFocusTask && <MenuRow icon={<Bell size={16}/>} label="Focus" textColor={textMain} hoverBg={rowHoverBg} onClick={() => { onClose(); onFocusTask(task); }} />}
               <MenuRow
                 icon={<Edit3 size={16} color="#a855f7" />}
@@ -720,6 +725,7 @@ export default function MobileTaskActionMenu({
   isOpen,
   onClose,
   onEditTask,
+  onRepeat,
   onFocusTask,
   onSubtasks,
 }: MobileTaskActionMenuProps) {
@@ -748,6 +754,7 @@ export default function MobileTaskActionMenu({
           anchorRect={anchorRect}
           onClose={onClose}
           onEditTask={onEditTask}
+          onRepeat={onRepeat}
           onFocusTask={onFocusTask}
           onSubtasks={onSubtasks}
           onRequestDelete={(t) => setDeleteTarget(t)}

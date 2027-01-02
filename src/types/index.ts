@@ -1,6 +1,14 @@
 // LifeMap Data Types
 // Keep this file pure — no React imports, no side effects.
 
+export type RepeatSchedule = {
+  start: string;
+  interval: number;
+  unit: 'day' | 'week' | 'month' | 'year' | 'weekday';
+  until?: string;
+  count?: number;
+};
+
 export type DefaultLifeArea =
   | 'technical'
   | 'communication'
@@ -66,6 +74,7 @@ export interface Task {
   starred?: boolean;        // Alias synced with isStarred for Multi-List Board
   listId?: string;          // Associated Task List ID (default "My Tasks" / "Daily Routine")
   recurrenceStartDate?: string; // Date when recurrence begins YYYY-MM-DD
+  repeatSchedule?: RepeatSchedule;
   reminderDate?: string;    // Reminder date YYYY-MM-DD
   reminderTime?: string;    // Reminder time HH:mm
   reminderEnabled?: boolean; // Whether reminder alert is active

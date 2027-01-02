@@ -1,3 +1,11 @@
+import { repeatsOn } from '../../utils/repeatSchedule';
+
+function appearsToday(t: Task, date: string) {
+  if (t.repeatSchedule) return repeatsOn(t.repeatSchedule, date);
+  return (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10) === date ||
+    t.recurring === 'daily' || t.recurring === 'weekdays';
+}
+
 // Life OS — Modern Task Management System (Google Tasks-Inspired + Life OS Productivity Engine)
 // Full task management: Views (All, My Day, Upcoming, Daily Routines, Starred, Completed, Lists),
 // Floating Set Time, Individual Daily button, Subtasks, Priority, Search, Sort & Detail Slide-Over.
@@ -206,9 +214,7 @@ export default function ModernTaskManager({
 
       // View filtering
       if (activeView === 'my-day') {
-        const isTodayDate = (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10) === todayStr;
-        const isDailyRecurring = t.recurring === 'daily' || t.recurring === 'weekdays';
-        if (!isTodayDate && !isDailyRecurring) return false;
+        if (!appearsToday(t, todayStr)) return false;
       } else if (activeView === 'upcoming') {
         const taskDate = (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10);
         if (!taskDate || taskDate <= todayStr || t.recurring === 'daily') return false;
@@ -275,12 +281,7 @@ export default function ModernTaskManager({
 
     return {
       all: active.length,
-      myDay: active.filter(
-        (t) =>
-          (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10) === todayStr ||
-          t.recurring === 'daily' ||
-          t.recurring === 'weekdays'
-      ).length,
+      myDay: active.filter(t => appearsToday(t, todayStr)).length,
       upcoming: active.filter((t) => {
         const d = (t.scheduledDate || t.targetDate || t.dueDate || '').slice(0, 10);
         return d > todayStr && (!t.recurring || t.recurring === 'none');

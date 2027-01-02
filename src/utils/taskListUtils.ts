@@ -4,6 +4,7 @@
 
 import type { CustomTaskList, Task, TaskList } from '../types';
 import { today } from './dates';
+import { repeatsOn } from './repeatSchedule';
 import {
   getEffectiveSubtasksForDate,
   isRoutineOrRecurringTask,
@@ -507,6 +508,7 @@ export function autoResetRoutineListsForDate(
     const isDailyRoutine = Boolean(task.isRoutine || task.recurring === 'daily' || isInRoutineList);
     const belongsToRoutineEngine = isDailyRoutine || isRoutineOrRecurringTask(task);
     if (!belongsToRoutineEngine) return task;
+    if (task.repeatSchedule && !repeatsOn(task.repeatSchedule, targetDate)) return task;
 
     const effectiveDueDate = (task.dueDate || task.targetDate || task.scheduledDate || '').slice(0, 10);
     const doneDate =

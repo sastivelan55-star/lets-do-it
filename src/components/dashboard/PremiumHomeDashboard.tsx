@@ -4,6 +4,9 @@ import { EventHighlights } from '../../events/EventsContext';
 // Upcoming Tasks, and Recent Activity on the right.
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import RepeatDialog from '../tasks/RepeatDialog';
+import { scheduleFor, repeatLabel } from '../../utils/repeatSchedule';
+import { DEFAULT_MY_TASKS_LIST_ID } from '../../utils/taskListUtils';
 import RecycleBinPopover from './RecycleBinPopover';
 import {
   getCompletedSection,
@@ -36,7 +39,7 @@ import {
   Trash2,
   MoreVertical,
   Timer,
-  X,
+  X, Repeat, CircleX,
 } from 'lucide-react';
 import FocusModeOverlay from '../focus/FocusModeOverlay';
 import {
@@ -86,6 +89,7 @@ export default function PremiumHomeDashboard({
   const { user } = useAuth();
   const {
     tasks,
+    taskLists,
     deletedTasks,
     settings,
     updateTask,
@@ -117,6 +121,8 @@ export default function PremiumHomeDashboard({
 
 
   // Floating time picker popover state
+  const [repeatId, setRepeatId] = useState<string | null>(null);
+  const repeatTask = tasks.find(task => task.id === repeatId);
   const [timePickerTask, setTimePickerTask] = useState<DailyTaskOccurrence | Task | null>(null);
   const [timePickerAnchor, setTimePickerAnchor] = useState<HTMLElement | null>(null);
 
@@ -1113,10 +1119,30 @@ export default function PremiumHomeDashboard({
                           </>
                         )}
                         {occ.startTime && (
-                          <button type="button" className="mission-time" onClick={() => setTimePickerTask(occ)}>
+                          <button type="button" className="mission-time" onClick={event => { setTimePickerAnchor(event.currentTarget); setTimePickerTask(occ); }}>
                             <Clock size={15} />
                             {day === today() ? 'Today' : format(parseISO(day), 'MMM d')}, {formatTime(occ.startTime)}
                           </button>
+                        )}
+                        {repeats && sourceTask && (
+                          <div className="mission-repeat">
+                            <button type="button" aria-label={`Edit repeat for ${occ.title}`} onClick={() => setRepeatId(sourceTask.id)}>
+                              <Repeat size={17} />
+                              {repeatLabel(scheduleFor(sourceTask, selectedDate))}
+                              {occ.startTime && `, ${formatTime(occ.startTime)}`}
+                            </button>
+                            <button type="button" aria-label={`Remove repeat for ${occ.title}`} onClick={() => {
+                              void updateTask({
+                                ...sourceTask, isRoutine: false, recurring: 'none', repeatSchedule: undefined,
+                                recurrenceStartDate: '', isRoutineActive: true, lastCompletedDate: undefined,
+                                scheduledDate: selectedDate, dueDate: selectedDate, targetDate: selectedDate,
+                                listId: taskLists.some(list => list.id === sourceTask.listId && list.isRoutineList)
+                                  ? DEFAULT_MY_TASKS_LIST_ID : sourceTask.listId,
+                              });
+                            }}>
+                              <CircleX size={18} />
+                            </button>
+                          </div>
                         )}
                       </div>
                       {isSubtaskExpanded && sourceTask && (
@@ -1500,6 +1526,20 @@ export default function PremiumHomeDashboard({
       </div>
 
       {/* ─── ANCHORED FLOATING TIME PICKER ───────────────────────────────────── */}
+      {repeatTask && (
+        <RepeatDialog task={repeatTask} date={selectedDate} onClose={() => setRepeatId(null)}
+          onSave={(rule, time) => {
+            void updateTask({
+              ...repeatTask, repeatSchedule: rule, recurrenceStartDate: rule.start,
+              isRoutine: true, isRoutineActive: true,
+              recurring: rule.unit === 'week' ? 'weekly' : rule.unit === 'weekday' ? 'weekdays' : 'daily',
+              startTime: time, plannedStartTime: time,
+              scheduledDate: selectedDate, targetDate: selectedDate, dueDate: selectedDate,
+            });
+            setRepeatId(null);
+          }}
+        />
+      )}
       <FloatingTimePicker
         isOpen={Boolean(timePickerTask && timePickerAnchor)}
         anchorEl={timePickerAnchor}
@@ -1529,8 +1569,18 @@ export default function PremiumHomeDashboard({
           if (!timePickerTask) return;
           const original = 'originalTask' in timePickerTask ? timePickerTask.originalTask : timePickerTask;
           const updatedDate = result.date || result.targetDate || selectedDate;
+          if (original.repeatSchedule?.until && updatedDate > original.repeatSchedule.until) {
+            setTimePickerTask(null);
+            setTimePickerAnchor(null);
+            showToast('Choose a date within the repeat schedule or extend its end date first.');
+            return;
+          }
           await updateTask({
             ...original,
+            ...(original.repeatSchedule && updatedDate !== selectedDate ? {
+              repeatSchedule: { ...original.repeatSchedule, start: updatedDate },
+              recurrenceStartDate: updatedDate,
+            } : {}),
             startTime: result.startTime || undefined,
             plannedStartTime: result.startTime || undefined,
             endTime: result.endTime || undefined,
@@ -1715,6 +1765,7 @@ export default function PremiumHomeDashboard({
           setMissionMenuTask(null);
           setMissionMenuAnchorRect(null);
         }}
+        onRepeat={task => setRepeatId(task.id)}
         onFocusTask={(t) => setFocusTask(t)}
         onSubtasks={(t) => toggleSubtaskDrawer(t.id)}
         onEditTask={(t) => {

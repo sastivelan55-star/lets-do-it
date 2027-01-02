@@ -23,22 +23,25 @@ try {
   for (const width of [1366, 1100, 768, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => row.evaluate(el => {
-      const [check, title, menu, star, time] = [...el.children].map(c => c.getBoundingClientRect());
+      const [check, title, menu, star, time, repeat] = [...el.children].map(c => c.getBoundingClientRect());
       const icons = [...el.querySelectorAll('.mission-time svg')];
-      const panel = getComputedStyle(el.closest('.mission-panel'));
-      const available = parseFloat(panel.width) - parseFloat(panel.paddingLeft) - parseFloat(panel.paddingRight)
-        - parseFloat(panel.borderLeftWidth) - parseFloat(panel.borderRightWidth);
-      const inline = available >= 30 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-      if ((innerWidth >= 1100 && !inline) || (innerWidth <= 375 && inline)) return false;
       return [title, menu, star].every(box => Math.abs(box.top - check.top) < 2)
         && menu.left >= title.right && star.left >= menu.right
-        && (inline
-          ? time.left >= title.right && time.right <= menu.left
-            && Math.abs(time.top + time.height / 2 - menu.top - menu.height / 2) < 2
-          : Math.abs(time.left - title.left) < 2 && time.top >= title.bottom)
+        && Math.abs(time.left - title.left) < 2 && time.top >= title.bottom
+        && repeat.top >= time.bottom && Math.abs(repeat.left - title.left) < 2
         && icons.length === 1 && icons.every(icon => Math.abs(icon.getBoundingClientRect().top + 7.5 - time.top - time.height / 2) < 2)
         && el.scrollWidth <= el.clientWidth + 1;
     })).toBe(true);
+    await row.locator('.mission-time').click();
+    await expect(page.getByRole('dialog', { name: 'Set Schedule Time' })).toBeVisible();
+    await page.getByLabel('Close time picker').click();
+    await row.getByLabel('Edit repeat for wake up').click();
+    const dialog = page.getByRole('dialog', { name: 'Repeats every' });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await dialog.getByLabel('Repeat interval').fill('2');
+    await dialog.getByText('Cancel').click();
+    await expect(row.locator('.mission-repeat')).toContainText('Daily');
     await expect(page.locator('.mission-options')).toBeHidden();
     await actions.click();
     const options = page.locator('.mission-options');
@@ -63,5 +66,25 @@ try {
     expect(dimensions[0]).toBeLessThanOrEqual(dimensions[1] + 2);
     console.log('Home menu, star and layout passed', width);
   }
+  await row.getByLabel('Edit repeat for wake up').click();
+  await page.getByLabel('Repeat interval').fill('2');
+  await page.getByLabel('Repeat unit').selectOption('week');
+  await page.getByLabel('Repeat time').fill('23:30');
+  await page.getByRole('radio', { name: 'After' }).check();
+  await page.getByLabel('Occurrences').fill('4');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(row.locator('.mission-repeat')).toContainText('Every 2 weeks, 11:30 PM');
+  await row.getByLabel('Edit repeat for wake up').click();
+  await expect(page.getByLabel('Occurrences')).toHaveValue('4');
+  await page.keyboard.press('Escape');
+  await row.getByLabel('Remove repeat for wake up').click();
+  await expect(row.locator('.mission-repeat')).toHaveCount(0);
+  await expect(row.locator('.mission-time')).toContainText('11:30 PM');
+  await row.getByLabel('Actions for wake up').click();
+  await page.getByText('Repeat', { exact: true }).last().click();
+  await page.getByRole('radio', { name: 'On', exact: true }).check();
+  await expect(page.getByLabel('End date', { exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(row.locator('.mission-repeat')).toContainText('Daily');
   expect(errors).toEqual([]);
 } finally { await browser.close(); }

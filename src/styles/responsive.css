@@ -104,17 +104,29 @@
 
 .mission-row > button:hover { color: var(--accent); }
 
-@container missions (min-width: 30rem) {
-  .mission-row:has(> .mission-time) {
-    grid-template-columns: 32px minmax(0, 1fr) max-content 36px 36px;
-    align-items: center;
-  }
-
-  .mission-row > .mission-time {
-    grid-area: 1 / 3;
-    margin-inline: 8px;
-  }
+.mission-repeat {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
 }
+.mission-repeat button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  min-height: 34px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: .875rem;
+  text-align: start;
+}
+.mission-repeat button:hover { color: var(--accent); }
+.mission-repeat button:last-child { min-width: 36px; justify-content: center; }
 
 @container missions (max-width: 22rem) {
   .mission-row > .mission-time { gap: 4px; padding-inline: 6px; font-size: 12px; }

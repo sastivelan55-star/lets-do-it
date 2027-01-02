@@ -2,6 +2,7 @@
 // Computes which tasks appear on a given date, merges completion state,
 // and produces the daily execution summary.
 import { shouldRunOnDate } from '../utils/recurringEngine';
+import { repeatsOn } from '../utils/repeatSchedule';
 import type { Task, DailyTaskCompletion, DailyTaskOccurrence, DailyExecutionSummary } from '../types';
 
 /**
@@ -53,7 +54,7 @@ export function getTasksForDate(
         | 'daily'
         | 'weekly'
         | 'weekdays';
-      include = shouldRunOnDate(rule, targetDate, templateDate);
+      include = task.repeatSchedule ? repeatsOn(task.repeatSchedule, targetDate) : shouldRunOnDate(rule, targetDate, templateDate);
     } else {
       // One-time task: match if any of its date fields equal targetDate
       const taskDate = (task.scheduledDate || task.targetDate || task.dueDate || '').slice(0, 10);
